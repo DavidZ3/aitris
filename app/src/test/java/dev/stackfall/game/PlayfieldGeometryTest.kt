@@ -2,6 +2,7 @@ package dev.stackfall.game
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameSnapshot
@@ -11,6 +12,13 @@ import dev.stackfall.engine.Rotation
 import dev.stackfall.ui.theme.DuskPalette
 import org.junit.Assert.assertEquals
 import org.junit.Test
+
+// Classic piece colors copied from APP.md section 5. They are literals on purpose: reading them from
+// DuskPalette would make a test of DuskPalette compare it with itself.
+private val CLASSIC_T = Color(0xFFA000F0)
+private val CLASSIC_I = Color(0xFF00F0F0)
+private val CLASSIC_O = Color(0xFFF0F000)
+private val CLASSIC_L = Color(0xFFF0A000)
 
 /**
  * Unit tests for the drawing rules behind [Playfield] and [BlockPainter]. Expected values come
@@ -37,7 +45,7 @@ class PlayfieldGeometryTest {
     fun lockedCellIsDrawnAtItsScreenPositionInItsPieceColor() {
         val board = Board.fromText("...T......")
         assertEquals(
-            listOf(CellDraw(Offset(30f, 190f), DuskPalette.pieces.getValue(PieceType.T))),
+            listOf(CellDraw(Offset(30f, 190f), CLASSIC_T)),
             visibleCells(snapshot(board), 10f, DuskPalette, showGhost = true),
         )
     }
@@ -48,7 +56,7 @@ class PlayfieldGeometryTest {
         val rows = List(26) { r -> if (r == 0 || r == 5 || r == 6) "I........." else ".........." }
         val board = Board.fromText(rows.joinToString("\n"))
         assertEquals(
-            listOf(CellDraw(Offset(0f, 0f), DuskPalette.pieces.getValue(PieceType.I))),
+            listOf(CellDraw(Offset(0f, 0f), CLASSIC_I)),
             visibleCells(snapshot(board), 10f, DuskPalette, showGhost = true),
         )
     }
@@ -57,7 +65,7 @@ class PlayfieldGeometryTest {
     fun activePieceDrawsOnlyCellsInVisibleRows() {
         // Vertical I at x = 0 with cells (2, 17), (2, 18), (2, 19), (2, 20). Row 20 is hidden.
         val active = ActivePiece(PieceType.I, Rotation.RIGHT, 0, 17)
-        val i = DuskPalette.pieces.getValue(PieceType.I)
+        val i = CLASSIC_I
         assertEquals(
             listOf(
                 CellDraw(Offset(20f, 20f), i),
@@ -72,7 +80,7 @@ class PlayfieldGeometryTest {
     fun activeOPieceDrawsItsFourCellsAtKnownPositions() {
         // O at x = 4, y = 10 covers (4, 10), (5, 10), (4, 11), (5, 11).
         val active = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 10)
-        val o = DuskPalette.pieces.getValue(PieceType.O)
+        val o = CLASSIC_O
         assertEquals(
             listOf(
                 CellDraw(Offset(40f, 90f), o),
@@ -94,8 +102,8 @@ class PlayfieldGeometryTest {
         val board = Board.fromText("T........L")
         assertEquals(
             listOf(
-                CellDraw(Offset(0f, 190f), DuskPalette.pieces.getValue(PieceType.T)),
-                CellDraw(Offset(90f, 190f), DuskPalette.pieces.getValue(PieceType.L)),
+                CellDraw(Offset(0f, 190f), CLASSIC_T),
+                CellDraw(Offset(90f, 190f), CLASSIC_L),
             ),
             visibleCells(snapshot(board), 10f, DuskPalette, showGhost = true),
         )
@@ -106,7 +114,7 @@ class PlayfieldGeometryTest {
         // O falls at x = 4, y = 10 and would land at y = 0.
         val active = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 10)
         val ghost = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
-        val o = DuskPalette.pieces.getValue(PieceType.O)
+        val o = CLASSIC_O
         assertEquals(
             listOf(
                 CellDraw(Offset(40f, 190f), o, ghost = true),
@@ -123,7 +131,7 @@ class PlayfieldGeometryTest {
         // Ghost I at x = 0, y = 17 (vertical, cells at y = 17..20). Row 20 is hidden.
         val active = ActivePiece(PieceType.I, Rotation.RIGHT, 0, 0)
         val ghost = ActivePiece(PieceType.I, Rotation.RIGHT, 0, 17)
-        val i = DuskPalette.pieces.getValue(PieceType.I)
+        val i = CLASSIC_I
         assertEquals(
             listOf(
                 CellDraw(Offset(20f, 20f), i, ghost = true),
@@ -158,7 +166,7 @@ class PlayfieldGeometryTest {
         // Ghost O at (4, 0) rests under active O at (4, 1); they share (4, 1) and (5, 1).
         val active = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 1)
         val ghost = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
-        val o = DuskPalette.pieces.getValue(PieceType.O)
+        val o = CLASSIC_O
         assertEquals(
             listOf(
                 CellDraw(Offset(40f, 190f), o, ghost = true),
@@ -182,10 +190,10 @@ class PlayfieldGeometryTest {
         val board = Board.fromText("T.........")
         val active = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 10)
         val ghost = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
-        val o = DuskPalette.pieces.getValue(PieceType.O)
+        val o = CLASSIC_O
         assertEquals(
             listOf(
-                CellDraw(Offset(0f, 190f), DuskPalette.pieces.getValue(PieceType.T)),
+                CellDraw(Offset(0f, 190f), CLASSIC_T),
                 CellDraw(Offset(40f, 190f), o, ghost = true),
                 CellDraw(Offset(50f, 190f), o, ghost = true),
                 CellDraw(Offset(40f, 180f), o, ghost = true),
@@ -203,7 +211,7 @@ class PlayfieldGeometryTest {
     fun visibleCellsOmitsTheGhostWhenShowGhostIsFalse() {
         val active = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 10)
         val ghost = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
-        val o = DuskPalette.pieces.getValue(PieceType.O)
+        val o = CLASSIC_O
         assertEquals(
             listOf(
                 CellDraw(Offset(40f, 90f), o),

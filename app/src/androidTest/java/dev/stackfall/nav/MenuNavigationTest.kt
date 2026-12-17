@@ -1,14 +1,19 @@
 package dev.stackfall.nav
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.MainActivity
+import dev.stackfall.advanceFramesUntil
+import dev.stackfall.advanceFramesUntilPlayfield
 import dev.stackfall.isPlayfieldShown
 import dev.stackfall.startGameFromMenu
-import org.junit.Assert.assertEquals
+import dev.stackfall.ui.theme.StackfallTheme
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -16,23 +21,33 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Each menu button opens its own screen, and back returns to the menu. The screen transitions are
- * animated, so each step advances the manual clock past them before asserting. See APP.md section 11.
+ * Each menu button opens its own screen, and back returns to the menu. The test owns the
+ * [NavHostController], so every wait is on the back-stack state (the route and the number of
+ * visible entries), not on a fixed number of frames. See APP.md sections 11 and 12.
  */
 @RunWith(AndroidJUnit4::class)
 class MenuNavigationTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var navController: NavHostController
 
     @Before
-    fun manualClock() {
+    fun hostNavigationWithControllerUnderTest() {
         composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StackfallTheme {
+                val controller = rememberNavController()
+                navController = controller
+                StackfallNavHost(navController = controller)
+            }
+        }
     }
 
     @Test
     fun highScoresButtonOpensScoresScreenOnly() {
         composeRule.onNodeWithText("High scores").performClick()
-        advancePastTransition()
+        awaitRoute(Routes.SCORES)
 
         composeRule.onNodeWithText("High scores").assertExists()
         composeRule.onNodeWithText("Back").assertExists()
@@ -44,7 +59,7 @@ class MenuNavigationTest {
     @Test
     fun settingsButtonOpensSettingsScreenOnly() {
         composeRule.onNodeWithText("Settings").performClick()
-        advancePastTransition()
+        awaitRoute(Routes.SETTINGS)
 
         composeRule.onNodeWithText("Settings").assertExists()
         composeRule.onNodeWithText("Back").assertExists()
@@ -54,38 +69,39 @@ class MenuNavigationTest {
     }
 
     @Test
-    fun backFromScoresReturnsToMenu() {
+    fun backFromScoresReturnsToMenuAsRoot() {
         composeRule.onNodeWithText("High scores").performClick()
-        advancePastTransition()
+        awaitRoute(Routes.SCORES)
         composeRule.onNodeWithText("Back").performClick()
-        advancePastTransition()
 
+        awaitRoute(Routes.MENU)
+        assertMenuIsRoot()
         composeRule.onNodeWithText("Stackfall").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
         composeRule.onNodeWithText("Back").assertDoesNotExist()
-        assertMenuIsRoot()
     }
 
     @Test
-    fun backFromSettingsReturnsToMenu() {
+    fun backFromSettingsReturnsToMenuAsRoot() {
         composeRule.onNodeWithText("Settings").performClick()
-        advancePastTransition()
+        awaitRoute(Routes.SETTINGS)
         composeRule.onNodeWithText("Back").performClick()
-        advancePastTransition()
 
+        awaitRoute(Routes.MENU)
+        assertMenuIsRoot()
         composeRule.onNodeWithText("Stackfall").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
         composeRule.onNodeWithText("Back").assertDoesNotExist()
-        assertMenuIsRoot()
     }
 
     @Test
     fun systemBackFromGameReturnsToMenu() {
         composeRule.startGameFromMenu()
-        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        advancePastTransition()
+        pressSystemBack()
 
+        awaitRoute(Routes.MENU)
         assertFalse("the game should be gone after back", composeRule.isPlayfieldShown())
+        assertMenuIsRoot()
         composeRule.onNodeWithText("Stackfall").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
     }
@@ -93,46 +109,46 @@ class MenuNavigationTest {
     @Test
     fun systemBackFromScoresReturnsToMenuThenBackFromMenuLeavesApp() {
         composeRule.onNodeWithText("High scores").performClick()
-        advancePastTransition()
-        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        advancePastTransition()
+        awaitRoute(Routes.SCORES)
+        pressSystemBack()
 
-        composeRule.onNodeWithText("Play").assertExists()
-        assertFalse("back on the menu must not leave the app yet", composeRule.activity.isFinishing)
+        awaitRoute(Routes.MENU)
+        assertMenuIsRoot()
+        assertFalse("back on the menu must not leave the app yet", isActivityFinishing())
 
-        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        assertTrue("back on the menu should leave the app", composeRule.activity.isFinishing)
+        pressSystemBack()
+        composeRule.advanceFramesUntil("the activity to finish") { isActivityFinishing() }
     }
 
-    /** The menu is the only entry: one more system back must leave the app. */
-    private fun assertMenuIsRoot() {
-        var pressThatFinished = -1
-        for (press in 0 until MAX_BACK_PRESSES) {
-            composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-            composeRule.mainClock.advanceTimeByFrame()
-            composeRule.waitForIdle()
-            if (composeRule.activity.isFinishing) {
-                pressThatFinished = press
-                break
+    @Test
+    fun continueRouteShowsGame() {
+        composeRule.runOnUiThread { navController.navigate(Routes.GAME_CONTINUE) }
+        awaitRoute(Routes.GAME_CONTINUE)
+
+        composeRule.advanceFramesUntilPlayfield()
+        assertTrue("the continue route should show the playfield", composeRule.isPlayfieldShown())
+    }
+
+    /** Waits until [route] is the current destination and the exit transition of the previous screen has finished. */
+    private fun awaitRoute(route: String) {
+        composeRule.advanceFramesUntil("route $route") {
+            composeRule.runOnUiThread {
+                navController.currentDestination?.route == route && navController.visibleEntries.value.size == 1
             }
         }
-        assertEquals("presses needed to leave the app from the menu (-1 = never)", 0, pressThatFinished)
     }
 
-    /**
-     * Advances whole frames past the NavHost transition (about 700 ms) and the frame that removes
-     * the exited entry from the back stack, then waits for Compose to settle. Advancing a single
-     * long step is not enough: the removal happens on a later frame, and a back press in that gap
-     * is not handled by the menu.
-     */
-    private fun advancePastTransition() {
-        repeat(TRANSITION_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
-        composeRule.waitForIdle()
+    /** The menu is the only entry on the back stack, so nothing lies below it. */
+    private fun assertMenuIsRoot() {
+        assertNull(
+            "the menu should be the root of the back stack",
+            composeRule.runOnUiThread { navController.previousBackStackEntry },
+        )
     }
 
-    private companion object {
-        /** Two seconds at 60 frames per second: longer than the default transition and its cleanup. */
-        const val TRANSITION_FRAMES = 120
-        const val MAX_BACK_PRESSES = 5
+    private fun pressSystemBack() {
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
     }
+
+    private fun isActivityFinishing(): Boolean = composeRule.runOnUiThread { composeRule.activity.isFinishing }
 }

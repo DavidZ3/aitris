@@ -133,7 +133,8 @@ class MenuNavigationTest {
     private fun awaitRoute(route: String) {
         composeRule.advanceFramesUntil("route $route") {
             composeRule.runOnUiThread {
-                navController.currentDestination?.route == route && navController.visibleEntries.value.size == 1
+                navController.currentDestination?.route == route &&
+                    navController.visibleEntries.value.map { it.destination.route } == listOf(route)
             }
         }
     }

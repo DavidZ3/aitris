@@ -32,6 +32,11 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
@@ -331,5 +336,211 @@ class SavedGameRepositoryTest {
 
         assertFalse(repository.hasSavedGame.first())
         assertNull(repository.load())
+    }
+
+    /** The 40 lines of [richSaved]'s board, top row first, written out for the golden JSON. */
+    private fun richBoardJsonLiteral(): String =
+        (List(33) { ".........." } + listOf("......L...", "ZZZ.ZZZ...", "JJJJ.JJJ..", "OOOOOOO.OO", "IIIIIIIII.", "SSSSS.SSSS", "ZZZZZ.ZZZZ"))
+            .joinToString("\\n")
+
+    /**
+     * The on-disk format written by released versions, spelled out by hand. If a DTO field is
+     * renamed this stops decoding and the test fails, instead of silently dropping every save.
+     */
+    private fun goldenJson(): String = """
+        {
+          "config": {
+            "seed": 11, "startLevel": 2, "dasMs": 120, "arrMs": 30, "lockDelayMs": 400,
+            "maxLockResets": 9, "softDropFactor": 15, "previewSize": 3
+          },
+          "boardText": "${richBoardJsonLiteral()}",
+          "active": {"type": "T", "rotation": "RIGHT", "x": 5, "y": 7},
+          "hold": "S",
+          "holdAvailable": false,
+          "preview": ["O", "Z", "J"],
+          "bagRemaining": ["L", "I"],
+          "rngState": 123456789,
+          "score": 12345,
+          "lines": 23,
+          "level": 4,
+          "combo": 8,
+          "backToBack": true,
+          "elapsedMs": 98765,
+          "gravityAccumulator": 0.625,
+          "lowestY": 6,
+          "lockTimerMs": 250,
+          "lockResets": 1
+        }
+    """.trimIndent()
+
+    @Test
+    fun goldenJsonStringDecodesToTheExpectedGame() {
+        assertEquals(richSaved(), decodeSavedGame(goldenJson()))
+    }
+
+    @Test
+    fun goldenJsonWithActiveSetToNullIsRejected() {
+        val noActive = goldenJson().replace(Regex("\"active\": \\{[^}]*\\}"), "\"active\": null")
+        assertNull(decodeSavedGame(noActive))
+    }
+
+    @Test
+    fun encodedJsonHasExactlyTheSchemaKeys() {
+        val root = Json.parseToJsonElement(encode(richSaved())).jsonObject
+
+        assertEquals(
+            setOf(
+                "config", "boardText", "active", "hold", "holdAvailable", "preview", "bagRemaining",
+                "rngState", "score", "lines", "level", "combo", "backToBack", "elapsedMs",
+                "gravityAccumulator", "lowestY", "lockTimerMs", "lockResets",
+            ),
+            root.keys,
+        )
+        assertEquals(
+            setOf(
+                "seed", "startLevel", "dasMs", "arrMs", "lockDelayMs", "maxLockResets", "softDropFactor",
+                "previewSize",
+            ),
+            root.getValue("config").jsonObject.keys,
+        )
+        val active: JsonObject = root.getValue("active").jsonObject
+        assertEquals(setOf("type", "rotation", "x", "y"), active.keys)
+        assertEquals("T", active.getValue("type").jsonPrimitive.content)
+        assertEquals("RIGHT", active.getValue("rotation").jsonPrimitive.content)
+        assertEquals("S", root.getValue("hold").jsonPrimitive.content)
+        val preview: JsonArray = root.getValue("preview").jsonArray
+        assertEquals(listOf("O", "Z", "J"), preview.map { it.jsonPrimitive.content })
+        assertEquals(listOf("L", "I"), root.getValue("bagRemaining").jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    private fun assertDecodeRejects(change: (SavedGameDto) -> SavedGameDto) {
+        assertNull(decodeSavedGame(json.encodeToString(change(richSaved().toDto()))))
+    }
+
+    @Test
+    fun decodeRejectsAPlayingGameWithNoActivePiece() = assertDecodeRejects { it.copy(active = null) }
+
+    @Test
+    fun decodeRejectsAnActivePieceOutsideTheBoard() =
+        assertDecodeRejects { it.copy(active = it.active!!.copy(x = -5)) }
+
+    @Test
+    fun decodeRejectsAnActivePieceOverlappingTheBoard() {
+        val dto = richSaved().toDto()
+        val piece = dto.active!!
+        // The T piece is RIGHT with its box origin at (5, 7). Fill its first cell, (6, 7).
+        val cell = richSaved().active!!.cells().first()
+        val lines = dto.boardText.lines().toMutableList()
+        val row = Board.HEIGHT - 1 - cell.y
+        lines[row] = lines[row].replaceRange(cell.x, cell.x + 1, "I")
+        assertNull(decodeSavedGame(json.encodeToString(dto.copy(boardText = lines.joinToString("\n"), active = piece))))
+    }
+
+    /** The board text of [richSaved] with [rows] written over its bottom rows, the last one at y = 0. */
+    private fun boardWithBottomRows(rows: List<String>): String =
+        (richSaved().boardText.lines().dropLast(rows.size) + rows).joinToString("\n")
+
+    @Test
+    fun decodeRejectsFiveFullRows() =
+        assertDecodeRejects { it.copy(boardText = boardWithBottomRows(List(5) { "IIIIIIIIII" })) }
+
+    @Test
+    fun decodeRejectsFourFullRowsAndARowThePieceWouldComplete() = assertDecodeRejects {
+        it.copy(
+            boardText = boardWithBottomRows(List(4) { "IIIIIIIIII" } + "III....III"),
+            active = SavedGameDto.ActivePieceDto("I", "SPAWN", 3, 10),
+        )
+    }
+
+    @Test
+    fun decodeRejectsAPreviewSizeOutsideOneToOneHundred() {
+        for (size in listOf(0, 101, Int.MAX_VALUE)) {
+            assertDecodeRejects { it.copy(config = it.config.copy(previewSize = size)) }
+        }
+    }
+
+    @Test
+    fun decodeAcceptsPreviewSizesOneAndOneHundred() {
+        for (size in listOf(1, 100)) {
+            val dto = richSaved().toDto()
+            val changed = dto.copy(config = dto.config.copy(previewSize = size))
+            assertNotNull(decodeSavedGame(json.encodeToString(changed)), "previewSize $size")
+        }
+    }
+
+    @Test
+    fun decodeRejectsAStartLevelBelowOne() =
+        assertDecodeRejects { it.copy(config = it.config.copy(startLevel = 0)) }
+
+    @Test
+    fun decodeRejectsALockTimerPastTheLockDelay() =
+        assertDecodeRejects { it.copy(lockTimerMs = it.config.lockDelayMs + 1) }
+
+    @Test
+    fun decodeRejectsALevelBelowOne() = assertDecodeRejects { it.copy(level = 0) }
+
+    @Test
+    fun decodeRejectsNegativeLines() = assertDecodeRejects { it.copy(lines = -1) }
+
+    @Test
+    fun decodeRejectsNegativeScore() = assertDecodeRejects { it.copy(score = -1) }
+
+    @Test
+    fun decodeRejectsAComboBelowMinusOne() = assertDecodeRejects { it.copy(combo = -2) }
+
+    @Test
+    fun decodeRejectsNegativeLockResets() = assertDecodeRejects { it.copy(lockResets = -1) }
+
+    @Test
+    fun decodeRejectsANegativeLockTimer() = assertDecodeRejects { it.copy(lockTimerMs = -1) }
+
+    @Test
+    fun decodeRejectsANegativeGravityAccumulator() = assertDecodeRejects { it.copy(gravityAccumulator = -0.1) }
+
+    @Test
+    fun decodeRejectsNaNGravityAccumulator() {
+        val nan = encode(richSaved()).replace("0.625", "NaN")
+        assertNull(decodeSavedGame(nan))
+    }
+
+    @Test
+    fun decodeRejectsNegativeElapsedTime() = assertDecodeRejects { it.copy(elapsedMs = -1) }
+
+    @Test
+    fun decodeRejectsAnUnknownRotationName() =
+        assertDecodeRejects { it.copy(active = it.active!!.copy(rotation = "UP")) }
+
+    @Test
+    fun decodeRejectsABagWithADuplicate() =
+        assertDecodeRejects { it.copy(bagRemaining = listOf("L", "L")) }
+
+    @Test
+    fun decodeAcceptsEveryRangedFieldAtItsLimit() {
+        val atLimits = richSaved().toDto().copy(
+            level = 1, lines = 0, score = 0, combo = -1, lockResets = 0, lockTimerMs = 0,
+            gravityAccumulator = 0.0, elapsedMs = 0,
+        )
+        assertNotNull(decodeSavedGame(json.encodeToString(atLimits)))
+    }
+
+    @Test
+    fun savedGameWithEveryEngineLimitStillRestores() {
+        val allTypes = PieceType.entries
+        assertEquals(7, allTypes.size)
+        for (previewSize in listOf(1, 7)) {
+            for (bag in listOf(emptyList(), allTypes)) {
+                val saved = richSaved().copy(
+                    config = richSaved().config.copy(previewSize = previewSize),
+                    preview = allTypes.take(previewSize),
+                    bagRemaining = bag,
+                )
+                val decoded = assertNotNull(decodeSavedGame(encode(saved)), "preview $previewSize, bag ${bag.size}")
+                assertEquals(saved, decoded)
+                val game = Game.restore(decoded)
+                assertEquals(previewSize, game.snapshot().next.size)
+                game.resume()
+                game.tick(2000, listOf(Input.HardDrop))
+            }
+        }
     }
 }

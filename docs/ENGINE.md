@@ -601,6 +601,30 @@ the randomizer and queue).
 - `Game.restore(saved)` (companion): builds a game from `saved.config` and the board, then
   restores the randomizer, queue, hold slot, scoring, lock delay, active piece, gravity
   accumulator, `lowestY` and `elapsedMs` from `saved`. Its status is PAUSED.
+- Validation: `restore` throws `IllegalArgumentException` when `saved` is inconsistent, so a bad
+  stored game is refused instead of crashing the first `tick` (the app treats the exception as
+  "no saved game"). The `config` rules are checked first, before a game is built, because building
+  one allocates `previewSize` pieces; the other rules are checked once the board text has been
+  parsed. All ranges are inclusive:
+
+  | Field | Valid |
+  |---|---|
+  | `config.previewSize` | 1 to 100 |
+  | `config.startLevel` | 1 or more |
+  | `boardText` | no full row (a full row is cleared by the lock that fills it) |
+  | `active` | not null (a saved game is always PLAYING or PAUSED, which always has a piece), and every cell of it is inside the 10 x 40 board and free |
+  | `level` | 1 or more |
+  | `lines` | 0 or more |
+  | `score` | 0 or more |
+  | `combo` | -1 or more (-1 means no combo) |
+  | `lockResets` | 0 or more |
+  | `lockTimerMs` | 0 to `config.lockDelayMs` |
+  | `gravityAccumulator` | finite (not NaN, not infinite) and 0.0 or more |
+  | `elapsedMs` | 0 or more |
+
+  Board text that does not parse, an empty `preview` and a `bagRemaining` of more than seven
+  pieces or with duplicates are rejected by their own parsers.
+  Not guarded: a `score` or `lines` at its type's maximum overflows in later play (accepted).
 - Not saved: held keys. A restored game has no direction held for auto-shift and soft drop
   released (the app releases its inputs before saving, and a resumed player presses again).
 - Contract: for any game in PLAYING or PAUSED with nothing held, `restore(save())` has an equal

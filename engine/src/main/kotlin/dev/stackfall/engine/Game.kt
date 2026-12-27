@@ -282,12 +282,18 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     private fun piece(): ActivePiece = checkNotNull(active) { "no active piece" }
 
     companion object {
+        private const val MAX_RESTORED_PREVIEW_SIZE = 100
+
         /**
          * Rebuilds a PAUSED game from [saved]. Soft drop and auto-shift start released, so nothing is held.
          * Continuing from here gives the same snapshots and events as the game that was saved.
+         *
+         * @throws IllegalArgumentException if [saved] is inconsistent (ENGINE.md section 15).
          */
         fun restore(saved: SavedGame): Game {
+            requireValidConfig(saved.config)
             val game = Game(saved.config, Board.fromText(saved.boardText))
+            requireConsistent(saved, game.board)
             game.randomizer = BagRandomizer.restore(saved.rngState, saved.bagRemaining)
             game.queue = PieceQueue.restore(game.randomizer, saved.preview)
             game.holdSlot.restore(saved.hold, saved.holdAvailable)
@@ -299,6 +305,33 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             game.elapsedMs = saved.elapsedMs
             game.gameStatus = GameStatus.PAUSED
             return game
+        }
+
+        /** Checked before a [Game] is built, because building one allocates [GameConfig.previewSize] pieces. */
+        private fun requireValidConfig(config: GameConfig) {
+            require(config.previewSize in 1..MAX_RESTORED_PREVIEW_SIZE) {
+                "previewSize must be in 1..$MAX_RESTORED_PREVIEW_SIZE, was ${config.previewSize}"
+            }
+            require(config.startLevel >= 1) { "startLevel must be at least 1, was ${config.startLevel}" }
+        }
+
+        /** Rejects a [saved] game that the first tick after a restore could not survive. */
+        private fun requireConsistent(saved: SavedGame, board: Board) {
+            val piece = requireNotNull(saved.active) { "a restored game needs an active piece" }
+            require(board.canPlace(piece)) { "active piece does not fit on the board: $piece" }
+            require(board.fullRows().isEmpty()) { "board must not have full rows, has ${board.fullRows()}" }
+            require(saved.level >= 1) { "level must be at least 1, was ${saved.level}" }
+            require(saved.lines >= 0) { "lines must not be negative, was ${saved.lines}" }
+            require(saved.score >= 0) { "score must not be negative, was ${saved.score}" }
+            require(saved.combo >= -1) { "combo must be at least -1, was ${saved.combo}" }
+            require(saved.lockResets >= 0) { "lockResets must not be negative, was ${saved.lockResets}" }
+            require(saved.lockTimerMs in 0..saved.config.lockDelayMs) {
+                "lockTimerMs must be in 0..${saved.config.lockDelayMs}, was ${saved.lockTimerMs}"
+            }
+            require(saved.gravityAccumulator.isFinite() && saved.gravityAccumulator >= 0.0) {
+                "gravityAccumulator must be a finite number of at least 0, was ${saved.gravityAccumulator}"
+            }
+            require(saved.elapsedMs >= 0) { "elapsedMs must not be negative, was ${saved.elapsedMs}" }
         }
     }
 }

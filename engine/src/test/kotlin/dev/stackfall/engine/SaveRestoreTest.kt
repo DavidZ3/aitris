@@ -552,4 +552,266 @@ class SaveRestoreTest {
         )
         assertEquals(original.save(), restored.save())
     }
+
+    // Validation (ENGINE.md section 15): every rule rejects its first invalid value and accepts the boundary.
+
+    /** A saved game with a piece in play, from a fresh seed-42 game. */
+    private fun validSaved(): SavedGame {
+        val game = Game(GameConfig(seed = 42))
+        game.start()
+        game.pause()
+        return game.save()
+    }
+
+    private fun assertRejected(saved: SavedGame) {
+        assertFailsWith<IllegalArgumentException> { Game.restore(saved) }
+    }
+
+    /** Restores [saved] and checks it ticks without throwing after resume. */
+    private fun assertRestoresAndTicks(saved: SavedGame) {
+        val game = Game.restore(saved)
+        game.resume()
+        game.tick(1000)
+    }
+
+    /** [boardText] of 40 lines with the cell at ([x], [y]) filled with an I. */
+    private fun boardWithCell(x: Int, y: Int): String {
+        val lines = MutableList(Board.HEIGHT) { ".".repeat(Board.WIDTH) }
+        val row = Board.HEIGHT - 1 - y
+        lines[row] = lines[row].replaceRange(x, x + 1, "I")
+        return lines.joinToString("\n")
+    }
+
+    @Test
+    fun restoreRejectsASavedGameWithNoActivePiece() {
+        assertRejected(validSaved().copy(active = null))
+    }
+
+    @Test
+    fun restoreRejectsAnActivePieceOverlappingTheBoard() {
+        val saved = validSaved()
+        val cell = saved.active!!.cells().first()
+        assertRejected(saved.copy(boardText = boardWithCell(cell.x, cell.y)))
+    }
+
+    @Test
+    fun restoreAcceptsAnActivePieceNextToFilledCells() {
+        val saved = validSaved()
+        val cell = saved.active!!.cells().first()
+        assertRestoresAndTicks(saved.copy(boardText = boardWithCell(cell.x, cell.y - 1)))
+    }
+
+    @Test
+    fun restoreRejectsAnActivePieceOutsideTheBoard() {
+        val piece = validSaved().active!!
+        assertRejected(validSaved().copy(active = piece.copy(x = -5)))
+        assertRejected(validSaved().copy(active = piece.copy(x = Board.WIDTH)))
+        assertRejected(validSaved().copy(active = piece.copy(y = -10)))
+        assertRejected(validSaved().copy(active = piece.copy(y = Board.HEIGHT)))
+    }
+
+    @Test
+    fun restoreAcceptsAnActivePieceTouchingTheFloorAndTheWalls() {
+        val saved = validSaved()
+        // A SPAWN I piece occupies its box row 2 and columns x to x + 3.
+        assertRestoresAndTicks(saved.copy(active = ActivePiece(PieceType.I, Rotation.SPAWN, 0, -2)))
+        assertRestoresAndTicks(saved.copy(active = ActivePiece(PieceType.I, Rotation.SPAWN, 6, -2)))
+    }
+
+    @Test
+    fun restoreRejectsALevelBelowOne() {
+        assertRejected(validSaved().copy(level = 0))
+        assertRejected(validSaved().copy(level = -3))
+    }
+
+    @Test
+    fun restoreAcceptsLevelOneAndALevelAboveTheGravityCap() {
+        assertRestoresAndTicks(validSaved().copy(level = 1))
+        assertRestoresAndTicks(validSaved().copy(level = 50))
+    }
+
+    @Test
+    fun restoreRejectsNegativeLines() {
+        assertRejected(validSaved().copy(lines = -1))
+    }
+
+    @Test
+    fun restoreAcceptsZeroLines() {
+        assertRestoresAndTicks(validSaved().copy(lines = 0))
+    }
+
+    @Test
+    fun restoreRejectsNegativeScore() {
+        assertRejected(validSaved().copy(score = -1L))
+    }
+
+    @Test
+    fun restoreAcceptsZeroScore() {
+        assertRestoresAndTicks(validSaved().copy(score = 0L))
+    }
+
+    @Test
+    fun restoreRejectsAComboBelowMinusOne() {
+        assertRejected(validSaved().copy(combo = -2))
+    }
+
+    @Test
+    fun restoreAcceptsNoComboAndComboZero() {
+        assertRestoresAndTicks(validSaved().copy(combo = -1))
+        assertRestoresAndTicks(validSaved().copy(combo = 0))
+    }
+
+    @Test
+    fun restoreRejectsNegativeLockResets() {
+        assertRejected(validSaved().copy(lockResets = -1))
+    }
+
+    @Test
+    fun restoreAcceptsZeroLockResets() {
+        assertRestoresAndTicks(validSaved().copy(lockResets = 0))
+    }
+
+    @Test
+    fun restoreRejectsANegativeLockTimer() {
+        assertRejected(validSaved().copy(lockTimerMs = -1))
+    }
+
+    @Test
+    fun restoreAcceptsAZeroLockTimer() {
+        assertRestoresAndTicks(validSaved().copy(lockTimerMs = 0))
+    }
+
+    @Test
+    fun restoreRejectsANegativeNaNOrInfiniteGravityAccumulator() {
+        assertRejected(validSaved().copy(gravityAccumulator = -0.5))
+        assertRejected(validSaved().copy(gravityAccumulator = Double.NaN))
+        assertRejected(validSaved().copy(gravityAccumulator = Double.POSITIVE_INFINITY))
+        assertRejected(validSaved().copy(gravityAccumulator = Double.NEGATIVE_INFINITY))
+    }
+
+    @Test
+    fun restoreAcceptsZeroAndHugeGravityAccumulators() {
+        assertRestoresAndTicks(validSaved().copy(gravityAccumulator = 0.0))
+        assertRestoresAndTicks(validSaved().copy(gravityAccumulator = Double.MAX_VALUE))
+    }
+
+    @Test
+    fun restoreRejectsNegativeElapsedTime() {
+        assertRejected(validSaved().copy(elapsedMs = -1L))
+    }
+
+    @Test
+    fun restoreAcceptsZeroElapsedTime() {
+        assertRestoresAndTicks(validSaved().copy(elapsedMs = 0L))
+    }
+
+    /** [boardText] of 40 lines, empty except for [bottomRows], the last one at y = 0. */
+    private fun boardWithBottomRows(bottomRows: List<String>): String =
+        (List(Board.HEIGHT - bottomRows.size) { ".".repeat(Board.WIDTH) } + bottomRows).joinToString("\n")
+
+    @Test
+    fun restoreRejectsFiveFullRows() {
+        assertRejected(validSaved().copy(boardText = boardWithBottomRows(List(5) { "IIIIIIIIII" })))
+    }
+
+    @Test
+    fun restoreRejectsFourFullRowsAndARowThePieceWouldComplete() {
+        val board = boardWithBottomRows(List(4) { "IIIIIIIIII" } + "III....III")
+        assertRejected(validSaved().copy(boardText = board))
+    }
+
+    @Test
+    fun restoreRejectsASingleFullRowInTheHiddenBuffer() {
+        val lines = MutableList(Board.HEIGHT) { ".".repeat(Board.WIDTH) }
+        lines[0] = "I".repeat(Board.WIDTH)
+        assertRejected(validSaved().copy(boardText = lines.joinToString("\n")))
+    }
+
+    @Test
+    fun restoreAcceptsRowsOneCellShortOfFull() {
+        assertRestoresAndTicks(validSaved().copy(boardText = boardWithBottomRows(List(5) { "IIIIIIIII." })))
+    }
+
+    private fun withPreviewSize(size: Int): SavedGame {
+        val saved = validSaved()
+        return saved.copy(config = saved.config.copy(previewSize = size))
+    }
+
+    @Test
+    fun restoreRejectsAPreviewSizeOutsideOneToOneHundred() {
+        assertRejected(withPreviewSize(0))
+        assertRejected(withPreviewSize(101))
+        assertRejected(withPreviewSize(Int.MAX_VALUE))
+    }
+
+    @Test
+    fun restoreAcceptsPreviewSizesOneAndOneHundred() {
+        assertRestoresAndTicks(withPreviewSize(1))
+        assertRestoresAndTicks(withPreviewSize(100))
+    }
+
+    @Test
+    fun restoreRejectsAStartLevelBelowOne() {
+        val saved = validSaved()
+        assertRejected(saved.copy(config = saved.config.copy(startLevel = 0)))
+    }
+
+    @Test
+    fun restoreRejectsALockTimerPastTheLockDelay() {
+        assertRejected(validSaved().copy(lockTimerMs = GameConfig(seed = 42).lockDelayMs + 1))
+    }
+
+    @Test
+    fun restoreAcceptsALockTimerEqualToTheLockDelay() {
+        assertRestoresAndTicks(validSaved().copy(lockTimerMs = GameConfig(seed = 42).lockDelayMs))
+    }
+
+    /**
+     * Plays [config] with scripted input, one millisecond at a time, and restores a save taken after
+     * every millisecond and every input. Returns the largest lock timer saved.
+     */
+    private fun restoreEverySaveOf(config: GameConfig): Int {
+        val game = Game(config)
+        game.start()
+        var largestTimer = 0
+        fun saveAndRestore() {
+            if (game.status != GameStatus.PLAYING) return
+            val saved = game.save()
+            Game.restore(saved)
+            largestTimer = maxOf(largestTimer, saved.lockTimerMs)
+        }
+        for ((dt, inputs) in scriptedInputs(config.seed, 600)) {
+            game.tick(0, inputs)
+            saveAndRestore()
+            repeat(dt.toInt()) {
+                game.tick(1)
+                saveAndRestore()
+            }
+            if (game.status != GameStatus.PLAYING) break
+        }
+        return largestTimer
+    }
+
+    @Test
+    fun everySaveOfARealGameRestoresIncludingAPieceAboutToLock() {
+        for (seed in 1L..4L) {
+            for (lockDelayMs in listOf(0, 1, 30)) {
+                val config = GameConfig(seed = seed, startLevel = 20, lockDelayMs = lockDelayMs, maxLockResets = 2)
+                // One below the delay is the last millisecond before the lock.
+                assertEquals(maxOf(lockDelayMs - 1, 0), restoreEverySaveOf(config), "seed $seed, delay $lockDelayMs")
+            }
+        }
+    }
+
+    @Test
+    fun aDefaultGameSavedOneMillisecondBeforeLockingRestoresAndLocks() {
+        val game = Game(GameConfig(seed = 42))
+        game.start()
+        // The I piece lands after 19 s on an empty board. Tick until its timer is 1 ms short of the delay.
+        game.tick(19000)
+        while (game.save().lockTimerMs < 499) game.tick(1)
+        val restored = Game.restore(game.save())
+        restored.resume()
+        assertTrue(restored.tick(1).events.any { it is GameEvent.PieceLocked })
+    }
 }

@@ -77,6 +77,37 @@ class SaveRestoreTest {
         }
     }
 
+    /**
+     * Saves after every script entry 1..340 (each game is rebuilt from the start), so the save
+     * lands right after every rotation, hold and move as well as between them. Each continuation
+     * is checked for the next 60 entries, which fits in the 400-entry script.
+     */
+    @Test
+    fun restoreAtManyCheckpointsContinuesIdentically() {
+        val script = scriptedInputs(99, 400)
+        val checkpoints = 1..340
+        var compared = 0
+        for (checkpoint in checkpoints) {
+            val original = Game(GameConfig(seed = 1234))
+            original.start()
+            playFor(original, script.take(checkpoint))
+            if (original.status != GameStatus.PLAYING) continue
+
+            original.pause()
+            val restored = Game.restore(original.save())
+            original.resume()
+            restored.resume()
+            for ((dt, inputs) in script.drop(checkpoint).take(60)) {
+                val a = original.tick(dt, inputs)
+                val b = restored.tick(dt, inputs)
+                assertEquals(a.snapshot, b.snapshot, "snapshot differs after checkpoint $checkpoint")
+                assertEquals(a.events, b.events, "events differ after checkpoint $checkpoint")
+            }
+            compared++
+        }
+        assertTrue(compared >= 30, "only $compared of ${checkpoints.count()} checkpoints were compared")
+    }
+
     @Test
     fun saveOnReadyGameThrows() {
         val game = Game(GameConfig(seed = 42))

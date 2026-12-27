@@ -652,6 +652,14 @@ the randomizer and queue).
   released (`pause()` releases them; a resumed player presses again).
 - Contract: for any game in PLAYING or PAUSED with nothing held, `restore(save())` has an equal
   `snapshot()`, and after `resume()` both games return identical `tick` results for any inputs.
+- State checklist: any change that adds a mutable field to `Game` (or a field to `GameConfig`) must,
+  in the same PR: add it to `SavedGame`, to `Game.save()` and `Game.restore`, to `SavedGameDto` and
+  `GameConfigDto` and both mapping functions in `SavedGameRepository.kt`, and to the golden JSON and
+  key-set tests from #137; give the new DTO field a default equal to the old behavior (for example
+  `mode: String = "MARATHON"`) so saves written before the change still decode; and add one test that
+  saves in the state the new field describes (for example right after the rotation that sets up a
+  T-spin) and checks the restored game continues identically. `restoreAtManyCheckpointsContinuesIdentically`
+  in `SaveRestoreTest` checks this contract at many save points.
 
 ## 16. T-spins
 

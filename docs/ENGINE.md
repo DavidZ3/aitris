@@ -354,15 +354,21 @@ data class LockScore(val points: Int, val linesCleared: Int, val combo: Int, val
 
 - `fun onSoftDropRow()`: `score += 1`.
 - `fun onHardDrop(rows: Int)`: `score += 2 * rows`.
-- `fun onLock(linesCleared: Int): LockScore` (linesCleared in 0..4):
+- `fun onLock(linesCleared: Int, tSpin: TSpinKind = TSpinKind.NONE): LockScore` (linesCleared in 0..4;
+  `tSpin` and `baseFor` are defined in section 16.3):
   ```
   val levelBefore = level
-  if (linesCleared == 0) { combo = -1; return LockScore(0, 0, -1, false, false) }
-  var base = intArrayOf(0, 100, 300, 500, 800)[linesCleared] * levelBefore
-  val isQuad = linesCleared == 4
-  val b2b = isQuad && backToBackActive
+  if (linesCleared == 0) {
+      combo = -1
+      val points = baseFor(0, tSpin) * levelBefore   // 0 unless tSpin != NONE
+      score += points
+      return LockScore(points, 0, -1, false, false) // the back-to-back chain is not touched
+  }
+  var base = baseFor(linesCleared, tSpin) * levelBefore   // NONE: intArrayOf(0, 100, 300, 500, 800)[linesCleared]
+  val chainLock = linesCleared == 4 || tSpin != TSpinKind.NONE
+  val b2b = chainLock && backToBackActive
   if (b2b) base = base * 3 / 2
-  backToBackActive = isQuad          // a 1-3 line clear breaks the chain; a 0-line lock does not touch it
+  backToBackActive = chainLock       // a 1-3 line clear that is not a T-spin breaks the chain
   combo += 1
   val comboPoints = if (combo >= 1) 50 * combo * levelBefore else 0
   val points = base + comboPoints
@@ -435,6 +441,7 @@ sealed interface GameEvent {
     data class HardDropped(val rows: Int) : GameEvent
     data class Held(val type: PieceType) : GameEvent
     data class PieceLocked(val type: PieceType, val cells: List<Cell>) : GameEvent
+    data class TSpin(val kind: TSpinKind, val lines: Int) : GameEvent  // section 16
     data class LinesCleared(val rows: List<Int>, val points: Int, val combo: Int, val backToBack: Boolean) : GameEvent
     data class LevelUp(val level: Int) : GameEvent
     data class GameOver(val reason: GameOverReason) : GameEvent
@@ -510,6 +517,8 @@ Helper `tryMove(dx)`: `wasGrounded = board.isGrounded(active)`; if
 `board.canPlace(active.moved(dx, 0))`, apply it, call
 `lockDelay.onSuccessfulMoveOrRotate(wasGrounded)`, emit `Moved`, return true; else false.
 
+Anything that changes the piece's position clears `lastActionWasRotation` (section 16.2).
+
 `applyShift(shift)`: dx = -1 for LEFT, +1 for RIGHT. If `!shift.toWall`, `tryMove(dx)`.
 If `toWall`, move repeatedly until blocked; if it moved at least once, call
 `onSuccessfulMoveOrRotate(wasGrounded)` once and emit a single `Moved`.
@@ -520,7 +529,7 @@ If `toWall`, move repeatedly until blocked; if it moved at least once, call
 | MoveLeftReleased / MoveRightReleased | `autoShift.release(dir)` |
 | SoftDropPressed | `softDropHeld = true; gravityAccumulator = 0.0` |
 | SoftDropReleased | `softDropHeld = false; gravityAccumulator = 0.0` |
-| RotateCw / RotateCcw | `wasGrounded`; `Rotator.rotate(...)`; if non-null: apply, `onSuccessfulMoveOrRotate(wasGrounded)`, emit `Rotated`, update `lowestY` like gravity does |
+| RotateCw / RotateCcw | `wasGrounded`; `Rotator.rotateWithKick(...)`; if non-null: apply, set `lastActionWasRotation` and `lastKickIndex` (section 16.2), `onSuccessfulMoveOrRotate(wasGrounded)`, emit `Rotated`, update `lowestY` like gravity does |
 | HardDrop | `d = board.dropDistance(active)`; move down d; `scoring.onHardDrop(d)`; emit `HardDropped(d)`; `lockActive()` |
 | Hold | `outcome = holdSlot.hold(active.type)`; if null ignore (no event). Else emit `Held(active.type)`, then `spawnNext(outcome.previouslyHeld ?: queue.take())` |
 
@@ -532,10 +541,13 @@ keeps moving the next piece too).
 ```
 lockActive():
     piece = active
+    tSpin = TSpinDetector.detect(board, piece, lastActionWasRotation, lastKickIndex)   // before the lock
     board = board.lock(piece); emit PieceLocked(piece.type, piece.cells())
     if (Spawner.isLockOut(piece.cells())) { gameOver(LOCK_OUT); return }
-    rows = board.fullRows(); if (rows.isNotEmpty()) board = board.clearRows(rows)
-    ls = scoring.onLock(rows.size)
+    rows = board.fullRows()
+    if (tSpin != NONE) emit TSpin(tSpin, rows.size)
+    if (rows.isNotEmpty()) board = board.clearRows(rows)
+    ls = scoring.onLock(rows.size, tSpin)
     if (rows.isNotEmpty()) emit LinesCleared(rows, ls.points, ls.combo, ls.backToBack)
     if (ls.levelUp) emit LevelUp(scoring.level)
     holdSlot.onPieceLocked()
@@ -544,7 +556,8 @@ lockActive():
 spawnNext(type):
     piece = Spawner.spawn(type)
     if (!board.canPlace(piece)) { active = null; gameOver(BLOCK_OUT); return }
-    active = piece; lowestY = piece.y; gravityAccumulator = 0.0; lockDelay.onNewPiece()
+    active = piece; lowestY = piece.y; lastActionWasRotation = false; lastKickIndex = 0
+    gravityAccumulator = 0.0; lockDelay.onNewPiece()
     emit Spawned(type)
 
 gameOver(reason): status = GAME_OVER; active = null; emit GameOver(reason)
@@ -596,11 +609,13 @@ the randomizer and queue).
 | `gravityAccumulator` | gravity progress toward the next row |
 | `lowestY` | lowest row the active piece has reached (section 10) |
 | `lockTimerMs`, `lockResets` | `LockDelay.timerMs`, `LockDelay.resets` |
+| `lastActionWasRotation`, `lastKickIndex` | the T-spin state of the active piece (section 16.2); default `false` and `0` |
 
 - `Game.save()`: throws `IllegalStateException` unless the status is PLAYING or PAUSED.
 - `Game.restore(saved)` (companion): builds a game from `saved.config` and the board, then
   restores the randomizer, queue, hold slot, scoring, lock delay, active piece, gravity
-  accumulator, `lowestY` and `elapsedMs` from `saved`. Its status is PAUSED.
+  accumulator, `lowestY`, `lastActionWasRotation`, `lastKickIndex` and `elapsedMs` from `saved`. Its
+  status is PAUSED.
 - Validation: `restore` throws `IllegalArgumentException` when `saved` is inconsistent, so a bad
   stored game is refused instead of crashing the first `tick` (the app treats the exception as
   "no saved game"). The `config` rules are checked first, before a game is built, because building
@@ -621,9 +636,12 @@ the randomizer and queue).
   | `lockTimerMs` | 0 to `config.lockDelayMs` |
   | `gravityAccumulator` | finite (not NaN, not infinite) and 0.0 or more |
   | `elapsedMs` | 0 or more |
+  | `lastKickIndex` | 0 to 4 (the kick tests of section 9) |
 
   Board text that does not parse, an empty `preview` and a `bagRemaining` of more than seven
   pieces or with duplicates are rejected by their own parsers.
+  `lastActionWasRotation` needs no rule of its own: the `active` rule already requires a piece.
+  A stored game written before T-spins has neither T-spin field and restores with the defaults.
   Not guarded: a `score` or `lines` at its type's maximum overflows in later play (accepted).
 - Not saved: held keys. A restored game has no direction held for auto-shift and soft drop
   released (the app releases its inputs before saving, and a resumed player presses again).
@@ -669,7 +687,7 @@ and `lastActionWasRotation` is true.
 - Anything that changes the piece's position clears `lastActionWasRotation`: a successful move
   (single step or slide to the wall), any row of gravity or soft drop, and a hard drop with
   distance greater than 0. A move that is blocked, a hard drop with distance 0, soft drop being
-  pressed or released, and the lock timer running do not change it.
+  pressed or released, the lock timer running, and a failed rotation do not change it.
 - A new piece (spawn or hold) starts with `lastActionWasRotation = false`.
 - Both fields are part of `SavedGame` (`lastActionWasRotation`, `lastKickIndex`, defaulting to
   `false` and `0`).
@@ -682,7 +700,12 @@ replaces the normal line-clear base. Combo points are added exactly as in sectio
 | Lines | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
 | FULL | 400 | 800 | 1200 | 1600 |
-| MINI | 100 | 200 | 400 | not possible |
+| MINI | 100 | 200 | 400 | 400 |
+
+The table is `baseFor(lines, tSpin)`. A T cannot clear more than 3 lines (full) or 2 (mini), but
+`onLock` must never crash a game in progress, so larger counts are clamped: FULL with more than 3
+lines scores as FULL 3 and MINI with more than 2 as MINI 2. `lines`, `linesCleared` and the level
+still count every row cleared. A FULL 4 therefore scores 1600 and a MINI 3 or 4 scores 400.
 
 - Back-to-back: a T-spin that clears at least one line counts like a 4-line clear for the chain: it
   gets x3/2 on its base when the chain is active (`LockScore.backToBack` true), and it leaves the
@@ -690,8 +713,7 @@ replaces the normal line-clear base. Combo points are added exactly as in sectio
   A non-T-spin clear of 1 to 3 lines still breaks the chain.
 - The combo counter is unchanged by T-spins: 0 lines resets it to -1, 1 or more lines increments it.
 - A 0-line T-spin scores points but there is no `LinesCleared` event.
-- `onLock` throws `IllegalArgumentException` for a FULL T-spin with 4 lines or a MINI with 3 or more
-  (a T cannot clear that many).
+- `onLock` still requires `linesCleared` in 0..4, T-spin or not.
 
 ### 16.4 Game
 

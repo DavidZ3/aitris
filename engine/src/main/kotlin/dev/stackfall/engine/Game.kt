@@ -297,6 +297,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
 
     companion object {
         private const val MAX_RESTORED_PREVIEW_SIZE = 100
+        private const val MAX_RESTORED_KICK_INDEX = 4
 
         /**
          * Rebuilds a PAUSED game from [saved]. Soft drop and auto-shift start released, so nothing is held.
@@ -348,6 +349,9 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
                 "gravityAccumulator must be a finite number of at least 0, was ${saved.gravityAccumulator}"
             }
             require(saved.elapsedMs >= 0) { "elapsedMs must not be negative, was ${saved.elapsedMs}" }
+            require(saved.lastKickIndex in 0..MAX_RESTORED_KICK_INDEX) {
+                "lastKickIndex must be in 0..$MAX_RESTORED_KICK_INDEX, was ${saved.lastKickIndex}"
+            }
         }
     }
 }

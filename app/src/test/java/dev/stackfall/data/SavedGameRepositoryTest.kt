@@ -555,6 +555,20 @@ class SavedGameRepositoryTest {
     fun decodeRejectsNegativeElapsedTime() = assertDecodeRejects { it.copy(elapsedMs = -1) }
 
     @Test
+    fun decodeRejectsAKickIndexOutsideZeroToFour() {
+        assertDecodeRejects { it.copy(lastKickIndex = -1) }
+        assertDecodeRejects { it.copy(lastKickIndex = 5) }
+    }
+
+    @Test
+    fun decodeAcceptsKickIndexesZeroAndFour() {
+        for (index in listOf(0, 4)) {
+            val changed = richSaved().toDto().copy(lastKickIndex = index)
+            assertEquals(index, assertNotNull(decodeSavedGame(json.encodeToString(changed))).lastKickIndex)
+        }
+    }
+
+    @Test
     fun decodeRejectsAnUnknownRotationName() =
         assertDecodeRejects { it.copy(active = it.active!!.copy(rotation = "UP")) }
 

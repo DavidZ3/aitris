@@ -2,6 +2,7 @@ package dev.stackfall.engine
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -298,6 +299,9 @@ class TSpinGameTest {
 
         game.send(Input.Hold)
         assertEquals(ActivePiece(PieceType.T, Rotation.SPAWN, 3, 17), game.active())
+        val held = game.save()
+        assertFalse(held.lastActionWasRotation)
+        assertEquals(0, held.lastKickIndex)
         val result = game.send(Input.HardDrop)
 
         assertEquals(GameEvent.HardDropped(0), result.events[0])

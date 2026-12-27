@@ -659,7 +659,10 @@ the randomizer and queue).
   `mode: String = "MARATHON"`) so saves written before the change still decode; and add one test that
   saves in the state the new field describes (for example right after the rotation that sets up a
   T-spin) and checks the restored game continues identically. `restoreAtManyCheckpointsContinuesIdentically`
-  in `SaveRestoreTest` checks this contract at many save points.
+  in `SaveRestoreTest` checks this at 340 save points. It compares `restore(save())` with the saved state, and
+  the full private state of both games by reflection (engine classes included), so a field that is not
+  saved at all fails it and names the field. Fields that may differ on purpose are listed in that test
+  with a reason.
 
 ## 16. T-spins
 

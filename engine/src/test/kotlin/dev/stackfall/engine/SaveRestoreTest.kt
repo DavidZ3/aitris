@@ -1,5 +1,8 @@
 package dev.stackfall.engine
 
+import java.lang.reflect.Modifier
+import java.util.Arrays
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -78,34 +81,86 @@ class SaveRestoreTest {
     }
 
     /**
-     * Saves after every script entry 1..340 (each game is rebuilt from the start), so the save
-     * lands right after every rotation, hold and move as well as between them. Each continuation
-     * is checked for the next 60 entries, which fits in the 400-entry script.
+     * Fields whose value may differ between an original and a restored game, keyed by field path
+     * (`Game.events`). Keep this list short: a difference that is not listed here fails the test.
+     */
+    private val stateAllowList = mapOf(
+        "Game.events" to "output buffer holding the events of the last tick, not game state",
+        "Game.autoShift.elapsedMs" to "left over after a release leaves no direction active; step() reads it only while a direction is active, and press() and release() reset it before that",
+    )
+
+    /**
+     * Compares every instance field of [expected] and [actual], recursing into engine classes and
+     * comparing everything else by value (arrays by content). The failure names the field path.
+     */
+    private fun assertSameState(expected: Any?, actual: Any?, path: String, where: String) {
+        if (path in stateAllowList) return
+        val message = "state differs at $path, $where"
+        if (expected == null || actual == null || !isEngineObject(expected)) {
+            if (expected != null && expected.javaClass.isArray) {
+                assertTrue(Arrays.deepEquals(arrayOf(expected), arrayOf(actual)), message)
+            } else {
+                assertEquals(expected, actual, message)
+            }
+            return
+        }
+        assertEquals(expected.javaClass, actual.javaClass, message)
+        for (field in expected.javaClass.declaredFields) {
+            if (Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
+            field.isAccessible = true
+            assertSameState(field.get(expected), field.get(actual), "$path.${field.name}", where)
+        }
+    }
+
+    private fun isEngineObject(value: Any): Boolean =
+        value.javaClass.name.startsWith("dev.stackfall.engine.") && value !is Enum<*>
+
+    /**
+     * Saves after every entry 1..340 of two scripts (seed 99 and seed 2; each game is rebuilt from the
+     * start). Seed 99 saves right after many rotations, holds and moves. Seed 2 saves while pieces are
+     * lifted above their lowest row. At each checkpoint the saved state and the full private state of
+     * both games must match, and then both games must give identical results for the next 60 entries
+     * (which fit in the 400-entry script).
      */
     @Test
     fun restoreAtManyCheckpointsContinuesIdentically() {
-        val script = scriptedInputs(99, 400)
-        val checkpoints = 1..340
         var compared = 0
-        for (checkpoint in checkpoints) {
-            val original = Game(GameConfig(seed = 1234))
-            original.start()
-            playFor(original, script.take(checkpoint))
-            if (original.status != GameStatus.PLAYING) continue
+        var rotationFlagSeen = 0
+        var gravityRemainderSeen = 0
+        var liftedSeen = 0
+        for (seed in listOf(99L, 2L)) {
+            val script = scriptedInputs(seed, 400)
+            for (checkpoint in 1..340) {
+                val original = Game(GameConfig(seed = 1234))
+                original.start()
+                playFor(original, script.take(checkpoint))
+                if (original.status != GameStatus.PLAYING) continue
 
-            original.pause()
-            val restored = Game.restore(original.save())
-            original.resume()
-            restored.resume()
-            for ((dt, inputs) in script.drop(checkpoint).take(60)) {
-                val a = original.tick(dt, inputs)
-                val b = restored.tick(dt, inputs)
-                assertEquals(a.snapshot, b.snapshot, "snapshot differs after checkpoint $checkpoint")
-                assertEquals(a.events, b.events, "events differ after checkpoint $checkpoint")
+                original.pause()
+                val saved = original.save()
+                val restored = Game.restore(saved)
+                val where = "seed $seed, checkpoint $checkpoint"
+                assertEquals(saved, restored.save(), "saved state differs at $where")
+                assertSameState(original, restored, "Game", where)
+                if (saved.lastActionWasRotation) rotationFlagSeen++
+                if (saved.gravityAccumulator != 0.0) gravityRemainderSeen++
+                saved.active?.let { if (saved.lowestY != it.y) liftedSeen++ }
+
+                original.resume()
+                restored.resume()
+                for ((dt, inputs) in script.drop(checkpoint).take(60)) {
+                    val a = original.tick(dt, inputs)
+                    val b = restored.tick(dt, inputs)
+                    assertEquals(a.snapshot, b.snapshot, "snapshot differs at $where")
+                    assertEquals(a.events, b.events, "events differ at $where")
+                }
+                compared++
             }
-            compared++
         }
-        assertTrue(compared >= 30, "only $compared of ${checkpoints.count()} checkpoints were compared")
+        assertTrue(compared >= 30, "only $compared checkpoints were compared")
+        assertTrue(rotationFlagSeen > 0, "no compared checkpoint had lastActionWasRotation set")
+        assertTrue(gravityRemainderSeen > 0, "no compared checkpoint had a nonzero gravity remainder")
+        assertTrue(liftedSeen > 0, "no compared checkpoint had a piece above its lowest row")
     }
 
     @Test

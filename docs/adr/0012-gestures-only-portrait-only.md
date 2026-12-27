@@ -4,8 +4,9 @@ Status: Accepted
 
 References: owner decision #27, PLAN.md "Controls" and M5.
 
-Implementation: not complete. The button row and the control-scheme setting are removed by #117;
-portrait is not yet locked by any issue.
+Implementation: not complete. The button row and the control-scheme setting are removed by #117,
+which also locks portrait.
+On `main` the hard drop and hold swipes still need a fast flick; #156 relaxes that.
 
 ## Context
 
@@ -15,7 +16,7 @@ methods and orientations multiplies layouts, settings and tests.
 ## Decision
 
 - Input is touch gestures only (ADR 0006): drag to move, tap to rotate (left third: counter-clockwise),
-  slow drag down to soft drop, flick down to hard drop, flick up to hold. No on-screen buttons, no
+  swipe down and hold for a slow drop, quick swipe down to hard drop, swipe up to hold the piece. No on-screen buttons, no
   control-scheme setting, no keyboard or controller support (#52 dropped).
 - The layout is portrait only (APP.md section 6), one dark palette (`DuskPalette`), no light theme
   (#40 dropped) and no accessibility pass (#43 dropped).
@@ -32,6 +33,5 @@ methods and orientations multiplies layouts, settings and tests.
 - The board can take almost the full width (#117 targets at least 85% of the screen width).
 - Fewer settings and tests; `GameSettings.controlScheme` and `theme` are removed (#117, #36).
 - The game is not accessible to players who cannot use gestures; accepted for a personal build.
-- Portrait must be enforced in the manifest (`android:screenOrientation="portrait"`); #41 assumes
-  #117 adds it, but #117 does not list it. Until then, rotating the phone recreates the activity
+- Portrait must be enforced in the manifest (`android:screenOrientation="portrait"`, #117). Until then, rotating the phone recreates the activity
   (the ViewModel survives) and shows the portrait layout in landscape.

@@ -38,9 +38,12 @@ build is updated in place many times; a bad or old stored value must never crash
 ## Consequences
 
 - Repositories are tested on the JVM against a real file store (`PreferenceDataStoreFactory` in a
-  `TemporaryFolder`); two stores on one file in one test can race (#130, PR #133).
-- The JSON layout is an on-disk schema. #137 pins its keys; #140 adds the rule that new fields get
-  defaults so old saves still decode.
+  `TemporaryFolder`); two stores on one file in one test can race, which made a test flaky until #133.
+- The JSON layout is an on-disk schema without a version number. Golden tests pin its keys (#137), and
+  new fields get defaults so old saves still decode, as the T-spin fields do (#48). #140 writes that
+  rule into ENGINE.md.
+- `Game.restore` rejects inconsistent saves (#137), so a damaged save reads as "no saved game" and does
+  not crash later.
 - The "wrong type falls back" rule is implemented three ways (lookup by key name in
   `HighScoreRepository`, `as?` casts in `SettingsRepository`, a caught `ClassCastException` in
   `SavedGameRepository`); unify when next touched.

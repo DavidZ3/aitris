@@ -35,7 +35,7 @@ Effects are eight short WAVs that must start within a frame of the event, someti
 ## Consequences
 
 - Two lifecycles to manage on the screen (`release()` on dispose for both), plus the music's
-  dependence on the lifecycle state; #141 proposes one `GameFeedback` owner.
+  dependence on the lifecycle state; #169 adds one `GameFeedback` owner.
 - An effect requested before its sample loads is skipped silently (by design).
 - `SoundPool` and `MediaPlayer` cannot run in JVM tests, so tests cover the pure decisions and an
   instrumented test covers the player (#118).

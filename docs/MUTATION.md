@@ -27,35 +27,35 @@ those inlined bodies are reported with line numbers copied from the stdlib, whic
 the file (for example `Collision.kt:26`, but the file has 24 lines). The tables below name the
 inlined function in that case.
 
-## Baseline (measured at 14d182c plus the #135 engine tests)
+## Baseline (measured on the #137 save validation)
 
-Measured on the tree of PR #147's review-round-1 commit: parent 14d182c (main) plus the `#135` test
-files (`GameConfigTest`, `GameHoldTest`, `GameGravityHighLevelTest`, `GameInputTest`). Production
-code is main's, unchanged.
+Measured on PR #151's review-round-1 code commit (1eac587): main at 1d6b971 plus the #137 changes to
+`Game.restore` and `SaveRestoreTest`.
 
 | Metric | Value |
 |---|---|
-| Mutations generated | 423 |
-| Killed | 403 |
+| Mutations generated | 465 |
+| Killed | 445 |
 | Timed out (counted as detected) | 2 |
 | Survived | 15 |
 | No coverage | 3 |
-| **Mutation score** | **405/423 = 95.7%** |
-| Test strength (detected / covered) | 96% (405/420) |
-| Line coverage of mutated classes | 100% (587/587) |
-| Run time | 3 min 2 s for `./gradlew :engine:pitest` on this machine (includes compile and the PIT run) |
+| **Mutation score** | **447/465 = 96.1%** |
+| Test strength (detected / covered) | 97% (447/462) |
+| Line coverage of mutated classes | 100% (608/608) |
+| Run time | 3 min 15 s for `./gradlew :engine:pitest --rerun-tasks` on this shared machine |
 
 Survivors: 18 non-killed mutants (15 survived, 3 no coverage): 17 equivalent, 1 gap.
 "Equivalent" means no test could fail, with the reason. "Gap" means a test is missing. When in
 doubt a mutant is marked "gap".
 
 Note on the numbers: PIT's console line counts timed-out mutants as killed. This document reports
-them separately: 403 killed plus 2 timed out is the same 405 detected mutations (405/423 = 95.7%).
+them separately: 445 killed plus 2 timed out is the same 447 detected mutations (447/465 = 96.1%).
 The XML and `tools/pit_summary.sh` use the same split.
 
-Previous baseline, main at 42803d3 (before #135): 391/423 = 92.4%, 16 survived, 16 no coverage.
-The #135 tests closed the 13 gaps that were listed for AutoShift, GameEvent, LockDelay and Scoring
-in that baseline.
+Previous baseline, before #137: 405/423 = 95.7%, 15 survived, 3 no coverage. The survivors are the
+same 18. Before #135 (main at 42803d3): 391/423 = 92.4%, 16 survived, 16 no coverage. The #135
+tests closed the 13 gaps that were listed for AutoShift, GameEvent, LockDelay and Scoring in that
+baseline.
 
 ## Surviving mutants
 

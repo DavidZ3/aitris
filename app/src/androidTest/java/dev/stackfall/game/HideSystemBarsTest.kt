@@ -14,6 +14,7 @@ import dev.stackfall.MainActivity
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.awaitSystemBars
 import dev.stackfall.startGameFromMenu
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -29,6 +30,18 @@ class HideSystemBarsTest {
     fun startOnMenuWithBars() {
         composeRule.mainClock.autoAdvance = false
         composeRule.awaitSystemBars(composeRule.activity, visible = true)
+    }
+
+    /** The app is dark, so light bar icons, also while the system theme is light. */
+    @Test
+    fun barIconsAreLight() {
+        val window = composeRule.activity.window
+
+        composeRule.runOnUiThread {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            assertFalse("status bar icons are dark", controller.isAppearanceLightStatusBars)
+            assertFalse("navigation bar icons are dark", controller.isAppearanceLightNavigationBars)
+        }
     }
 
     @Test

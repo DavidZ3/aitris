@@ -147,7 +147,7 @@ class GameGesturesTest {
     }
 
     @Test
-    fun horizontalDragOfThreeCellsMovesActivePieceThreeColumns() {
+    fun horizontalDragOfTwoCellsMovesActivePieceThreeColumns() {
         val cell = cellWidthPx()
         val before = checkNotNull(viewModel.state.value.active)
 
@@ -183,15 +183,14 @@ class GameGesturesTest {
     }
 
     @Test
-    fun fastUpFlickHoldsActivePiece() {
+    fun upwardDragHoldsActivePiece() {
         val cell = cellWidthPx()
         val before = checkNotNull(viewModel.state.value.active)
 
         composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
             down(center)
-            moveTo(center + Offset(0f, -cell * 2f), delayMillis = 20)
-            moveTo(center + Offset(0f, -cell * 4f), delayMillis = 20)
-            moveTo(center + Offset(0f, -cell * 6f), delayMillis = 20)
+            moveTo(center + Offset(0f, -cell * 2f), delayMillis = 200)
+            moveTo(center + Offset(0f, -cell * 4f), delayMillis = 200)
             up()
         }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
@@ -233,7 +232,7 @@ class GameGesturesTest {
 
     private companion object {
         const val WELL_COLUMNS = 10
-        const val DRAG_CELLS = 3.5f
+        const val DRAG_CELLS = 2f
         const val COLUMN_GAP_DP = 8f
         const val TAP_HOLD_MS = 50L
         const val INPUT_SETTLE_MS = 100L

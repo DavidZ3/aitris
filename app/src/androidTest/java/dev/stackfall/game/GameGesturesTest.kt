@@ -12,6 +12,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.PLAYFIELD_TAG
+import dev.stackfall.awaitSystemBars
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.PieceType
 import dev.stackfall.isPlayfieldShown
@@ -61,6 +62,7 @@ class GameGesturesTest {
         composeRule.startGameFromMenu()
         viewModel = ViewModelProvider(navController.getBackStackEntry(Routes.GAME))[GameViewModel::class.java]
         check(composeRule.isPlayfieldShown())
+        composeRule.awaitSystemBars(composeRule.activity, visible = false)
         advanceFramesUntil { viewModel.state.value.status == GameStatus.PLAYING }
         // One frame to measure the playfield (sets the cell size), one to apply the change.
         repeat(SETTLE_FRAMES) { composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS) }

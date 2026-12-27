@@ -75,6 +75,8 @@ fun GameScreen(
         onPauseOrDispose { music.update(viewModel.state.value.status, resumed = false) }
     }
 
+    HideSystemBars()
+
     LaunchedEffect(viewModel) {
         viewModel.start()
         viewModel.runFrameLoop()

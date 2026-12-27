@@ -167,10 +167,17 @@ Column(fillMaxSize, background = palette.background, padding 8.dp, verticalArran
                                 Modifier.onSizeChanged { cellPx = it.width / 10f }
 ```
 
-The outer Column also applies `Modifier.safeDrawingPadding()` so nothing sits under the system bars.
+The game screen is full screen: `HideSystemBars()` (`game/HideSystemBars.kt`, #117) hides the status
+and navigation bars with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`, shows them again when the game
+screen leaves, and hides them again whenever the window regains focus (after Home, screen off or a
+dialog). A swipe from a screen edge then only shows the bars; a second swipe while they show is Back,
+which pauses the game (#33). The other screens keep the bars. The app has only a dark theme, so
+`MainActivity` asks for light bar icons (`enableEdgeToEdge` with `SystemBarStyle.dark`).
+
+The outer Column also applies `Modifier.safeDrawingPadding()` so nothing sits under the display cutout.
 The board gets all the space below the top bar: the full height, or the full width when the
 screen is too narrow for a 1:2 rectangle of that height (`aspectRatio` falls back to the width
-constraint). On a Pixel 8 that is about 377 dp wide. Only 3 of the 5 next pieces are shown.
+constraint). On a Pixel 8 that is about 390 dp wide, and on a 384 x 832 dp screen about 350 dp. Only 3 of the 5 next pieces are shown.
 
 The gesture area is the Box that wraps the Playfield, so the whole area under the top bar takes
 swipes and taps, not only the well itself (section 8 says how `widthPx` and `cellPx` are measured).

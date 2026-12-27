@@ -31,6 +31,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import dev.stackfall.MainActivity
 import dev.stackfall.PLAYFIELD_TAG
+import dev.stackfall.awaitSystemBars
 import dev.stackfall.startGameFromMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -76,6 +77,7 @@ class GameScreenLayoutTest {
     fun startGame() {
         composeRule.mainClock.autoAdvance = false
         composeRule.startGameFromMenu()
+        composeRule.awaitSystemBars(composeRule.activity, visible = false)
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
     }
 
@@ -155,7 +157,7 @@ class GameScreenLayoutTest {
 
 /**
  * The game screen in a box of a fixed size, so phone widths other than the emulator's are covered.
- * The window insets are consumed, so the box stands for the area between the system bars.
+ * The window insets are consumed, so the box stands for the area left for the content.
  */
 @RunWith(AndroidJUnit4::class)
 class GameScreenSizeTest {
@@ -170,7 +172,7 @@ class GameScreenSizeTest {
         composeRule.mainClock.autoAdvance = false
     }
 
-    /** The owner's phone: 384 x 832 dp, less about 58 dp of status and navigation bars. */
+    /** The owner's phone: 384 x 832 dp, less about 58 dp kept clear at the top and bottom. */
     @Test
     fun onA384DpWidePhoneTheWellTakesAtLeast85PercentOfTheWidth() {
         show(384.dp, 774.dp)

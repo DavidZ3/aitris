@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DeviceConfigurationOverride
@@ -232,9 +234,14 @@ class GameScreenSizeTest {
             .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, CUTOUT_PX, 0, 0))
             .build()
         composeRule.setContent {
-            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(cutout)) {
-                Box(Modifier.fillMaxSize().testTag("screen")) {
-                    GameScreen(onQuit = {})
+            // No activity in the context, so the screen leaves the system bars alone. Hiding them
+            // animates the window's real insets, and an animation gets past the override.
+            val context = LocalContext.current.applicationContext
+            CompositionLocalProvider(LocalContext provides context) {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(cutout)) {
+                    Box(Modifier.fillMaxSize().testTag("screen")) {
+                        GameScreen(onQuit = {})
+                    }
                 }
             }
         }

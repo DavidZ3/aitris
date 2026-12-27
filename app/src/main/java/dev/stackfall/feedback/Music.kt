@@ -1,10 +1,16 @@
 package dev.stackfall.feedback
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import dev.stackfall.R
 import dev.stackfall.engine.GameStatus
@@ -37,20 +43,77 @@ private class SystemAudioFocus(context: Context) : AudioFocus {
 }
 
 /**
- * Plays the level 1 track on a looping [MediaPlayer], and only while this app holds the audio focus
- * (so the owner's podcasts or music apps are not played over). Call [update] whenever the game phase
- * or the screen's lifecycle changes, and [release] when the game screen leaves.
+ * How long after our own track stopped the system may still report it as active music. See
+ * [ownTailLeftMs].
+ */
+internal const val OWN_TAIL_MS = 1_000L
+
+/** How much of [OWN_TAIL_MS] is left at [now], for a track of ours that stopped at [stoppedAt]. */
+internal fun ownTailLeftMs(stoppedAt: Long?, now: Long): Long =
+    if (stoppedAt == null) 0 else (stoppedAt + OWN_TAIL_MS - now).coerceAtLeast(0)
+
+/** The clock and delayed calls [Music] uses, so that tests can drive time. */
+internal interface Scheduler {
+    /** A monotonic time in milliseconds. */
+    fun now(): Long
+
+    /** Runs [action] on the main thread after [delayMs]. */
+    fun postDelayed(action: Runnable, delayMs: Long)
+
+    /** Drops a pending [action]. */
+    fun cancel(action: Runnable)
+}
+
+private object MainThreadScheduler : Scheduler {
+    private val handler = Handler(Looper.getMainLooper())
+
+    override fun now(): Long = SystemClock.uptimeMillis()
+
+    override fun postDelayed(action: Runnable, delayMs: Long) {
+        handler.postDelayed(action, delayMs)
+    }
+
+    override fun cancel(action: Runnable) {
+        handler.removeCallbacks(action)
+    }
+}
+
+/**
+ * When a track of ours last stopped, other than by losing the focus for good. The game screen shares
+ * one across its [Music] instances, so that leaving a game and starting the next one at once does not
+ * mistake the old track for another app.
+ */
+internal class OwnStop {
+    var at: Long? = null
+}
+
+private val processOwnStop = OwnStop()
+
+/**
+ * Plays the level 1 track on a looping [MediaPlayer], and only while this app holds the audio focus.
+ * It never takes the focus while another app is playing, and it pauses when headphones are unplugged.
+ * Call [update] whenever the game phase or the screen's lifecycle changes, and [release] when the
+ * game screen leaves.
  *
  * Music is never worth a crash: if the player cannot be prepared, or fails later, this instance
  * stays silent and takes no audio focus.
  */
 class Music internal constructor(
-    context: Context,
+    private val context: Context,
     private val audioFocus: AudioFocus,
+    private val otherAudioActive: () -> Boolean,
+    private val scheduler: Scheduler = MainThreadScheduler,
+    private val ownStop: OwnStop = OwnStop(),
     prepare: (MediaPlayer) -> Unit,
 ) {
 
-    constructor(context: Context) : this(context, SystemAudioFocus(context), MediaPlayer::prepare)
+    constructor(context: Context) : this(
+        context = context,
+        audioFocus = SystemAudioFocus(context),
+        otherAudioActive = context.getSystemService(AudioManager::class.java)::isMusicActive,
+        ownStop = processOwnStop,
+        prepare = MediaPlayer::prepare,
+    )
 
     /** The music setting. Turning it off pauses the track at once; turning it on resumes it if the game is playing. */
     var enabled: Boolean = true
@@ -63,6 +126,19 @@ class Music internal constructor(
     private var resumed = false
     private var hasFocus = false
     private var focusRequested = false
+
+    /** Set when the headphones are unplugged, until the game would start the music anew. */
+    private var unplugged = false
+    private var listeningForUnplug = false
+
+    private val recheck = Runnable { refresh() }
+    private val unplugReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
+            unplugged = true
+            pauseIfPlaying()
+        }
+    }
 
     private val focusRequest: AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(MUSIC_ATTRIBUTES)
@@ -100,11 +176,15 @@ class Music internal constructor(
     internal fun onFocusChange(change: Int) {
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
+                // A callback can still be queued after we gave the focus up.
+                if (!focusRequested) return
                 hasFocus = true
                 refresh()
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 pauseIfPlaying()
+                // Another app has taken over, so whatever plays now is not our own track.
+                ownStop.at = null
                 releaseFocus()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
@@ -124,6 +204,8 @@ class Music internal constructor(
 
     /** Frees the [MediaPlayer] and gives up the audio focus. Safe to call twice; [update] does nothing afterwards. */
     fun release() {
+        scheduler.cancel(recheck)
+        pauseIfPlaying()
         player?.release()
         player = null
         releaseFocus()
@@ -132,9 +214,11 @@ class Music internal constructor(
     private fun refresh() {
         val current = player ?: return
         val wanted = enabled && resumed && phase == GameStatus.PLAYING
-        if (wanted) requestFocus()
-        if (musicShouldPlay(enabled, phase, resumed, hasFocus)) {
-            if (!current.isPlaying) current.start()
+        scheduler.cancel(recheck)
+        if (!wanted) unplugged = false
+        if (wanted && !unplugged) requestFocus()
+        if (!unplugged && musicShouldPlay(enabled, phase, resumed, hasFocus)) {
+            if (!current.isPlaying) start(current)
         } else {
             pauseIfPlaying()
         }
@@ -142,13 +226,36 @@ class Music internal constructor(
         if (!wanted) releaseFocus()
     }
 
-    private fun pauseIfPlaying() {
-        val current = player ?: return
-        if (current.isPlaying) current.pause()
+    private fun start(current: MediaPlayer) {
+        current.start()
+        if (!listeningForUnplug) {
+            context.registerReceiver(unplugReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            listeningForUnplug = true
+        }
     }
 
+    private fun pauseIfPlaying() {
+        if (listeningForUnplug) {
+            context.unregisterReceiver(unplugReceiver)
+            listeningForUnplug = false
+        }
+        val current = player ?: return
+        if (!current.isPlaying) return
+        current.pause()
+        ownStop.at = scheduler.now()
+    }
+
+    /**
+     * Asks for the focus, unless another app is playing. Our own track can read as active for a
+     * moment after it stopped; then one more check follows when that moment is over.
+     */
     private fun requestFocus() {
         if (focusRequested) return
+        if (otherAudioActive()) {
+            val tail = ownTailLeftMs(ownStop.at, scheduler.now())
+            if (tail > 0) scheduler.postDelayed(recheck, tail)
+            return
+        }
         hasFocus = audioFocus.request(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         focusRequested = hasFocus
     }

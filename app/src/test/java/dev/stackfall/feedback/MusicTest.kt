@@ -114,6 +114,19 @@ class MusicTest {
         }
     }
 
+    @Test
+    fun noOwnTailWithoutAnEarlierStop() {
+        assertEquals(0L, ownTailLeftMs(stoppedAt = null, now = 5_000L))
+    }
+
+    @Test
+    fun ownTailCountsDownFromOneSecondAndStopsAtZero() {
+        assertEquals(1_000L, ownTailLeftMs(stoppedAt = 5_000L, now = 5_000L))
+        assertEquals(1L, ownTailLeftMs(stoppedAt = 5_000L, now = 5_999L))
+        assertEquals(0L, ownTailLeftMs(stoppedAt = 5_000L, now = 6_000L))
+        assertEquals(0L, ownTailLeftMs(stoppedAt = 5_000L, now = 60_000L))
+    }
+
     private data class Row(
         val enabled: Boolean,
         val phase: GameStatus,

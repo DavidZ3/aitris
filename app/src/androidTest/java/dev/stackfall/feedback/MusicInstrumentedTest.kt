@@ -26,13 +26,18 @@ class MusicInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val focus = FakeAudioFocus()
+    private val scheduler = FakeScheduler()
+    private val receiverContext = ReceiverContext(context)
+    private var otherPlaying = false
+    private var ownTailUntil = 0L
+    private var checks = 0
     private lateinit var player: MediaPlayer
     private lateinit var music: Music
 
     @Before
     fun createMusic() {
         music = onMain {
-            Music(context, focus) {
+            Music(receiverContext, focus, ::musicActive, scheduler) {
                 player = it
                 it.prepare()
             }
@@ -150,6 +155,10 @@ class MusicInstrumentedTest {
         assertFalse(onMain { music.isPlaying })
         assertEquals("a transient loss keeps the request", 0, focus.abandons)
 
+        // An update while the loss lasts must not start the track over the other sound.
+        play()
+        assertFalse(onMain { music.isPlaying })
+
         onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
         assertTrue(onMain { music.isPlaying })
     }
@@ -186,7 +195,7 @@ class MusicInstrumentedTest {
 
     @Test
     fun failedPrepareLeavesASilentInstanceThatTakesNoFocus() {
-        val broken = onMain { Music(context, focus) { throw IOException("prepare failed") } }
+        val broken = onMain { Music(context, focus, { false }) { throw IOException("prepare failed") } }
         onMain { broken.update(GameStatus.PLAYING, resumed = true) }
         assertFalse(onMain { broken.isPlaying })
         assertEquals(0, focus.requests)
@@ -215,11 +224,187 @@ class MusicInstrumentedTest {
         assertEquals(0, onMain { music.positionMs })
     }
 
+    @Test
+    fun anotherAppPlayingAtStartKeepsTheMusicOffWithoutAFocusRequest() {
+        otherPlaying = true
+        play()
+        assertFalse(onMain { music.isPlaying })
+        assertEquals(0, focus.requests)
+        assertEquals("nothing of ours stopped, so nothing to check again", 0, scheduler.pendingCount)
+
+        otherPlaying = false
+        play()
+        assertTrue(onMain { music.isPlaying })
+    }
+
+    @Test
+    fun anotherAppStartingDuringAGamePauseKeepsTheMusicOff() {
+        play()
+        pauseGame()
+        otherPlaying = true
+        play()
+        assertFalse(onMain { music.isPlaying })
+
+        onMain { scheduler.advance(OWN_TAIL_MS) }
+        assertFalse(onMain { music.isPlaying })
+        assertEquals(1, focus.requests)
+        assertEquals(0, scheduler.pendingCount)
+    }
+
+    @Test
+    fun ourOwnPauseFollowedAtOnceByResumePlaysAgainFiveTimes() {
+        play()
+        repeat(5) { round ->
+            pauseGame()
+            ownTailUntil = scheduler.now() + 300
+            play()
+            onMain { scheduler.advance(OWN_TAIL_MS) }
+            assertTrue("round $round", onMain { music.isPlaying })
+        }
+    }
+
+    @Test
+    fun aGamePausedBeforeTheRecheckStaysSilent() {
+        play()
+        pauseGame()
+        ownTailUntil = scheduler.now() + 300
+        play()
+        pauseGame()
+
+        onMain { scheduler.advance(OWN_TAIL_MS) }
+        assertFalse(onMain { music.isPlaying })
+        assertEquals(1, focus.requests)
+    }
+
+    @Test
+    fun aPermanentLossIsNotTakenForOurOwnTail() {
+        play()
+        otherPlaying = true
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS) }
+        play()
+        assertEquals("no recheck is due for another app's sound", 0, scheduler.pendingCount)
+        assertEquals(1, focus.requests)
+    }
+
+    @Test
+    fun aLateFocusGainDoesNotStartOverAnotherApp() {
+        play()
+        pauseGame()
+        otherPlaying = true
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+        play()
+        assertFalse(onMain { music.isPlaying })
+    }
+
+    @Test
+    fun focusHeldThroughATemporaryLossResumesWhateverReadsActive() {
+        play()
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+        otherPlaying = true
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+        assertTrue(onMain { music.isPlaying })
+    }
+
+    @Test
+    fun aDisabledPlayerNeverChecksAndNeverPlays() {
+        onMain { music.enabled = false }
+        play()
+        assertFalse(onMain { music.isPlaying })
+        assertEquals(0, checks)
+    }
+
+    @Test
+    fun unpluggingPausesUntilTheGameIsPausedAndResumed() {
+        play()
+        assertEquals(1, receiverContext.receivers.size)
+
+        unplug()
+        assertFalse(onMain { music.isPlaying })
+        assertEquals(0, receiverContext.receivers.size)
+
+        play()
+        assertFalse(onMain { music.isPlaying })
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+        assertFalse(onMain { music.isPlaying })
+
+        pauseGame()
+        play()
+        assertTrue(onMain { music.isPlaying })
+        assertEquals(1, receiverContext.receivers.size)
+    }
+
+    @Test
+    fun unpluggingWhilePausedDoesNothing() {
+        play()
+        pauseGame()
+        assertEquals(0, receiverContext.receivers.size)
+        unplug()
+
+        play()
+        assertTrue(onMain { music.isPlaying })
+    }
+
+    @Test
+    fun theReceiverIsGoneAfterAStopAndAfterTwoReleases() {
+        play()
+        play()
+        assertEquals(1, receiverContext.receivers.size)
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+        assertEquals(0, receiverContext.receivers.size)
+
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+        assertEquals(1, receiverContext.receivers.size)
+        onMain { music.release() }
+        onMain { music.release() }
+        assertEquals(0, receiverContext.receivers.size)
+    }
+
+    /** With the real check: our own track must not count as another app, also right after it stopped. */
+    @Test
+    fun quickPauseAndResumeBringsTheMusicBackWithTheRealCheck() {
+        awaitQuiet()
+        val real = onMain { Music(context) }
+        try {
+            onMain { real.update(GameStatus.PLAYING, resumed = true) }
+            awaitOnMain("the music should start") { real.isPlaying }
+            repeat(5) { round ->
+                Thread.sleep(PLAY_MS)
+                onMain {
+                    real.update(GameStatus.PAUSED, resumed = true)
+                    real.update(GameStatus.PLAYING, resumed = true)
+                }
+                awaitOnMain("round $round: the music should come back") { real.isPlaying }
+            }
+        } finally {
+            onMain { real.release() }
+        }
+    }
+
+    /** A new game right after leaving one: the old track's tail must not keep the new one silent. */
+    @Test
+    fun aNewPlayerRightAfterAReleaseStillPlaysWithTheRealCheck() {
+        awaitQuiet()
+        val first = onMain { Music(context) }
+        onMain { first.update(GameStatus.PLAYING, resumed = true) }
+        awaitOnMain("the music should start") { first.isPlaying }
+        Thread.sleep(PLAY_MS)
+        onMain { first.release() }
+
+        val second = onMain { Music(context) }
+        try {
+            onMain { second.update(GameStatus.PLAYING, resumed = true) }
+            awaitOnMain("the next game's music should start") { second.isPlaying }
+        } finally {
+            onMain { second.release() }
+        }
+    }
+
     /** The focus is really taken from the system, followed when it changes, and given back. */
     @Test
     fun takesFollowsAndGivesBackTheSystemAudioFocus() {
         val audioManager = context.getSystemService(AudioManager::class.java)
         val other = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).build()
+        awaitQuiet()
         val real = onMain { Music(context) }
         try {
             onMain { real.update(GameStatus.PLAYING, resumed = true) }
@@ -243,6 +428,26 @@ class MusicInstrumentedTest {
         val output = instrumentation.uiAutomation.executeShellCommand("dumpsys audio")
         val dump = ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
         return dump.lineSequence().count { "source:" in it && "pack: ${context.packageName} " in it }
+    }
+
+    /** Stands in for `AudioManager.isMusicActive`: another app, our own track, or its tail. */
+    private fun musicActive(): Boolean {
+        checks++
+        return otherPlaying || music.isPlaying || scheduler.now() < ownTailUntil
+    }
+
+    private fun pauseGame() {
+        onMain { music.update(GameStatus.PAUSED, resumed = true) }
+    }
+
+    private fun unplug() {
+        onMain { receiverContext.unplugHeadphones() }
+    }
+
+    /** Waits until an earlier test's track no longer reads as active, so the real check starts clean. */
+    private fun awaitQuiet() {
+        val audioManager = context.getSystemService(AudioManager::class.java)
+        awaitOnMain("no music should be active before the test") { !audioManager.isMusicActive }
     }
 
     private fun play() {
@@ -270,5 +475,6 @@ class MusicInstrumentedTest {
         const val POLL_MS = 20L
         const val SEEK_MS = 1_000L
         const val LATENCY_TOLERANCE_MS = 100
+        const val PLAY_MS = 500L
     }
 }

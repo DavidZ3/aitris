@@ -133,7 +133,7 @@ class GameScreenMusicTest {
     }
 
     private fun fakeFocusMusic(context: Context): Music =
-        Music(context, FakeAudioFocus(), MediaPlayer::prepare).also { music = it }
+        Music(context, FakeAudioFocus(), { false }, prepare = MediaPlayer::prepare).also { music = it }
 
     private fun moveTo(state: Lifecycle.State) {
         onMain { owner.registry.currentState = state }

@@ -333,6 +333,12 @@ The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards e
   `USAGE_GAME`, `CONTENT_TYPE_MUSIC`, volume 0.5). It plays only while the music setting is on,
   the game phase is `PLAYING` and the screen is at least `RESUMED`; otherwise it is paused (and
   resumes from the same position). `release()` is called when the game screen leaves.
+  It never interrupts another app: before it would request audio focus it checks
+  `AudioManager.isMusicActive`, and while another app is playing it stays silent until the next
+  moment that would start the track (no polling). Its own track can still read as active just
+  after it stopped, so a check within 1 s of that is repeated once when the second is over.
+  While the track plays, `ACTION_AUDIO_BECOMING_NOISY` (headphones unplugged) pauses it; the game
+  goes on, and the music stays off until the next moment that would start it anyway.
   The tracks and their licenses are listed in `docs/ASSETS.md`.
 
 ## 10. Persistence

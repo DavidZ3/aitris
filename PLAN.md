@@ -92,12 +92,12 @@ Key design decisions:
 
 Gestures only (owner decision, issue #27; there are no on-screen buttons and no control-scheme setting):
 
-- Drag horizontally: move one column per cell-width dragged.
+- Drag horizontally: the piece follows, stepping a little before the finger covers a full cell (#156).
 - Tap: rotate clockwise (tap left third of the screen: counter-clockwise).
-- Drag down slowly: soft drop. Fast flick down: hard drop.
-- Flick up: hold.
+- Swipe down and hold: slow (soft) drop until the lift. Quick swipe down: hard drop.
+- Swipe up: hold.
+- Planned: slide sideways then drop without lifting (#157), and a swipe sensitivity setting (#158).
 - Haptic tick on lock and line clear (toggleable).
-- Later: hardware keyboard and game controller support (cheap with Compose key events).
 
 ## How the work is organized
 
@@ -140,7 +140,7 @@ source of truth for what is left; this table is the summary.
 | M6 | Release | Sideloaded debug APK from the rolling "Latest build" prerelease (#122, #124, #125). No Play Store release and no signed release build (dropped) |
 
 Stretch goals after v1 (kept): T-spin detection and scoring (#48), Sprint (#49, 40 lines, timed) and Zen
-(#50) modes, statistics screen (#53). Dropped: replays, controller support (see Dropped below).
+(#50) modes, statistics screen (#53), daily challenge (#160). Dropped: replays, controller support (see Dropped below).
 
 ## Risks and how we handle them
 
@@ -169,6 +169,8 @@ Owner decisions for a personal build. These are not coming back unless the owner
 - #46 signed APKs on GitHub Releases, #56 upload keystore, #47 Play Store release, #96 R8 minified build check. Distribution is the sideloaded debug APK from the rolling "Latest build" prerelease (#125, shared debug key from #124).
 - #51 replays, #52 keyboard and game controller support, #4 first-run checkpoint.
 
-The stretch roadmap that is kept, one issue at a time after v1: #48 T-spins, #49 Sprint, #50 Zen, #53 lifetime statistics.
+The stretch roadmap that is kept, one issue at a time after v1: #48 T-spins, #49 Sprint, #50 Zen, #53 lifetime statistics, #160 daily challenge.
+
+Added by the owner on 27 December 2026: #156 responsive swipes (top priority), #157 slide then drop, #158 swipe sensitivity, #159 resume countdown, #160 daily challenge.
 
 Target device: a Samsung Galaxy S24+ (about 384 dp wide); development and tests run on the Pixel 8 emulator.

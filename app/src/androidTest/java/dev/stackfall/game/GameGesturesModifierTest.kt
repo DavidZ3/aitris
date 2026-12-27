@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,7 +59,7 @@ class GameGesturesModifierTest {
         composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragRight(cells = 3.5f) }
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragRight(cells = THREE_STEP_CELLS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
         assertEquals(rightMoves(count = 3), recorded)
@@ -110,7 +111,7 @@ class GameGesturesModifierTest {
             move()
             moveTo(0, center + Offset(CELL_PX * 5f, CELL_PX * 2f))
             move()
-            moveTo(1, center + Offset(CELL_PX * 3.5f, 0f))
+            moveTo(1, center + Offset(CELL_PX * THREE_STEP_CELLS, 0f))
             move()
             up(0)
             move()
@@ -119,6 +120,29 @@ class GameGesturesModifierTest {
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
         assertEquals(rightMoves(count = 3), recorded)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun historicalPointsAreForwardedOldestFirst() {
+        setHost(width = HOST_WIDTH)
+        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        // The swing right then left exists only in the batched points: the current point of the
+        // move is back at the start, so dropping the history would record nothing.
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
+            down(center)
+            moveWithHistory(
+                relativeHistoricalTimes = listOf(-16L, -8L),
+                historicalCoordinates = listOf(center + Offset(CELL_PX * 1.2f, 0f), center + Offset(-CELL_PX * 0.6f, 0f)),
+                delayMillis = 24,
+            )
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertEquals(rightMoves(count = 2) + leftMoves(count = 2), recorded)
     }
 
     @Test
@@ -130,7 +154,8 @@ class GameGesturesModifierTest {
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragRight(px = SLOP_DRAG_PX, durationMs = SLOW_DRAG_MS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // 13 px is past the 12 dp slop at density 1, so the axis locks and one cell step is taken.
+        // 9 px is past the 8 dp slop at density 1, so the axis locks and one step is taken.
+        // (The second step would need 11.5 px.)
         assertEquals(rightMoves(count = 1), recorded)
     }
 
@@ -143,7 +168,7 @@ class GameGesturesModifierTest {
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragRight(px = SLOP_DRAG_PX, durationMs = SLOW_DRAG_MS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // The same 13 px is short of the 36 px slop at density 3, so the drag never commits.
+        // The same 9 px is short of the 24 px slop at density 3, so the drag never commits.
         assertEquals(emptyList<Input>(), recorded)
     }
 
@@ -156,7 +181,7 @@ class GameGesturesModifierTest {
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragDown(px = FLICK_DRAG_PX, durationMs = FLICK_MS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // 100 px is 100 dp at density 1: past the 48 dp distance and the 1500 dp/s velocity (2000 dp/s).
+        // 100 px in 100 ms is 100 dp at density 1: past the 28 dp distance and the 500 dp/s velocity (1000 dp/s).
         assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop), recorded)
     }
 
@@ -169,7 +194,7 @@ class GameGesturesModifierTest {
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragDown(px = FLICK_DRAG_PX, durationMs = FLICK_MS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // The same 100 px is 33 dp at density 3: short of the 48 dp distance, so no hard drop.
+        // The same swipe is 33 dp at density 3: past the distance, but only 333 dp/s, so no hard drop.
         assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
     }
 
@@ -195,6 +220,9 @@ class GameGesturesModifierTest {
     private fun rightMoves(count: Int): List<Input> =
         List(count) { listOf(Input.MoveRightPressed, Input.MoveRightReleased) }.flatten()
 
+    private fun leftMoves(count: Int): List<Input> =
+        List(count) { listOf(Input.MoveLeftPressed, Input.MoveLeftReleased) }.flatten()
+
     private fun androidx.compose.ui.test.TouchInjectionScope.dragRight(cells: Float) {
         down(center)
         moveTo(center + Offset(CELL_PX * cells, 0f), delayMillis = 16)
@@ -216,11 +244,12 @@ class GameGesturesModifierTest {
     private companion object {
         const val HOST_TAG = "gestureHost"
         const val CELL_PX = 50f
+        const val THREE_STEP_CELLS = 2f
         const val SLOP_CELL_PX = 10f
-        const val SLOP_DRAG_PX = 13f
+        const val SLOP_DRAG_PX = 9f
         const val SLOW_DRAG_MS = 400L
         const val FLICK_DRAG_PX = 100f
-        const val FLICK_MS = 50L
+        const val FLICK_MS = 100L
         const val INPUT_SETTLE_MS = 100L
         val HOST_WIDTH: Dp = 300.dp
         val NARROW_WIDTH: Dp = 2.dp

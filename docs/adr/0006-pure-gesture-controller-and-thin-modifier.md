@@ -2,7 +2,7 @@
 
 Status: Accepted
 
-References: PLAN.md "Risks", APP.md section 8, issues #28, #55, #81.
+References: PLAN.md "Risks", APP.md section 8, issues #28, #55, #81, #139, #156.
 
 ## Context
 
@@ -13,11 +13,27 @@ Compose's pointer APIs are coroutine based and need a device to exercise.
 
 - `input/GestureController.kt` is plain Kotlin with no Android imports: `onDown`, `onMove`, `onUp`,
   `onCancel` take pixel coordinates and millisecond times and return `List<Input>`. Thresholds are
-  dp constants converted with the density passed in. It holds per-gesture state (start point, axis
-  lock, anchor for column steps, velocity samples in a 100 ms window).
+  dp constants converted with the density passed in (step distances are multiples of the cell width).
+  It holds per-gesture state (start point, axis lock, anchor for column steps, soft-drop start time,
+  whether Hold already fired, velocity samples in a 120 ms window).
 - `input/GestureModifier.kt` provides `Modifier.gameGestures(cellWidthPx, onInput)`: `pointerInput`
   plus `awaitEachGesture`, one fresh controller per gesture, first pointer only, uptime as the clock,
-  and `onCancel()` in a `finally` so a held soft drop is always released.
+  and `onCancel()` in a `finally` so a held soft drop is always released. Batched `historical` points are
+  fed to `onMove` (oldest first) before each current point.
+
+## Recognition rules (#156)
+
+The first playtest on a high-density phone found swipes unresponsive: the flick speed was too high,
+the speed was a mean that a rest or a slow-down diluted, and hold needed a speed for no reason.
+
+- **Distance for hold.** Hold fires during the move at a fixed upward distance. Nothing else uses an
+  upward swipe, so no speed test is needed.
+- **Speed and time for hard drop.** Hard drop needs a short distance and a lower speed, measured as
+  the largest mean speed to the lift point from samples at least 40 ms old. A soft drop held for
+  300 ms is committed as a slow drop and its lift never hard-drops. A misfired hard drop costs a
+  piece and a missed one only a retry, so both guards stay.
+- **Short first step, hysteresis.** The first column step is shorter than the later ones, and the
+  anchor moves by exactly one step, so reversing takes a full step.
 
 ## Alternatives considered
 
@@ -27,6 +43,12 @@ Compose's pointer APIs are coroutine based and need a device to exercise.
 - **Recognition inside the engine.** Keeps "feel" in one place, but the engine would learn about
   pixels and density, which are UI concerns.
 - **Android `GestureDetector`.** View-based, and not unit-testable without Robolectric.
+- **A pure distance rule for hard drop (no speed).** Simplest and most sensitive, but a slow drop
+  that travels far would hard-drop on the lift.
+- **Speed as the mean over the last 100 ms.** The previous rule. A rest before the swipe, or a
+  slow-down before the lift, lowered it, so the same swipe worked one time and not the next.
+- **A user setting for sensitivity.** Moves the tuning work to the player and needs settings wiring
+  that does not exist yet; fix the defaults first.
 
 ## Consequences
 

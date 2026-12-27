@@ -211,12 +211,17 @@ Constants (dp values are converted with `px = dp * density`):
 
 | Name | Value |
 |---|---|
-| TOUCH_SLOP_DP | 12 |
+| TOUCH_SLOP_DP | 8 |
 | TAP_MAX_MS | 250 |
-| SOFT_DROP_START_DP | 24 |
-| FLICK_MIN_DISTANCE_DP | 48 |
-| FLICK_MIN_VELOCITY_DP_PER_S | 1500 |
-| VELOCITY_WINDOW_MS | 100 |
+| SOFT_DROP_START_DP | 20 |
+| FIRST_STEP_CELLS | 0.4 |
+| STEP_CELLS | 0.75 |
+| HOLD_DISTANCE_DP | 32 |
+| FLICK_MIN_DISTANCE_DP | 28 |
+| FLICK_MIN_VELOCITY_DP_PER_S | 500 |
+| VELOCITY_WINDOW_MS | 120 |
+| VELOCITY_MIN_SPAN_MS | 40 |
+| SOFT_DROP_COMMIT_MS | 300 |
 
 Screen coordinates: x grows right, **y grows down** (Android convention).
 
@@ -227,32 +232,46 @@ the horizontal step loop would never end.)
 What the sizes are: `widthPx` is the width of the whole gesture area (the Box that wraps the
 Playfield, section 6, which spans the screen width inside the padding), used only for the tap's
 left-third rule. `cellWidthPx` is the width of one cell of the **well** (measured well width / 10,
-from the Playfield's `onSizeChanged`), so dragging by one drawn cell moves the piece one column.
+from the Playfield's `onSizeChanged`); the horizontal step distances are multiples of it.
 
-- `onDown`: remember start point and time, `anchorX = x`, `axis = UNDECIDED`,
-  `softDropping = false`, clear velocity samples, add a sample. Returns empty.
-- `onMove`: add a sample; drop samples older than `timeMs - VELOCITY_WINDOW_MS`.
-  If `axis == UNDECIDED` and the straight-line distance from start (`hypot(dx, dy)`)
-  is `>= TOUCH_SLOP`, lock the axis (the soft-drop check below also runs on this same move):
-  HORIZONTAL if `|dx| >= |dy|`, else VERTICAL.
-  - HORIZONTAL: while `x - anchorX >= cellWidthPx` emit `MoveRightPressed, MoveRightReleased`
-    and `anchorX += cellWidthPx`; while `anchorX - x >= cellWidthPx` emit
-    `MoveLeftPressed, MoveLeftReleased` and `anchorX -= cellWidthPx`.
-  - VERTICAL: if `!softDropping && y - startY >= SOFT_DROP_START` emit `SoftDropPressed`,
-    `softDropping = true`.
-- `onUp`: add a sample, then in this order:
-  1. If `softDropping`, emit `SoftDropReleased`.
+- `onDown`: remember start point and time, `anchorX = x`, `axis = UNDECIDED`, no step taken yet,
+  soft drop not started, hold not emitted, clear velocity samples, add a sample. Returns empty.
+- `onMove`: do nothing if Hold was emitted in this gesture. Otherwise add a sample; drop samples
+  older than `timeMs - VELOCITY_WINDOW_MS`. If `axis == UNDECIDED` and the straight-line distance
+  from start (`hypot(dx, dy)`) is `>= TOUCH_SLOP`, lock the axis (the checks below also run on this
+  same move): HORIZONTAL if `|dx| >= |dy|`, else VERTICAL.
+  - HORIZONTAL, first step: once `|x - startX| >= FIRST_STEP_CELLS * cellWidthPx`, emit one step in
+    that direction and set `anchorX` to that threshold point (`startX` plus or minus
+    `FIRST_STEP_CELLS * cellWidthPx`), not to the finger position.
+  - HORIZONTAL, later steps: while `|x - anchorX| >= STEP_CELLS * cellWidthPx`, in either
+    direction, emit one step toward `x` and move `anchorX` by `STEP_CELLS * cellWidthPx` toward `x`.
+    A step is `MoveRightPressed, MoveRightReleased` or `MoveLeftPressed, MoveLeftReleased`. So
+    reversing needs a full step, and jitter around a threshold cannot make the piece flicker.
+  - VERTICAL, while soft drop has not started:
+    - **Hold:** if `startY - y >= HOLD_DISTANCE`, emit `Hold`. No speed is needed and the lift is
+      not awaited. The gesture is then finished: nothing more is emitted until the next touch.
+    - **Soft drop (slow drop):** if `y - startY >= SOFT_DROP_START`, emit `SoftDropPressed` and
+      remember the time. It lasts until the finger is lifted.
+- `onUp`: if Hold was emitted, emit nothing and reset. Otherwise add a sample, then in this order:
+  1. If soft drop started, emit `SoftDropReleased`.
   2. If `axis == UNDECIDED` and `timeMs - startTime <= TAP_MAX_MS`: emit `RotateCcw` if
      `startX < widthPx / 3`, else `RotateCw`.
-  3. If `axis == VERTICAL`: compute `vy` in dp/s from the oldest and newest samples in the
-     window: `(yNew - yOld) / (tNew - tOld) * 1000 / density` (0 if `tNew == tOld`).
-     Total `dyDp = (y - startY) / density`.
-     If `dyDp >= FLICK_MIN_DISTANCE && vy >= FLICK_MIN_VELOCITY` emit `HardDrop`.
-     If `dyDp <= -FLICK_MIN_DISTANCE && vy <= -FLICK_MIN_VELOCITY` emit `Hold`.
+  3. If `axis == VERTICAL`: emit `Hold` if soft drop never started and `startY - y >= HOLD_DISTANCE`
+     (the lift can be the first point past the distance). Otherwise emit `HardDrop` if all hold:
+     - `y - startY >= FLICK_MIN_DISTANCE`;
+     - lift speed `>= FLICK_MIN_VELOCITY`;
+     - soft drop started less than `SOFT_DROP_COMMIT_MS` ago, or never. A drop held longer is a
+       slow drop, and its lift never hard-drops, however fast.
   4. Reset state (the gesture is over; a later `onCancel` emits nothing).
-- `onCancel`: emit `SoftDropReleased` if `softDropping`; reset state.
-- Velocity uses only samples inside the window: a sample is dropped when its time is
-  `< timeMs - VELOCITY_WINDOW_MS` (a sample exactly 100 ms old is kept).
+- `onCancel`: emit `SoftDropReleased` if soft drop started; reset state.
+- **Lift speed** (downward, dp/s): the samples are those no older than `VELOCITY_WINDOW_MS` at the
+  lift (a sample exactly 120 ms old is kept). Take the **largest** mean speed
+  `(yLift - y) / (tLift - t) * 1000 / density` over the samples at least `VELOCITY_MIN_SPAN_MS`
+  before the lift. If none is that old, use the oldest sample in the window. Zero elapsed time
+  gives 0. This ignores a rest before the swipe and tolerates a slight slow-down before the lift.
+
+A misfired hard drop costs the player a piece, and a missed one costs a retry. The commit rule and
+the speed test exist to protect slow drops.
 
 `GestureModifier.kt` provides
 `fun Modifier.gameGestures(cellWidthPx: Float, onInput: (Input) -> Unit): Modifier`, implemented with
@@ -260,6 +279,8 @@ from the Playfield's `onSizeChanged`), so dragging by one drawn cell moves the p
 each gesture it creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`, but
 only if `size.width >= 10` and `cellWidthPx >= 1f`; otherwise it ignores that gesture (consumes
 nothing). It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
+For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
+(position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
 If the gesture ends without the first pointer going up (a cancel, or the coroutine being cancelled
 because the cell size changed or the screen left), it calls the controller's `onCancel()` in a
 `finally`, so a held soft drop is always released.

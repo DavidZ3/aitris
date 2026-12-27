@@ -148,7 +148,7 @@ Rules:
 - Screenshots go in `build/screenshots/` (gitignored). Never commit them. Describe what you saw
   in the PR body.
 - Instrumented tests: `ANDROID_SERIAL=<serial> ./gradlew :app:connectedDebugAndroidTest` (while holding
-  that slot; without the serial Gradle runs on every connected device).
+  that slot; without the serial the Gradle guard refuses to run).
 - If the emulator will not start (for example the AVD is missing), say so in the PR and stop
   short of claiming the UI was checked.
 - A cold boot takes about 2 to 3 minutes (rendering is in software). After `am start`, wait about

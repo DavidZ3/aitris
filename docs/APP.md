@@ -322,8 +322,8 @@ empty preferences.
 
 - JVM unit tests (`./gradlew :app:testDebugUnitTest`) use `kotlin.test` annotations and
   assertions (`import kotlin.test.Test`), backed by JUnit 4.
-- Instrumented tests (`./gradlew :app:connectedDebugAndroidTest`) need a running emulator or
-  device; see README. Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
+- Instrumented tests (`./gradlew :app:connectedDebugAndroidTest`) need a running emulator and its serial in `ANDROID_SERIAL` (a Gradle guard rejects real devices);
+  see README. Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
   tests of one composable in isolation (the HUD, a preview) use `createComposeRule()`.
 - The game screen's frame loop requests a frame forever, so Compose never becomes idle while it
   runs. Every instrumented test that shows `GameScreen` must set

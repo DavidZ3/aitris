@@ -95,9 +95,16 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         return TickResult(snapshot(), events.toList())
     }
 
-    /** Moves from PLAYING to PAUSED. Does nothing in other states. */
+    /**
+     * Moves from PLAYING to PAUSED and releases every held input: both auto-shift directions and soft
+     * drop (ENGINE.md 14). Does nothing in other states.
+     */
     fun pause() {
-        if (gameStatus == GameStatus.PLAYING) gameStatus = GameStatus.PAUSED
+        if (gameStatus != GameStatus.PLAYING) return
+        autoShift.release(Direction.LEFT)
+        autoShift.release(Direction.RIGHT)
+        if (softDropHeld) setSoftDrop(held = false)
+        gameStatus = GameStatus.PAUSED
     }
 
     /** Moves from PAUSED to PLAYING. Does nothing in other states. */

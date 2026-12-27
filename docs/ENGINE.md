@@ -475,6 +475,11 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {   // i
 }
 ```
 
+`pause()` (PLAYING only) releases every held input: both auto-shift directions and soft drop.
+Soft drop is released only if it was held, and then `gravityAccumulator` is reset with it, as for
+`SoftDropReleased`. Otherwise `gravityAccumulator` is kept, so gravity continues where it stopped
+after `resume()`. No events are emitted.
+
 Construction uses `initialBoard` as the board and creates `PieceQueue(BagRandomizer(config.seed), config.previewSize)`,
 `HoldSlot()`, `Scoring(config.startLevel)`, `LockDelay(config.lockDelayMs, config.maxLockResets)`,
 `AutoShift(config.dasMs, config.arrMs)`. Status is READY, nothing is spawned yet.
@@ -644,7 +649,7 @@ the randomizer and queue).
   A stored game written before T-spins has neither T-spin field and restores with the defaults.
   Not guarded: a `score` or `lines` at its type's maximum overflows in later play (accepted).
 - Not saved: held keys. A restored game has no direction held for auto-shift and soft drop
-  released (the app releases its inputs before saving, and a resumed player presses again).
+  released (`pause()` releases them; a resumed player presses again).
 - Contract: for any game in PLAYING or PAUSED with nothing held, `restore(save())` has an equal
   `snapshot()`, and after `resume()` both games return identical `tick` results for any inputs.
 

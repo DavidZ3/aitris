@@ -12,6 +12,7 @@ import dev.stackfall.advanceFramesUntilPlayfield
 import dev.stackfall.isPlayfieldShown
 import dev.stackfall.startGameFromMenu
 import dev.stackfall.ui.theme.StackfallTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -97,6 +98,12 @@ class MenuNavigationTest {
     @Test
     fun systemBackFromGameReturnsToMenu() {
         composeRule.startGameFromMenu()
+        // Without the menu below the game, back would destroy the activity and the wait below would hang.
+        assertEquals(
+            "the menu should lie below the game",
+            Routes.MENU,
+            composeRule.runOnUiThread { navController.previousBackStackEntry?.destination?.route },
+        )
         pressSystemBack()
 
         awaitRoute(Routes.MENU)

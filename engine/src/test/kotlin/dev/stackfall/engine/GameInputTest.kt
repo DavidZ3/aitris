@@ -681,6 +681,42 @@ class GameInputTest {
         assertEquals(16, game.tick(1).snapshot.active?.y)
     }
 
+    @Test
+    fun pauseResetsGravityProgressWhenSoftDropWasHeld() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.SoftDropPressed))
+        game.tick(49)
+        game.pause()
+        assertEquals(0.0, game.save().gravityAccumulator)
+        game.resume()
+        assertEquals(17, game.tick(999).snapshot.active?.y)
+        assertEquals(16, game.tick(1).snapshot.active?.y)
+    }
+
+    @Test
+    fun pauseReleasesLeftAndRightWhenBothAreHeld() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.MoveLeftPressed))
+        game.tick(0, listOf(Input.MoveRightPressed))
+        game.pause()
+        game.resume()
+        val result = game.tick(1000)
+        assertEquals(3, result.snapshot.active?.x)
+        assertEquals(emptyList<GameEvent>(), result.events)
+    }
+
+    @Test
+    fun pauseReleasesLeftAndSoftDropWhenBothAreHeld() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.MoveLeftPressed))
+        game.tick(0, listOf(Input.SoftDropPressed))
+        game.pause()
+        game.resume()
+        val result = game.tick(1000)
+        assertEquals(ActivePiece(PieceType.I, Rotation.SPAWN, 2, 16), result.snapshot.active)
+        assertEquals(0L, result.snapshot.score)
+    }
+
     /** Rows 0..3 are full except column 0, which a vertical I fills (ENGINE.md 3 LEFT shape). */
     private fun quadBoardText(): String = List(4) { ".#########" }.joinToString("\n")
 

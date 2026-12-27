@@ -14,6 +14,7 @@ import dev.stackfall.engine.Input.SoftDropReleased
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -298,19 +299,228 @@ class GestureControllerTest {
     }
 
     @Test
-    fun axisLockIgnoresVerticalMovementAfterHorizontalLock() {
+    fun aSidewaysGestureIgnoresUpwardMovement() {
         val c = controller()
         c.onDown(100f, 500f, 0)
         c.onMove(150f, 500f, 20)
-        assertEquals(emptyList<Input>(), c.onMove(150f, 700f, 40))
-        assertEquals(emptyList<Input>(), c.onMove(150f, 300f, 60))
+        assertEquals(emptyList<Input>(), c.onMove(150f, 300f, 40))
+        assertEquals(emptyList<Input>(), c.onUp(150f, 200f, 60))
+    }
+
+    // Slide, then drop. Density 2, cell 40 px: steps at 16 px and then every 30 px, the switch
+    // needs 40 px down from the pivot and twice the sideways distance.
+
+    /** Down at (100, 500) and two steps right. The pivot is (150, 500) at 20 ms. */
+    private fun slid(): GestureController {
+        val c = controller()
+        assertEquals(RIGHT + RIGHT, c.onDown(100f, 500f, 0) + c.onMove(150f, 500f, 20))
+        return c
     }
 
     @Test
-    fun fastSidewaysDragLockedHorizontalCannotHardDrop() {
+    fun aSwipeDownAfterTwoStepsHardDrops() {
+        val c = slid()
+        val out = c.onMove(150f, 540f, 36) + c.onMove(150f, 590f, 52) + c.onUp(150f, 620f, 68)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), out)
+    }
+
+    @Test
+    fun aSlowDragDownAfterAStepSoftDropsUntilTheLift() {
         val c = controller()
-        assertEquals(RIGHT + RIGHT, c.onDown(100f, 500f, 0) + c.onMove(150f, 500f, 20))
-        assertEquals(emptyList<Input>(), c.onUp(150f, 700f, 60))
+        assertEquals(RIGHT, c.onDown(100f, 500f, 0) + c.onMove(120f, 500f, 20))
+        assertEquals(emptyList<Input>(), c.onMove(120f, 539f, 220))
+        assertEquals(listOf<Input>(SoftDropPressed), c.onMove(120f, 540f, 250))
+        assertEquals(emptyList<Input>(), c.onMove(120f, 580f, 600))
+        assertEquals(listOf<Input>(SoftDropReleased), c.onUp(120f, 580f, 900))
+    }
+
+    @Test
+    fun aSwipeUpAfterAStepNeverHolds() {
+        val c = controller()
+        val out = c.onDown(200f, 500f, 0) +
+            c.onMove(180f, 500f, 20) +
+            c.onMove(180f, 436f, 40) +
+            c.onMove(180f, 300f, 60) +
+            c.onUp(180f, 200f, 80)
+        assertEquals(LEFT, out)
+    }
+
+    @Test
+    fun exactlyTwiceAsFarDownAsSidewaysSwitches() {
+        for (x in listOf(174f, 126f)) {
+            val c = slid()
+            assertEquals("x $x", listOf<Input>(SoftDropPressed), c.onMove(x, 548f, 40))
+        }
+    }
+
+    @Test
+    fun justUnderTwiceAsFarDownAsSidewaysDoesNotSwitch() {
+        for (x in listOf(174.5f, 125.5f)) {
+            val c = slid()
+            assertEquals("x $x", emptyList<Input>(), c.onMove(x, 548f, 40))
+        }
+    }
+
+    @Test
+    fun justUnderTheSwitchDistanceDoesNotSwitch() {
+        val c = slid()
+        assertEquals(emptyList<Input>(), c.onMove(150f, 539f, 40))
+        assertEquals(listOf<Input>(SoftDropPressed), c.onMove(150f, 540f, 60))
+    }
+
+    @Test
+    fun aPointThatStepsDoesNotSwitch() {
+        val c = slid()
+        assertEquals(RIGHT, c.onMove(176f, 560f, 40))
+        assertEquals(emptyList<Input>(), c.onMove(176f, 599f, 60))
+        assertEquals(listOf<Input>(SoftDropPressed), c.onMove(176f, 600f, 80))
+    }
+
+    @Test
+    fun theSwitchIsMeasuredFromTheLatestStep() {
+        val c = slid()
+        assertEquals(RIGHT, c.onMove(176f, 530f, 40))
+        assertEquals(emptyList<Input>(), c.onMove(176f, 569f, 60))
+        assertEquals(listOf<Input>(SoftDropPressed), c.onMove(176f, 570f, 80))
+    }
+
+    @Test
+    fun afterTheSwitchSidewaysMovementEmitsNothing() {
+        val c = slid()
+        assertEquals(listOf<Input>(SoftDropPressed), c.onMove(150f, 560f, 40))
+        assertEquals(emptyList<Input>(), c.onMove(300f, 560f, 60))
+        assertEquals(emptyList<Input>(), c.onMove(0f, 560f, 80))
+    }
+
+    @Test
+    fun theLiftCanSwitchAndHardDrop() {
+        val c = slid()
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), c.onUp(150f, 620f, 60))
+    }
+
+    @Test
+    fun theHardDropDistanceIsMeasuredFromThePivot() {
+        val c = controller()
+        c.onDown(100f, 500f, 0)
+        c.onMove(100f, 520f, 10)
+        assertEquals(RIGHT + RIGHT, c.onMove(150f, 530f, 20))
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased), c.onUp(150f, 575f, 40))
+    }
+
+    @Test
+    fun theLiftGuardIsMeasuredFromThePivot() {
+        val c = controller()
+        assertEquals(RIGHT + RIGHT + RIGHT + RIGHT, c.onDown(100f, 500f, 0) + c.onMove(210f, 500f, 20))
+        assertEquals(listOf<Input>(SoftDropPressed), c.onMove(210f, 540f, 36))
+        assertEquals(listOf<Input>(SoftDropReleased, HardDrop), c.onUp(210f, 600f, 52))
+    }
+
+    @Test
+    fun speedBeforeThePivotDoesNotCountTowardTheDrop() {
+        val c = controller()
+        assertEquals(RIGHT + RIGHT, c.onDown(100f, 500f, 0) + c.onMove(158f, 560f, 40))
+        val out = c.onMove(158f, 562f, 50) +
+            c.onMove(158f, 576f, 90) +
+            c.onMove(158f, 590f, 130) +
+            c.onMove(158f, 604f, 170) +
+            c.onMove(158f, 618f, 210) +
+            c.onUp(158f, 632f, 250)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased), out)
+    }
+
+    @Test
+    fun aRestAtThePivotDoesNotDiluteTheFlick() {
+        val c = slid()
+        val out = c.onMove(150f, 530f, 508) + c.onMove(150f, 560f, 516) + c.onUp(150f, 560f, 524)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), out)
+    }
+
+    @Test
+    fun aLongDragDriftingDownOnlySteps() {
+        val c = controller()
+        var out = c.onDown(20f, 300f, 0)
+        for (i in 1..10) out = out + c.onMove(20f + 30f * i, 300f + 30f * i, 20L * i)
+        out = out + c.onUp(320f, 600f, 220)
+        assertTrue("$out", out.isNotEmpty() && out.chunked(2).all { it == RIGHT })
+    }
+
+    @Test
+    fun randomSidewaysSwipesCurlingDownNeverDropOrHold() {
+        val random = Random(SEED)
+        val results = List(RANDOM_SWIPES) {
+            play(
+                arc(
+                    dp = random.between(50f, 110f),
+                    ms = random.nextInt(100, 300),
+                    fromDeg = random.between(0f, 65f),
+                    toDeg = random.between(-45f, 0f),
+                    side = if (random.nextBoolean()) 1f else -1f,
+                    up = true,
+                ),
+            )
+        }
+        val dropped = results.count { HardDrop in it || Hold in it }
+        val soft = results.count { SoftDropPressed in it }
+        println("curl: hard or hold $dropped, soft $soft of $RANDOM_SWIPES")
+        assertEquals(0, dropped)
+        assertTrue("soft $soft", soft <= RANDOM_SWIPES * 2 / 100)
+    }
+
+    /**
+     * A slide of [cells] columns that turns down into a flick: two minimum-jerk movements, the
+     * second starting [overlapMs] before the first ends (a rounded corner), or, when negative,
+     * after a rest there.
+     */
+    private fun slideThenFlick(random: Random, cells: Int, sampleMs: Int, rest: Boolean): List<Point> {
+        val cell = 102f
+        val side = if (random.nextBoolean()) 1f else -1f
+        val dx = (0.4f + (cells - 1) * 0.75f + random.between(0.2f, 0.55f)) * cell
+        val dy = random.between(50f, 90f) * TRACE_DENSITY
+        val slideMs = random.nextInt(100, 300)
+        val flickMs = random.nextInt(80, 180)
+        val overlapMs = if (rest) -random.nextInt(60, 180) else random.nextInt(0, minOf(slideMs, flickMs) / 2)
+        val silent = random.nextBoolean()
+        val end = slideMs - overlapMs + flickMs
+        val phase = random.nextInt(0, sampleMs)
+        fun minJerk(s: Float): Float = s.coerceIn(0f, 1f).let { it * it * it * (10f - 15f * it + 6f * it * it) }
+        val points = mutableListOf(Point(START_X, START_Y, 0))
+        var t = phase + 1
+        while (t <= end) {
+            val resting = t > slideMs && t <= slideMs - overlapMs
+            if (!(resting && silent)) {
+                val jitter = JITTER_PX[points.size % JITTER_PX.size]
+                val x = START_X + side * dx * minJerk(t.toFloat() / slideMs) + jitter
+                val y = START_Y + dy * minJerk((t - slideMs + overlapMs).toFloat() / flickMs) - jitter
+                points += Point(x, y, t.toLong())
+            }
+            t += sampleMs
+        }
+        points += Point(START_X + side * dx, START_Y + dy, (end + 1).toLong())
+        return points
+    }
+
+    @Test
+    fun realisticSlideThenFlickHardDropsInTheRightColumn() {
+        for (rest in listOf(false, true)) {
+            for (sampleMs in listOf(8, 17)) {
+                val shares = (1..5).map { cells ->
+                    val random = Random(SEED + cells)
+                    var good = 0
+                    var dropped = 0
+                    var column = 0
+                    repeat(RANDOM_SWIPES) {
+                        val out = play(slideThenFlick(random, cells, sampleMs, rest))
+                        val net = abs(out.count { it == MoveRightPressed } - out.count { it == MoveLeftPressed })
+                        if (HardDrop in out) dropped++
+                        if (net == cells) column++
+                        if (HardDrop in out && net == cells) good++
+                    }
+                    println("probe rest=$rest ms=$sampleMs cells=$cells good=$good hard=$dropped column=$column")
+                    good
+                }
+                assertTrue("rest $rest, $sampleMs ms: $shares", shares.all { it >= RANDOM_SWIPES * 90 / 100 })
+            }
+        }
     }
 
     // Horizontal drag. Cell width 80 px here: first step 32 px, later steps 60 px.

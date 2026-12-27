@@ -2,7 +2,7 @@
 
 Status: Accepted
 
-References: PLAN.md "Risks", APP.md section 8, issues #28, #55, #81, #139, #156, #174.
+References: PLAN.md "Risks", APP.md section 8, issues #28, #55, #81, #139, #156, #157, #174.
 
 ## Context
 
@@ -73,6 +73,21 @@ Simulation of curved, minimum-jerk swipes (4000 per column, cell 34 dp), from is
 | Ratio 0.5 up (rejected) | 0% | 99 / 1 / 0% | 3% | 97% | 76% |
 
 All rows but the first use 0.75 for downward swipes.
+
+## Slide, then drop (#157)
+
+A sideways drag may turn down into a drop without lifting. The **pivot** is the point of the latest
+column step, and everything vertical (soft drop, hard drop distance, the sideways-end guard, peak
+speed, the rest rule) is measured from it. The switch needs 20 dp down and twice as far down as
+sideways, happens at most once, and never goes back, so a slow drop cannot slide the piece.
+
+- **Down only (chosen).** A sideways gesture never becomes a hold.
+- **Switch up to hold as well (rejected).** Holding ignores the piece's column, so sliding first
+  gains nothing, and curved sideways swipes holding by mistake is the problem #174 fixed.
+
+Known limit: the downward part must be fairly straight. In synthetic slide-and-flick traces a
+rounded corner hard-drops in the intended column, but a flick slanted 15 to 30 degrees from vertical
+does so only about half the time, and about a quarter hard drop in another column.
 
 ## Alternatives considered
 

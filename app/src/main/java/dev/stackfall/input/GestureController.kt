@@ -7,7 +7,8 @@ import kotlin.math.sign
 
 /**
  * Turns raw touch points into game [Input]s: drag to move, tap to rotate, drag down to soft drop,
- * flick down to hard drop, and drag up to hold. See APP.md section 8.
+ * flick down to hard drop, and drag up to hold. A sideways drag may turn down into a drop without
+ * lifting the finger. See APP.md section 8.
  *
  * Pure Kotlin with no Android imports so it can be unit-tested on the JVM. Coordinates are in
  * pixels with y growing downward. Time is in milliseconds.
@@ -29,6 +30,9 @@ class GestureController(
     private var startX = 0f
     private var startY = 0f
     private var startTime = 0L
+
+    /** Where the drop is measured from: the start, or the pivot (the point of the latest step). */
+    private var dropOrigin = Point(0f, 0f, 0L)
     private var anchorX = 0f
     private var axis = Axis.UNDECIDED
     private var steppedSideways = false
@@ -47,6 +51,7 @@ class GestureController(
         startY = y
         startTime = timeMs
         anchorX = x
+        dropOrigin = Point(x, y, timeMs)
         updatePeakSpeed(timeMs, y)
         return emptyList()
     }
@@ -58,7 +63,7 @@ class GestureController(
         val out = mutableListOf<Input>()
         decideAxis(x, y)
         when (axis) {
-            Axis.HORIZONTAL -> horizontalMove(x, out)
+            Axis.HORIZONTAL -> slideMove(x, y, timeMs, out)
             Axis.VERTICAL -> verticalMove(y, timeMs, out)
             Axis.UNDECIDED -> Unit
         }
@@ -74,13 +79,14 @@ class GestureController(
         if (!holdEmitted) {
             updatePeakSpeed(timeMs, y)
             decideAxis(x, y)
+            if (axis == Axis.HORIZONTAL) slideMove(x, y, timeMs, out)
             if (softDropStartTime != null) out += Input.SoftDropReleased
             when (axis) {
-                Axis.HORIZONTAL -> horizontalMove(x, out)
                 Axis.VERTICAL -> liftInput(x, y, timeMs)?.let { out += it }
                 Axis.UNDECIDED -> if (!leftSlop && timeMs - startTime <= TAP_MAX_MS) {
                     out += if (startX < widthPx / 3f) Input.RotateCcw else Input.RotateCw
                 }
+                Axis.HORIZONTAL -> Unit
             }
         }
         reset()
@@ -112,6 +118,33 @@ class GestureController(
             vertical >= actionDistance && sideways < ratio * vertical -> Axis.VERTICAL
             else -> Axis.UNDECIDED
         }
+    }
+
+    /**
+     * Steps sideways, or, on a point where no step fires, switches to dropping once the finger has
+     * gone mostly down from the pivot. The switch is one way, so a slow drop cannot slide the
+     * piece, and there is none upward: a sideways gesture never holds.
+     */
+    private fun slideMove(x: Float, y: Float, timeMs: Long, out: MutableList<Input>) {
+        val before = out.size
+        horizontalMove(x, out)
+        if (out.size > before) {
+            movePivot(Point(x, y, timeMs))
+            return
+        }
+        val down = y - dropOrigin.y
+        if (down >= AXIS_SWITCH_DP * density && down >= AXIS_SWITCH_RATIO * abs(x - dropOrigin.x)) {
+            axis = Axis.VERTICAL
+            verticalMove(y, timeMs, out)
+        }
+    }
+
+    /** The drop speed restarts here, so that nothing before the pivot counts. */
+    private fun movePivot(pivot: Point) {
+        dropOrigin = pivot
+        peakSpeedDpPerS = 0f
+        samples.clear()
+        samples.addLast(Sample(pivot.timeMs, pivot.y))
     }
 
     /**
@@ -150,7 +183,7 @@ class GestureController(
         if (isHold(y)) {
             out += Input.Hold
             holdEmitted = true
-        } else if (y - startY >= SOFT_DROP_START_DP * density) {
+        } else if (y - dropOrigin.y >= SOFT_DROP_START_DP * density) {
             out += Input.SoftDropPressed
             softDropStartTime = timeMs
         }
@@ -169,8 +202,8 @@ class GestureController(
         val dropStart = softDropStartTime
         val isSlowDrop = dropStart != null && timeMs - dropStart >= SOFT_DROP_COMMIT_MS
         return !isSlowDrop &&
-            abs(x - startX) < SIDEWAYS_PER_DOWN * (y - startY) &&
-            y - startY >= FLICK_MIN_DISTANCE_DP * density &&
+            abs(x - dropOrigin.x) < SIDEWAYS_PER_DOWN * (y - dropOrigin.y) &&
+            y - dropOrigin.y >= FLICK_MIN_DISTANCE_DP * density &&
             gestureSpeedDpPerS(y, timeMs) >= FLICK_MIN_VELOCITY_DP_PER_S
     }
 
@@ -198,10 +231,10 @@ class GestureController(
         }
     }
 
-    /** The peak speed, or the mean from touch-down to lift for a gesture shorter than the span. */
+    /** The peak speed, or the mean from the drop origin to the lift when that is shorter than the span. */
     private fun gestureSpeedDpPerS(liftY: Float, liftTimeMs: Long): Float =
-        if (liftTimeMs - startTime < VELOCITY_MIN_SPAN_MS) {
-            speedDpPerS(Sample(startTime, startY), Sample(liftTimeMs, liftY))
+        if (liftTimeMs - dropOrigin.timeMs < VELOCITY_MIN_SPAN_MS) {
+            speedDpPerS(Sample(dropOrigin.timeMs, dropOrigin.y), Sample(liftTimeMs, liftY))
         } else {
             peakSpeedDpPerS
         }
@@ -225,6 +258,8 @@ class GestureController(
 
     private data class Sample(val timeMs: Long, val y: Float)
 
+    private data class Point(val x: Float, val y: Float, val timeMs: Long)
+
     private companion object {
         private const val TOUCH_SLOP_DP = 10f
         private const val TAP_MAX_MS = 250L
@@ -238,5 +273,7 @@ class GestureController(
         private const val FLICK_MIN_VELOCITY_DP_PER_S = 300f
         private const val VELOCITY_MIN_SPAN_MS = 40L
         private const val SOFT_DROP_COMMIT_MS = 200L
+        private const val AXIS_SWITCH_DP = 20f
+        private const val AXIS_SWITCH_RATIO = 2f
     }
 }

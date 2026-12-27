@@ -21,6 +21,7 @@ import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
 import dev.stackfall.ui.theme.DuskPalette
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -107,9 +108,18 @@ class PlayfieldRenderTest {
         }
 
         // Inset gap between the two neighbouring blocks of the O, 0.03 cell left of the shared
-        // boundary (the gap is 0.12 cell wide, and the grid line sits on the boundary itself).
+        // boundary (the gap is 0.12 cell wide). The grid line sits on that boundary, so at small
+        // cells (160 dpi, 20 px) it covers half of this pixel: the expected colour is background
+        // with the grid line's contribution allowed (GAP_TOLERANCE). A missing inset fills the gap
+        // with the yellow block, which is far outside that tolerance.
         val gap = Sample(x = (5f - 0.03f) * cell, y = (15f + 0.5f) * cell)
-        assertNear(WELL_BACKGROUND, pixel(well, gap), TOLERANCE, "gap between neighbouring blocks")
+        assertNear(WELL_BACKGROUND, pixel(well, gap), GAP_TOLERANCE, "gap between neighbouring blocks")
+
+        // Doubled inset: the first pixel that is fully inside the body (0.06 cell) must be the block
+        // colour. With the inset doubled (0.12 cell) that pixel is mostly background at any density.
+        val bodyEdge = ceil(BLOCK_INSET * cell)
+        val firstFullPixel = Sample(x = 4f * cell + bodyEdge + 0.5f, y = (15f + 0.5f) * cell)
+        assertNear(PIECE_O, pixel(well, firstFullPixel), TOLERANCE, "inset is not doubled")
 
         // Rounded corner: the bottom-left corner of the lower-left cell. The point is 0.08 cell in
         // from both edges, which is outside the 0.18 cell corner radius, so it is background.
@@ -218,9 +228,10 @@ class PlayfieldRenderTest {
     }
 
     /**
-     * Converts dp to pixels at the density the well renders at. A LocalDensity override would not
-     * do this: the Canvas and Modifier.size take their density from the owner view, so the density
-     * the rule reports is the one the samples must use.
+     * Converts dp to pixels at the density the well renders at. This test does not override
+     * LocalDensity, so [composeRule] density is the density the Canvas draws at (checked with
+     * `wm density`). Converting with it keeps every sample on the same feature at any display
+     * density, so the same test passes at the emulator density and at an overridden one.
      */
     private fun dp(value: Float): Float = value * composeRule.density.density
 
@@ -323,6 +334,16 @@ class PlayfieldRenderTest {
 
         /** Colour tolerance per channel, from the issue. */
         const val TOLERANCE = 0.02f
+
+        /**
+         * Tolerance for the inset gap sample only. A grid line is at most 0.051 away from the well
+         * background in any channel, and at 160 dpi it covers half of the sampled pixel. A missing
+         * inset puts the yellow block (0.84 away) in the gap, so it still fails.
+         */
+        const val GAP_TOLERANCE = 0.08f
+
+        /** APP.md section 4: block inset is 6% of the cell on each side. */
+        const val BLOCK_INSET = 0.06f
 
         /** Total ink of a one-pixel line is 1; splitting over neighbours keeps the sum near 1. */
         const val INK_TOLERANCE = 0.25f

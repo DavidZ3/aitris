@@ -26,7 +26,7 @@ a few shared emulators on one machine and no device farm.
 - **Three consecutive instrumented runs.** A PR that adds or changes instrumented tests must pass
   `./gradlew :app:connectedDebugAndroidTest --rerun-tasks` three times in a row, by the implementer
   and again by the reviewer; one failure is a flaky test and a blocker.
-- **Up to three emulator slots, taken in turns** with one atomic `mkdir` lock each, through
+- **Two emulator slots, taken in turns** with one atomic `mkdir` lock each, through
   `tools/emulator_slot.sh` (AGENTS.md section 4, #121). A Gradle guard refuses device tasks that do not
   target an emulator, so the owner's phone is never touched (#154).
 - **CI gate** is `./gradlew test lint assembleDebug assembleDebugAndroidTest` plus the sound generator
@@ -47,8 +47,8 @@ a few shared emulators on one machine and no device farm.
 
 - High confidence in the engine (golden values, replays, reviewer mutations).
 - UI regressions are caught only when an agent runs the emulator tests locally; CI cannot catch them.
-- At most three instrumented runs happen at once. More slots shorten the queue but load the machine,
-  which makes timing-sensitive runs slower.
+- At most two instrumented runs happen at once by default (`EMU_SLOTS`, #166). More slots shorten the
+  queue but load the machine, which makes runs slower, flaky or crash with ANRs.
 - Review rounds cost time per PR; specs must be precise enough to review against.
 - Tests that show `GameScreen` must manage the manual clock and the random first piece (APP.md 12),
   which makes them longer than typical Compose tests.

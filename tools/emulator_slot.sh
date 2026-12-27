@@ -2,15 +2,22 @@
 # Emulator slots shared by parallel agents (see AGENTS.md section 4).
 #
 #   bash tools/emulator_slot.sh acquire <owner>     (or: source tools/emulator_slot.sh acquire <owner>)
-#       Takes the first free slot (slot 1, 2, ... up to $EMU_SLOTS, default 3), polling every
+#       Takes the first free slot (slot 1, 2, ... up to $EMU_SLOTS, default 2), polling every
 #       20 s and giving up after 90 minutes. Writes "<owner> <date>" to the lock's owner file,
 #       boots the slot's emulator if adb does not list its serial, waits until
 #       sys.boot_completed is 1 and `pm path android` reports a package (so the first connected
-#       run cannot start before PackageManager is up), and prints
+#       run cannot start before PackageManager is up), clears ANR dialogs (below), and prints
 #       SLOT=<k> SERIAL=<serial>  as the LAST line of stdout (progress goes to
 #       stderr). When sourced it also exports EMU_SLOT, ANDROID_SERIAL and ADB.
 #       A second acquire by the same owner returns the slot that owner already holds.
 #       If anything fails after the lock was taken, the lock is released again.
+#       ANR dialogs: it sets `settings put global hide_error_dialogs 1`, and while an
+#       "Application Not Responding" window has focus it makes up to 3 tries: first it
+#       force-stops the named package (for `system` it taps Wait), then it taps Wait (a dialog
+#       can outlive its process). If the dialog stays, or the focus cannot be
+#       read, it prints a WARNING and hands the slot out anyway.
+#       Every adb call is pinned with -s emulator-NNNN; any other serial is refused. The script
+#       never kills an emulator.
 #   bash tools/emulator_slot.sh release <slot> <owner>
 #       Removes the lock of <slot> only when its owner file names <owner>. The emulator keeps
 #       running (booting costs minutes).
@@ -23,9 +30,11 @@
 # Slot k: lock dir /c/dev/.emulator-lock (k=1) or /c/dev/.emulator-lock-k, port 5552+2k,
 # serial emulator-<port>, AVD Pixel_8_API_36 (k=1) or Pixel_8_API_36_<letter> (b, c, ...).
 #
-# Overridable (tests): EMU_LOCK_BASE (/c/dev), EMU_SLOTS (3), EMU_POLL_SECONDS (20),
+# Overridable (tests): EMU_LOCK_BASE (/c/dev), EMU_SLOTS (2), EMU_POLL_SECONDS (20),
 # EMU_GIVE_UP_SECONDS (5400), EMU_BOOT_TIMEOUT_SECONDS (600), EMU_AVD (Pixel_8_API_36),
+# EMU_ADB_TIMEOUT_SECONDS (30, per adb call), EMU_ANR_WAIT_SECONDS (2, after a dismissal),
 # EMU_SKIP_BOOT=1 (take the lock only, never touch adb or the emulator).
+# Tests: bash tools/test_emulator_slot.sh (fake adb, no device needed).
 
 _emu_lock_dir() {  # $1 = slot
     if [ "$1" = 1 ]; then
@@ -85,31 +94,102 @@ _emu_start() {  # $1 = slot, $2 = sdk dir
     disown 2>/dev/null || true
 }
 
-_emu_wait_boot() {  # $1 = adb, $2 = serial
-    local waited=0 limit="${EMU_BOOT_TIMEOUT_SECONDS:-600}"
-    while [ "$waited" -lt "$limit" ]; do
-        if [ "$("$1" -s "$2" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] \
-            && "$1" -s "$2" shell pm path android 2>/dev/null | tr -d '\r' | grep -q '^package:'; then
-            return 0
-        fi
-        sleep 2
-        waited=$((waited + 2))
-    done
-    echo "emulator_slot: $2 did not finish booting within ${limit}s" >&2
-    return 1
+# The only way this script calls adb: pinned to one emulator serial (never another device, such
+# as a phone) and bounded in time, because `adb shell` can hang on a wedged system_server.
+_emu_adb() {  # $1 = adb, $2 = serial, rest = adb arguments
+    local adb="$1" serial="$2"
+    case "$serial" in
+        emulator-[0-9][0-9][0-9][0-9]) ;;
+        *) echo "emulator_slot: refusing serial '$serial': not emulator-NNNN" >&2; return 1 ;;
+    esac
+    shift 2
+    timeout "${EMU_ADB_TIMEOUT_SECONDS:-30}" "$adb" -s "$serial" "$@"
 }
 
-# Boots the emulator of slot $1 if needed. Needs $adb and $sdk from the caller.
-_emu_ensure_booted() {  # $1 = slot, $2 = adb, $3 = sdk
+_emu_wait_boot() {  # $1 = adb, $2 = serial
+    local start=$SECONDS limit="${EMU_BOOT_TIMEOUT_SECONDS:-600}"
+    while true; do
+        if [ "$(_emu_adb "$1" "$2" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] \
+            && _emu_adb "$1" "$2" shell pm path android 2>/dev/null | tr -d '\r' | grep -q '^package:'; then
+            return 0
+        fi
+        [ $((SECONDS - start)) -lt "$limit" ] || return 1
+        sleep 2
+    done
+}
+
+# Prints the process named by a focused "Application Not Responding" window, or nothing when no
+# such window has focus. Fails when the focus cannot be read.
+_emu_anr_in_focus() {  # $1 = adb, $2 = serial
+    local dump
+    dump="$(_emu_adb "$1" "$2" shell dumpsys window 2>/dev/null)" || return 1
+    grep -q 'mCurrentFocus=' <<< "$dump" || return 1
+    sed -n 's/.*mCurrentFocus=.*Application Not Responding: \([^}]*\)}.*/\1/p' <<< "$dump" \
+        | head -n 1
+}
+
+# Taps the Wait button of the dialog on screen, found by its resource id.
+_emu_press_wait() {  # $1 = adb, $2 = serial
+    local file=/sdcard/emu_slot_ui.xml xml bounds x1 y1 x2 y2
+    # One argument for the device shell, so Git Bash does not rewrite the /sdcard path.
+    xml="$(_emu_adb "$1" "$2" shell "rm -f $file; uiautomator dump $file >/dev/null && cat $file" 2>/dev/null)" \
+        || return 1
+    bounds="$(tr '>' '\n' <<< "$xml" | sed -n 's/.*resource-id="android:id\/aerr_wait".* bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' | head -n 1)"
+    [ -n "$bounds" ] || return 1
+    read -r x1 y1 x2 y2 <<< "$bounds"
+    _emu_adb "$1" "$2" shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+}
+
+# Never fails: a slot with a dialog that cannot be cleared is still handed out, with a warning.
+_emu_clear_anr() {  # $1 = adb, $2 = serial
+    local name package tries=0
+    _emu_adb "$1" "$2" shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 \
+        || echo "emulator_slot: WARNING: could not set hide_error_dialogs on $2" >&2
+    while true; do
+        if ! name="$(_emu_anr_in_focus "$1" "$2")"; then
+            echo "emulator_slot: WARNING: cannot read the window focus of $2; an ANR dialog may be on screen" >&2
+            return 0
+        fi
+        [ -n "$name" ] || return 0
+        [ "$tries" -lt 3 ] || break
+        tries=$((tries + 1))
+        echo "emulator_slot: ANR dialog of '$name' on $2, dismissing it (try $tries of 3)" >&2
+        package="${name%%:*}"
+        # The name goes into a device shell command, so only a plain package name is used.
+        case "$tries:$package" in
+            1:system | *:"" | *[!A-Za-z0-9_.:]*) _emu_press_wait "$1" "$2" >/dev/null 2>&1 ;;
+            1:*) _emu_adb "$1" "$2" shell am force-stop "$package" >/dev/null 2>&1 ;;
+            # A dialog can outlive its process, and then only its Wait button closes it.
+            *) _emu_press_wait "$1" "$2" >/dev/null 2>&1 ;;
+        esac
+        sleep "${EMU_ANR_WAIT_SECONDS:-2}"
+    done
+    echo "emulator_slot: WARNING: ANR dialog of '$name' is still on screen on $2" >&2
+}
+
+# Boots the emulator of slot $1 if needed, then clears ANR dialogs.
+_emu_ensure_booted() {  # $1 = slot, $2 = adb, $3 = sdk, $4 = owner
     local serial="emulator-$(_emu_port "$1")"
-    if ! "$2" devices | grep -q "^$serial[[:space:]]"; then
+    if ! _emu_adb "$2" "$serial" devices | grep -q "^$serial[[:space:]]"; then
         _emu_start "$1" "$3" || return 1
     fi
-    _emu_wait_boot "$2" "$serial"
+    if ! _emu_wait_boot "$2" "$serial"; then
+        cat >&2 <<EOM
+emulator_slot: $serial did not finish booting within ${EMU_BOOT_TIMEOUT_SECONDS:-600}s. If adb lists it,
+emulator_slot: its system_server may be crash-looping. Nothing was killed; the slot lock is released.
+emulator_slot: Remedy, only while you hold this slot: run
+emulator_slot:   EMU_SKIP_BOOT=1 bash tools/emulator_slot.sh acquire $4
+emulator_slot: and, only if it prints SERIAL=$serial, run
+emulator_slot:   "$2" -s $serial emu kill
+emulator_slot: then release the slot and acquire again.
+EOM
+        return 1
+    fi
+    _emu_clear_anr "$2" "$serial"
 }
 
 _emu_acquire() {
-    local owner="${1:-}" slots="${EMU_SLOTS:-3}" poll="${EMU_POLL_SECONDS:-20}"
+    local owner="${1:-}" slots="${EMU_SLOTS:-2}" poll="${EMU_POLL_SECONDS:-20}"
     local give_up="${EMU_GIVE_UP_SECONDS:-5400}" waited=0 n lock slot="" sdk adb serial
     case "$owner" in
         ""|*[[:space:]]*) echo "usage: emulator_slot.sh acquire <owner> (no spaces)" >&2; return 1 ;;
@@ -157,7 +237,7 @@ _emu_acquire() {
 
     serial="emulator-$(_emu_port "$slot")"
     echo "emulator_slot: $owner holds slot $slot ($serial) after ${waited}s" >&2
-    if [ "${EMU_SKIP_BOOT:-0}" != 1 ] && ! _emu_ensure_booted "$slot" "$adb" "$sdk"; then
+    if [ "${EMU_SKIP_BOOT:-0}" != 1 ] && ! _emu_ensure_booted "$slot" "$adb" "$sdk" "$owner"; then
         _emu_release "$slot" "$owner" >&2
         return 4
     fi
@@ -198,6 +278,7 @@ _emu_main() {
 _emu_main "$@"
 _emu_rc=$?
 unset -f _emu_main _emu_acquire _emu_release _emu_ensure_booted _emu_wait_boot _emu_start \
+    _emu_adb _emu_anr_in_focus _emu_press_wait _emu_clear_anr \
     _emu_ensure_avd _emu_avd_for _emu_owner_of _emu_port _emu_lock_dir
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     exit "$_emu_rc"

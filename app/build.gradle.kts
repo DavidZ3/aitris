@@ -96,3 +96,20 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
 }
+
+// Device tasks act on every attached device unless ANDROID_SERIAL is set, and a connected run
+// uninstalls the app afterwards. Refuse to run them unless the target is an emulator.
+tasks.matching { task ->
+    listOf("connected", "install", "uninstall").any { task.name.startsWith(it) }
+}.configureEach {
+    doFirst {
+        val serial = System.getenv("ANDROID_SERIAL").orEmpty()
+        val allowed = providers.gradleProperty("airis.allowDevice").orNull == "true"
+        if (!allowed && !Regex("emulator-\\d+").matches(serial)) {
+            throw GradleException(
+                "Set ANDROID_SERIAL=emulator-NNNN (tools/emulator_slot.sh prints it). " +
+                    "Device tasks never run unpinned, so the owner's phone is never touched.",
+            )
+        }
+    }
+}

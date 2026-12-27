@@ -123,3 +123,4 @@ Other routes:
 
 - Without a phone: open the latest green CI run on `main` in the [Actions tab](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml?query=branch%3Amain) (a GitHub login is needed) and download the `stackfall-debug-apk` artifact (kept for 30 days). Unzip it to get `app-debug.apk`.
 - With USB: `adb install -r stackfall.apk` (or `app-debug.apk` from the artifact), with adb on the PATH, USB debugging on, and the phone connected.
+- With USB, using Gradle (owner only): device tasks (`connected*`, `install*`, `uninstall*`) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial. To install on a phone, pin its serial and pass the override: `ANDROID_SERIAL=<phone serial> ./gradlew installDebug -Pairis.allowDevice=true` (`adb devices` lists the serial).

@@ -30,7 +30,7 @@ inputs: `tick(dtMs, inputs)` and `GameConfig.seed`. ENGINE.md section 1 forbids 
 
 ## Consequences
 
-- The engine suite (`engine/src/test`, 382 `@Test` methods at `46e658e`) runs on the JVM in seconds,
+- The engine suite (`engine/src/test`, 382 `@Test` methods at `c33f437`) runs on the JVM in seconds,
   with golden values from the spec, text fixtures (`Board.fromText`) and replay tests
   (`GameInputTest.goldenReplayMatchesReferenceModel`, `replayIsDeterministic`).
 - Save/restore can promise an identical continuation (ENGINE.md 15, `SaveRestoreTest`).

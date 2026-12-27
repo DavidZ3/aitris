@@ -7,6 +7,7 @@ References: owner decision #27, PLAN.md "Controls" and M5.
 Implementation: not complete. The button row and the control-scheme setting are removed by #117,
 which also locks portrait.
 On `main` the hard drop and hold swipes still need a fast flick; #156 relaxes that.
+Decided but not on `main`: the system bars are hidden during play, because edge swipes left the game (#117).
 
 ## Context
 

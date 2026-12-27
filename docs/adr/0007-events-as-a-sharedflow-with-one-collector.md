@@ -44,6 +44,6 @@ submitting a score at game over. The snapshot only shows the result, not what ha
   events would be dropped silently. The collector runs on the main thread like the producer, so this
   needs a pathological frame. `GameViewModelTest` pins the buffer contract (#136).
 - The single collector concentrates wiring in `GameScreen`; #169 adds one `GameFeedback` seam so
-  the collector calls one thing.
+  the collector makes one feedback call.
 - A new event costs nothing until something reacts to it: `TSpin` (#48) is emitted, but no screen-side
   consumer uses it yet.

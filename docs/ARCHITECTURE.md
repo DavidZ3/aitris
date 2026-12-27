@@ -8,7 +8,7 @@ reasons behind individual choices are recorded as decision records in [adr/](adr
 Where the code and the specs differ, this document says so (section 12). The specs win: a
 difference is either work in flight (an open issue) or a spec gap to raise on an issue.
 
-**Last reviewed:** `main` at `46e658e` ("Engine: T-spin detection and scoring (#48) (#150)"),
+**Last reviewed:** `main` at `c33f437` ("App: main menu and navigation (#32) (#146)"),
 2026-12-27. See the review log at the end.
 
 **Maintenance:** the architecture agent refreshes this document and the ADRs after each batch of
@@ -38,8 +38,11 @@ Two Gradle modules (`settings.gradle.kts`: `include(":engine", ":app")`).
 ```mermaid
 flowchart LR
     subgraph app [":app (Android application, Compose)"]
-        MainActivity --> game
+        MainActivity --> nav["dev.stackfall.nav"]
         MainActivity --> theme
+        nav --> game
+        nav --> screens["dev.stackfall.ui.menu, ui.scores, ui.settings"]
+        screens --> theme
         game["dev.stackfall.game"] --> input["dev.stackfall.input"]
         game --> theme["dev.stackfall.ui.theme"]
         game -.-> feedback["dev.stackfall.feedback"]
@@ -51,7 +54,7 @@ flowchart LR
     app --> engine
 ```
 
-Dotted arrows are planned wiring: today `GameScreen` uses `feedback.Haptics` but not `SoundEffects`, and nothing uses `data` yet (section 12).
+Dotted arrows are planned wiring: today `GameScreen` uses `feedback.Haptics` but not `SoundEffects`, and nothing in the UI uses `data` yet (section 12).
 
 ### 2.1 `:engine` (`engine/`)
 
@@ -79,16 +82,18 @@ Sources under `app/src/main/java/dev/stackfall/`.
 
 | Package | Files today | Role |
 |---|---|---|
-| `dev.stackfall` | `MainActivity.kt` | Single activity; `setContent { StackfallTheme { GameScreen() } }` |
+| `dev.stackfall` | `MainActivity.kt` | Single activity; `setContent { StackfallTheme { StackfallNavHost() } }` |
+| `dev.stackfall.nav` | `StackfallNavHost.kt`, `Routes.kt` | Navigation graph with five string routes, starting on the menu |
+| `dev.stackfall.ui.menu` | `MenuScreen.kt` | Play, High scores, Settings |
+| `dev.stackfall.ui.scores`, `dev.stackfall.ui.settings` | `ScoresScreen.kt`, `SettingsScreen.kt` | Placeholders with a title and Back (#35, #36) |
 | `dev.stackfall.game` | `GameViewModel.kt`, `GameScreen.kt`, `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt`, `Hud.kt`, `ControlButtons.kt` | Frame loop, screen layout, drawing |
 | `dev.stackfall.input` | `GestureController.kt` (pure), `GestureModifier.kt` | Touch to `Input` |
 | `dev.stackfall.feedback` | `Haptics.kt`, `SoundEffects.kt` | Event to haptic (wired, #31) and event to sound (not wired yet, #39) |
-| `dev.stackfall.data` | `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt` | DataStore repositories (not wired yet) |
+| `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt` | DataStore repositories (not wired yet) |
 | `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
 
-APP.md section 1 also lists `nav`, `ui.menu`, `ui.scores`, `ui.settings`, `Music`,
-`PauseOverlay`, `GameOverOverlay` and `data/DataStore.kt`; those arrive with #32 to #36, #57
-and #118.
+APP.md section 1 also lists `Music`, `PauseOverlay` and `GameOverOverlay`; those arrive with #118, #33
+and #34.
 
 ### 2.3 Dependency rules
 
@@ -102,7 +107,8 @@ and #118.
    - `data` and `feedback` must not depend on `game` or on Compose UI. They take engine types
      (`GameEvent`, `SavedGame`) and Android services (`Context`, `DataStore`).
    - `game` is the composition layer: it may use `input`, `feedback`, `data` and `ui.theme`.
-     Planned `nav` and `ui.*` screens sit above `game`.
+     `nav` sits above `game` and the `ui.*` screens, and passes them callbacks; no screen sees the
+     `NavController`.
    - `ui.theme` depends only on Compose graphics, Material 3 (`Theme.kt` only) and `engine.PieceType`.
 4. New libraries only from `gradle/libs.versions.toml`, and only when an issue authorizes them
    (AGENTS.md 3.6).
@@ -165,8 +171,9 @@ flowchart TD
   The engine is single-threaded and not thread-safe; that is fine because only the main thread
   touches it. `pending` is a plain `MutableList` for the same reason.
 - DataStore calls are `suspend` functions; DataStore does its file IO on its own dispatcher.
-- The `GameViewModel` is created with `viewModel()` in `GameScreen`, so today it is scoped to the
-  activity. After #32 it is scoped to the GAME back-stack entry (a fresh game per Play).
+- The `GameViewModel` is created with `viewModel()` in `GameScreen`, inside a `NavHost` destination, so
+  it is scoped to that back-stack entry: each Play starts a fresh game, and leaving the game drops it
+  until #57 saves it. `GameScreen` takes `onQuit`, but nothing calls it before #33.
 - The frame loop runs inside a composition `LaunchedEffect`, so it is cancelled when `GameScreen`
   leaves composition, and it only advances when Compose produces frames. `runFrameLoop` resets
   `lastNanos` so a re-entered loop does not see a huge gap; `MAX_FRAME_MS` bounds any gap that slips
@@ -203,9 +210,9 @@ flowchart TD
   equal to the old behavior, as the T-spin fields did (#48), so older saves still decode. #140 writes
   that rule down.
 - **Pausing.** `Game.tick` drops inputs unless PLAYING, and `GameViewModel.resume()` clears the
-  inputs queued around a pause. A soft drop held when the game pauses therefore stays held after
-  resume, since its release is dropped. Nothing calls `pause()` from the UI yet; #168 fixes this before
-  #33 does.
+  inputs queued around a pause. A soft drop or direction held when the game pauses therefore
+  stays held after resume, since its release is dropped. Nothing in the UI calls `pause()` yet. #168
+  will fix this. It must land before #33, which adds the first pause controls.
 - **UI state.** `GameScreen` holds only screen-local state in `remember`: `cellPx` (measured well
   cell width) and `lineFlash`. Everything about the game is in the snapshot.
 
@@ -254,8 +261,8 @@ flowchart TD
 | Layer | Where | Runner | What it covers |
 |---|---|---|---|
 | Engine unit tests | `engine/src/test/kotlin/...` (26 test classes and the `ScriptedInputs.kt` helper) | JUnit 5 via `kotlin-test` | Every rule, golden values from the spec, text-fixture boards, golden replay, determinism, save/restore round trips |
-| App JVM tests | `app/src/test/java/...` (13 files) | JUnit 4 via `kotlin-test-junit`, `kotlinx-coroutines-test` | Pure functions extracted from composables, `GestureController`, `GameViewModel.advanceFrame` and `runFrameLoop` (with `BroadcastFrameClock`), repositories over a real `PreferenceDataStoreFactory` file in a `TemporaryFolder`, `soundFor`, `hapticFor`, `Palette` colors |
-| Instrumented tests | `app/src/androidTest/java/...` (8 files) | `AndroidJUnitRunner`, Compose UI test | Launch smoke test, gestures wired into the screen, haptics wired into the screen (a recording `View` provided through `LocalView`), `Haptics` against a real `View`, the gesture modifier in isolation, HUD layout, flash pixels (`captureToImage`), control buttons |
+| App JVM tests | `app/src/test/java/...` (14 files) | JUnit 4 via `kotlin-test-junit`, `kotlinx-coroutines-test` | Pure functions extracted from composables, `GestureController`, `GameViewModel.advanceFrame` and `runFrameLoop` (with `BroadcastFrameClock`), repositories over a real `PreferenceDataStoreFactory` file in a `TemporaryFolder`, `soundFor`, `hapticFor`, `Palette` colors, route strings |
+| Instrumented tests | `app/src/androidTest/java/...` (11 files, one of them the `MenuDriver.kt` helper) | `AndroidJUnitRunner`, Compose UI test | Launch on the menu and Play, menu navigation and back, the DataStore file name, gestures wired into the screen, haptics wired into the screen (a recording `View` provided through `LocalView`), `Haptics` against a real `View`, the gesture modifier in isolation, HUD layout, flash pixels (`captureToImage`), control buttons |
 
 Notes:
 
@@ -308,9 +315,9 @@ Notes:
 
 | Risk | Where | Tracking |
 |---|---|---|
-| `GameScreen` collects every responsibility: layout, frame loop launch, event collector, flash, haptics, sounds, music, pause, back handling, keep-screen-on, overlays, settings wiring, and test hooks for each | `game/GameScreen.kt` and #33, #34, #36, #39, #114, #117, #118, #159 | #169 (feedback seam, first), then #141 |
+| `GameScreen` collects every responsibility: layout, frame loop launch, event collector, flash, haptics, sounds, music, pause, back handling, keep-screen-on, overlays, settings wiring, and test hooks for each | `game/GameScreen.kt` and #33, #34, #36, #114, #117, #118, #158, #159 | #169 (feedback seam, first), then #141 |
 | `GameViewModel`'s constructor grows one nullable dependency per feature (`highScores`, `savedGames`, `initialGame`, then mode and stats), each with a "never touch `viewModelScope` when null" rule, and mode-specific end-of-game recording | `game/GameViewModel.kt`, #34, #57, #49, #50, #53, #160 | #142 |
-| A soft drop held when the game pauses stays held after resume (section 5) | `engine/Game.kt`, `game/GameViewModel.kt` | #168, before #33 |
+| A soft drop or direction held when the game pauses stays held after resume (section 5) | `engine/Game.kt`, `game/GameViewModel.kt` | #168, before #33 |
 | Counts for lifetime statistics are specified as a collector in the ViewModel, so they would miss everything before a Continue, and Zen games, which never end | #53, #57, #50 | #142 |
 | Save/restore is kept complete by hand: new `Game` state and new `GameConfig` fields (mode, sprint goal in #49) must be added to `SavedGame`, the DTO, both mappings and `restore`. A forgotten field fails no test unless that change adds one | `engine/Game.kt`, `data/SavedGameRepository.kt` | #140, before #49 |
 | A crash on the phone leaves no trace, and the APK carries no build identity | `MainActivity.kt`, `app/build.gradle.kts` | #143 |
@@ -328,8 +335,8 @@ Notes:
 Open issues that change the architecture, in the recommended order. Issues that edit `GameScreen.kt`
 run one at a time.
 
-1. In flight: #32 menu and navigation, #156 responsive swipes, #118 music, then #117 gestures-only
-   layout with a bigger board.
+1. In flight: #156 responsive swipes, #118 music, then #117 gestures-only layout with a bigger board.
+   #117 will also hide the system bars during play, because edge swipes left the game (ADR 0012).
 2. #168 (pause releases held inputs; engine only, can run beside the others) and #169 (one
    `GameFeedback` seam), both before the pause work.
 3. v1 app shell: #33 pause -> #34 game over and score submission -> #36 settings -> #57 saved game and
@@ -357,16 +364,17 @@ Design positions behind that order:
 
 ## 12. Code versus spec at the reviewed commit
 
-| Spec says | Code at `46e658e` | Status |
+| Spec says | Code at `c33f437` | Status |
 |---|---|---|
+| ENGINE.md 15: the app releases its inputs before saving | Nothing releases them (section 5) | #168 |
 | APP.md 6: top bar (HOLD, HUD, 3 NEXT, pause) above a gesture Box with the Playfield; padding 8.dp; HUD 10/18 sp | HUD row on top, a middle Row (HOLD column, Playfield, NEXT column with 5 previews) as the gesture area, `ControlButtons` row at the bottom; padding 12.dp; HUD 12/20 sp | #117, #33 |
 | APP.md 7: no on-screen buttons | `ControlButtons.kt` and `ControlButtonsTest.kt` exist and are used | #117 |
 | APP.md 6: `GameOverOverlay`, `PauseOverlay` | An inline "Game over" box with "Play again" in `GameScreen` | #33, #34 |
-| APP.md 1, 11: `nav`, menu, scores and settings screens | `MainActivity` shows `GameScreen` directly (APP.md 11 allows this until M4) | #32, #35, #36 |
-| APP.md 10: `data/DataStore.kt`, `music` key, no control scheme or theme | No `DataStore.kt`; `GameSettings` has `controlScheme` and `theme` (`ThemeChoice.PAPER` is the dropped light theme, #40: do not wire it), no `music` | #32, #117, #118, #36 |
+| APP.md 1, 11: `nav`, menu, scores and settings screens | All five routes exist. Scores and settings are placeholders, and `GAME_CONTINUE` starts a new game like `GAME` | #35, #36, #57 |
+| APP.md 10: `data/DataStore.kt`, `music` key, no control scheme or theme | `GameSettings` has `controlScheme` and `theme` (`ThemeChoice.PAPER` is the dropped light theme, #40: do not wire it), no `music` | #117, #118, #36 |
 | APP.md 9: Haptics, SoundEffects and Music wired to events | The flash and `Haptics` are wired (one collector); `SoundEffects` exists unwired; no `Music`; `haptics.enabled` is not yet tied to a setting | #39, #118, #36 |
-| PLAN.md: the player sees "Airis" | `app_name` is `Stackfall` | #128 |
-| PLAN.md and #118 name the game state type | Code calls it `GameStatus`; #118's spec says `GamePhase` | Spec typo in #118 |
+| PLAN.md: the player sees "Airis" | `app_name` and the menu title are `Stackfall` | #128 |
+| APP.md 9 and #118 call the game state "phase" | Code calls it `GameStatus`; #118's spec says `GamePhase` | Spec typo in #118 |
 | PLAN.md: portrait only | Not enforced (section 10) | #117 |
 
 ## Review log
@@ -374,4 +382,4 @@ Design positions behind that order:
 | Date | `main` commit | Reviewed | Notes |
 |---|---|---|---|
 | 2026-12-17 | `c2fd55e` | Whole repo: specs, build, CI, tools, all `engine` and `app` sources and tests, merged PRs #58 to #129 and #115, open issues and PRs | First version of this document and ADRs 0001 to 0014; filed #140 to #143 |
-| 2026-12-27 | `46e658e` | Changes since `c2fd55e`: T-spins (#150), save validation (#151), classic colors (#120), DataStore test fix (#133), PIT (#134), emulator slots (#131, #153), device guard (#163), config and ViewModel tests (#147, #148); open PRs #146, #161, #162, #164 and the new feature issues #156 to #160, #165, #167 | Updated ADRs 0001, 0007, 0008, 0010, 0012, 0013; filed #168 and #169 (split from #141); amended #140, #141, #142, #33, #36, #39, #53, #157, #158 |
+| 2026-12-27 | `c33f437` | Changes since `c2fd55e`: main menu and navigation (#146), T-spins (#150), save validation (#151), classic colors (#120), DataStore test fix (#133), PIT (#134), emulator slots (#131, #153), device guard (#163), config and ViewModel tests (#147, #148); open PRs #161, #162, #164 and the new feature issues #156 to #160, #165, #167 | Updated ADRs 0001, 0007, 0008, 0010, 0012, 0013; filed #168 and #169 (split from #141); amended #140, #141, #142, #33, #36, #39, #53, #157, #158 |

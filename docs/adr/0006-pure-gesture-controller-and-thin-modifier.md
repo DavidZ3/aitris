@@ -2,7 +2,7 @@
 
 Status: Accepted
 
-References: PLAN.md "Risks", APP.md section 8, issues #28, #55, #81, #139, #156.
+References: PLAN.md "Risks", APP.md section 8, issues #28, #55, #81, #139, #156, #174.
 
 ## Context
 
@@ -14,7 +14,7 @@ Compose's pointer APIs are coroutine based and need a device to exercise.
 - `input/GestureController.kt` is plain Kotlin with no Android imports: `onDown`, `onMove`, `onUp`,
   `onCancel` take pixel coordinates and millisecond times and return `List<Input>`. Thresholds are
   dp constants converted with the density passed in (step distances are multiples of the cell width).
-  It holds per-gesture state (start point, axis lock, anchor for column steps, soft-drop start time,
+  It holds per-gesture state (start point, whether the slop was left, axis, anchor for column steps, soft-drop start time,
   whether Hold already fired, the peak speed and the last 40 ms or so of samples).
 - `input/GestureModifier.kt` provides `Modifier.gameGestures(cellWidthPx, onInput)`: `pointerInput`
   plus `awaitEachGesture`, one fresh controller per gesture, first pointer only, uptime as the clock,
@@ -37,6 +37,42 @@ the speed was a mean that a rest or a slow-down diluted, and hold needed a speed
 - **Touch slop 10 dp,** so that a tap which drifts a little still rotates.
 - **Short first step, hysteresis.** The first column step is shorter than the later ones, and the
   anchor moves by exactly one step, so reversing takes a full step.
+
+## Deciding the axis (#174)
+
+The axis used to lock at the 10 dp slop. A thumb sweeping sideways moves in an arc that often starts
+steeply upward, so a sideways swipe locked vertical and held the piece, or did nothing.
+
+- **Decide late.** The axis is decided only when an action is due: a column step, a hold or a soft
+  drop. Leaving the slop circle only ends the tap.
+- **Prefer sideways.** Sideways wins when it is at least 0.6 of the rise, or 0.75 of the dip. A
+  wrong hold costs more than a repeated swipe. The accepted trade-off: a hold swipe slanted more
+  than about 31 degrees from vertical moves the piece instead.
+- **A silence counts as stillness.** With no events during a rest, a very short flick after it was
+  measured from the touch-down and did not hard-drop. The old position now counts as held until
+  40 ms before the next point. The accepted cost: a single report that jumps 12 dp or more after a
+  silence reads as a flick.
+- **A sideways end is not a hard drop.** At the lift, `HardDrop` also needs
+  `|x - startX| < 0.75 * (y - startY)`. A sideways swipe starting 60 to 75 degrees below horizontal
+  locks vertical, and without this it hard-dropped more often than not. An unwanted hard drop costs
+  a piece, a missed one a repeated swipe.
+
+Two further costs, to be judged in playtests. A vertical swipe that starts 30 to 50 degrees off
+vertical and then straightens moves the piece far more often than under the old lock. And the
+silence rule assumes a moving finger reports at least every 40 ms: with sparser reports a slow drag
+could hard-drop.
+
+Simulation of curved, minimum-jerk swipes (4000 per column, cell 34 dp), from issue #174:
+
+| Rule | Sideways: hold | Steep sideways: moved / hold / nothing | Sideways arcing down: soft drop | Hold swipe: hold | Slanted hold (about 22 degrees): hold |
+|---|---|---|---|---|---|
+| Lock at the slop (rejected) | 9% | 49 / 47 / 4% | 10% | 100% | 100% |
+| Ratio 1.0 up (rejected) | 6% | 70 / 29 / 0% | 3% | 100% | 100% |
+| Ratio 0.75 up (rejected) | 2% | 93 / 7 / 0% | 3% | 100% | 99% |
+| **Ratio 0.6 up** | 1% | 98 / 2 / 0% | 3% | 99% | 91% |
+| Ratio 0.5 up (rejected) | 0% | 99 / 1 / 0% | 3% | 97% | 76% |
+
+All rows but the first use 0.75 for downward swipes.
 
 ## Alternatives considered
 

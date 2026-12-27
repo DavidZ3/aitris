@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -129,7 +129,7 @@ class PlayfieldRenderTest {
     }
 
     /** Sets the well's state, lets it redraw, and returns the screenshot of the well. */
-    private fun capture(snapshot: GameSnapshot, showGhost: Boolean = true, size: Dp = WELL): Bitmap {
+    private fun capture(snapshot: GameSnapshot, showGhost: Boolean = true, size: DpSize = WELL): Bitmap {
         this.snapshot.value = snapshot
         this.showGhost.value = showGhost
         wellSize.value = size
@@ -233,11 +233,11 @@ class PlayfieldRenderTest {
     }
 
     private companion object {
-        /** Full well: 2:1 aspect, so each cell is 20 dp. */
-        val WELL = 200.dp
+        /** Full well: 2:1 aspect (10 x 20 cells), so each cell is 20 dp. */
+        val WELL = DpSize(200.dp, 400.dp)
 
         /** Small well, so the 1 dp border overlaps the block inset. See [borderIsDrawnAboveBlocks]. */
-        val SMALL_WELL = 40.dp
+        val SMALL_WELL = DpSize(40.dp, 80.dp)
 
         /** APP.md section 5, Dusk palette, as literals. */
         val WELL_BACKGROUND = Rgb(0x1A / 255f, 0x1C / 255f, 0x2C / 255f)

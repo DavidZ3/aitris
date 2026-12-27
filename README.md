@@ -37,6 +37,7 @@ Git Bash:
 ```bash
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 SDK="$LOCALAPPDATA/Android/Sdk"
+export ANDROID_SERIAL=emulator-5554   # device tasks refuse to run without an emulator serial
 "$SDK/emulator/emulator" -avd Pixel_8_API_36 -no-snapshot-save -no-boot-anim &
 "$SDK/platform-tools/adb" wait-for-device
 until [ "$("$SDK/platform-tools/adb" shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
@@ -51,6 +52,7 @@ PowerShell:
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
+$env:ANDROID_SERIAL = "emulator-5554"   # device tasks refuse to run without an emulator serial
 Start-Process "$sdk\emulator\emulator.exe" -ArgumentList "-avd Pixel_8_API_36 -no-snapshot-save -no-boot-anim"
 & "$sdk\platform-tools\adb.exe" wait-for-device
 while ((& "$sdk\platform-tools\adb.exe" shell getprop sys.boot_completed).Trim() -ne "1") { Start-Sleep -Seconds 2 }
@@ -123,4 +125,4 @@ Other routes:
 
 - Without a phone: open the latest green CI run on `main` in the [Actions tab](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml?query=branch%3Amain) (a GitHub login is needed) and download the `stackfall-debug-apk` artifact (kept for 30 days). Unzip it to get `app-debug.apk`.
 - With USB: `adb install -r stackfall.apk` (or `app-debug.apk` from the artifact), with adb on the PATH, USB debugging on, and the phone connected.
-- With USB, using Gradle (owner only): device tasks (`connected*`, `install*`, `uninstall*`) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial. To install on a phone, pin its serial and pass the override: `ANDROID_SERIAL=<phone serial> ./gradlew installDebug -Pairis.allowDevice=true` (`adb devices` lists the serial).
+- With USB, using Gradle (owner only): device tasks (`connected*`, `device*`, `install*`, `uninstall*`; `./gradlew :app:guardedDeviceTasks` lists them) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial and no `--serial` option is given. To install on a phone, get its serial from `adb devices`, pin it and pass the override. Git Bash: `ANDROID_SERIAL=<phone serial> ./gradlew installDebug -Pairis.allowDevice=true`. PowerShell: `$env:ANDROID_SERIAL = "<phone serial>"; .\gradlew.bat installDebug "-Pairis.allowDevice=true"`, then `Remove-Item Env:ANDROID_SERIAL`.

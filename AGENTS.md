@@ -110,7 +110,7 @@ trap 'bash tools/emulator_slot.sh release "$EMU_SLOT" issue-<number>' EXIT
 ```
 
 Rules:
-- Device tasks (`connected*`, `install*`, `uninstall*`) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial (a Gradle guard in `app/build.gradle.kts`), so the owner's phone is never touched. Never pass `-Pairis.allowDevice`; it is for the owner only.
+- Device tasks (`connected*`, `device*`, `install*`, `uninstall*`) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial, and reject `--serial` (a Gradle guard in `app/build.gradle.kts`), so the owner's phone is never touched. Never pass `-Pairis.allowDevice`; it is for the owner only.
 - `acquire` is safe to repeat: the same owner gets the slot it already holds, so a short polling
   loop also works (`EMU_GIVE_UP_SECONDS=240 bash tools/emulator_slot.sh acquire ...`, repeat while
   the status is 3). Status 3 means no free slot in time (after 90 minutes by default: stop, say so

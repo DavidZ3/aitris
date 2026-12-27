@@ -209,10 +209,10 @@ flowchart TD
   section 15). Tests pin the JSON keys. There is no schema version: a new field gets a default
   equal to the old behavior, as the T-spin fields did (#48), so older saves still decode. #140 writes
   that rule down.
-- **Pausing.** `Game.tick` drops inputs unless PLAYING, and `GameViewModel.resume()` clears the
-  inputs queued around a pause. A soft drop or direction held when the game pauses therefore
-  stays held after resume, since its release is dropped. Nothing in the UI calls `pause()` yet. #168
-  will fix this. It must land before #33, which adds the first pause controls.
+- **Pausing.** `Game.pause()` releases every held input (both auto-shift directions and soft drop),
+  so a paused game equals its saved and restored copy (#168). `Game.tick` drops inputs unless
+  PLAYING, and `GameViewModel.resume()` clears the inputs queued around a pause. Nothing in the UI
+  calls `pause()` yet; #33 adds the first pause controls.
 - **UI state.** `GameScreen` holds only screen-local state in `remember`: `cellPx` (measured well
   cell width) and `lineFlash`. Everything about the game is in the snapshot.
 
@@ -317,7 +317,6 @@ Notes:
 |---|---|---|
 | `GameScreen` collects every responsibility: layout, frame loop launch, event collector, flash, haptics, sounds, music, pause, back handling, keep-screen-on, overlays, settings wiring, and test hooks for each | `game/GameScreen.kt` and #33, #34, #36, #114, #117, #118, #158, #159 | #169 (feedback seam, first), then #141 |
 | `GameViewModel`'s constructor grows one nullable dependency per feature (`highScores`, `savedGames`, `initialGame`, then mode and stats), each with a "never touch `viewModelScope` when null" rule, and mode-specific end-of-game recording | `game/GameViewModel.kt`, #34, #57, #49, #50, #53, #160 | #142 |
-| A soft drop or direction held when the game pauses stays held after resume (section 5) | `engine/Game.kt`, `game/GameViewModel.kt` | #168, before #33 |
 | Counts for lifetime statistics are specified as a collector in the ViewModel, so they would miss everything before a Continue, and Zen games, which never end | #53, #57, #50 | #142 |
 | Save/restore is kept complete by hand: new `Game` state and new `GameConfig` fields (mode, sprint goal in #49) must be added to `SavedGame`, the DTO, both mappings and `restore`. A forgotten field fails no test unless that change adds one | `engine/Game.kt`, `data/SavedGameRepository.kt` | #140, before #49 |
 | A crash on the phone leaves no trace, and the APK carries no build identity | `MainActivity.kt`, `app/build.gradle.kts` | #143 |
@@ -337,8 +336,7 @@ run one at a time.
 
 1. In flight: #156 responsive swipes, #118 music, then #117 gestures-only layout with a bigger board.
    #117 will also hide the system bars during play, because edge swipes left the game (ADR 0012).
-2. #168 (pause releases held inputs; engine only, can run beside the others) and #169 (one
-   `GameFeedback` seam), both before the pause work.
+2. #169 (one `GameFeedback` seam), before the pause work. #168 (pause releases held inputs) is done.
 3. v1 app shell: #33 pause -> #34 game over and score submission -> #36 settings -> #57 saved game and
    Continue. #35 high scores screen, #128 Airis rename and #41 icon fit in between. #39 sound wiring
    follows #36, and after #169 it only touches `feedback`.
@@ -366,7 +364,7 @@ Design positions behind that order:
 
 | Spec says | Code at `c33f437` | Status |
 |---|---|---|
-| ENGINE.md 15: the app releases its inputs before saving | Nothing releases them (section 5) | #168 |
+| ENGINE.md 15: the app releases its inputs before saving | `Game.pause()` releases them (section 5, #168) | Matches since #168 |
 | APP.md 6: top bar (HOLD, HUD, 3 NEXT, pause) above a gesture Box with the Playfield; padding 8.dp; HUD 10/18 sp | HUD row on top, a middle Row (HOLD column, Playfield, NEXT column with 5 previews) as the gesture area, `ControlButtons` row at the bottom; padding 12.dp; HUD 12/20 sp | #117, #33 |
 | APP.md 7: no on-screen buttons | `ControlButtons.kt` and `ControlButtonsTest.kt` exist and are used | #117 |
 | APP.md 6: `GameOverOverlay`, `PauseOverlay` | An inline "Game over" box with "Play again" in `GameScreen` | #33, #34 |

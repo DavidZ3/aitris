@@ -621,6 +621,102 @@ class GameInputTest {
         assertEquals(2, levelUp.level)
     }
 
+    @Test
+    fun pauseReleasesSoftDropSoResumedPieceFallsAtNormalSpeed() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.SoftDropPressed))
+        game.pause()
+        game.tick(0, listOf(Input.SoftDropReleased))
+        game.resume()
+        val result = game.tick(1000)
+        assertEquals(ActivePiece(PieceType.I, Rotation.SPAWN, 3, 16), result.snapshot.active)
+        assertEquals(0L, result.snapshot.score)
+        assertEquals(emptyList<GameEvent>(), result.events)
+    }
+
+    @Test
+    fun pauseReleasesLeftAutoShift() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.MoveLeftPressed))
+        game.pause()
+        game.resume()
+        val result = game.tick(1000)
+        assertEquals(2, result.snapshot.active?.x)
+        assertEquals(emptyList<GameEvent>(), result.events)
+    }
+
+    @Test
+    fun pauseReleasesRightAutoShift() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.MoveRightPressed))
+        game.pause()
+        game.resume()
+        val result = game.tick(1000)
+        assertEquals(4, result.snapshot.active?.x)
+        assertEquals(emptyList<GameEvent>(), result.events)
+    }
+
+    @Test
+    fun pauseWithSoftDropHeldSavesAndRestoresToTheSameFutureTicks() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.SoftDropPressed))
+        game.tick(50)
+        game.pause()
+        val restored = Game.restore(game.save())
+        game.resume()
+        restored.resume()
+        val original = game.tick(2000)
+        assertEquals(original, restored.tick(2000))
+        assertEquals(1L, original.snapshot.score)
+        assertEquals(ActivePiece(PieceType.I, Rotation.SPAWN, 3, 14), original.snapshot.active)
+    }
+
+    @Test
+    fun pauseWithoutSoftDropKeepsGravityProgressAcrossThePause() {
+        val game = startedGame()
+        game.tick(500)
+        game.pause()
+        game.resume()
+        assertEquals(17, game.tick(499).snapshot.active?.y)
+        assertEquals(16, game.tick(1).snapshot.active?.y)
+    }
+
+    @Test
+    fun pauseResetsGravityProgressWhenSoftDropWasHeld() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.SoftDropPressed))
+        game.tick(49)
+        game.pause()
+        assertEquals(0.0, game.save().gravityAccumulator)
+        game.resume()
+        assertEquals(17, game.tick(999).snapshot.active?.y)
+        assertEquals(16, game.tick(1).snapshot.active?.y)
+    }
+
+    @Test
+    fun pauseReleasesLeftAndRightWhenBothAreHeld() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.MoveLeftPressed))
+        game.tick(0, listOf(Input.MoveRightPressed))
+        game.pause()
+        game.resume()
+        val result = game.tick(1000)
+        assertEquals(3, result.snapshot.active?.x)
+        assertEquals(emptyList<GameEvent>(), result.events)
+    }
+
+    @Test
+    fun pauseReleasesLeftAndSoftDropWhenBothAreHeld() {
+        val game = startedGame()
+        game.tick(0, listOf(Input.MoveLeftPressed))
+        game.tick(0, listOf(Input.SoftDropPressed))
+        game.pause()
+        game.resume()
+        val result = game.tick(1000)
+        assertEquals(ActivePiece(PieceType.I, Rotation.SPAWN, 2, 16), result.snapshot.active)
+        assertEquals(0L, result.snapshot.score)
+    }
+
     /** Rows 0..3 are full except column 0, which a vertical I fills (ENGINE.md 3 LEFT shape). */
     private fun quadBoardText(): String = List(4) { ".#########" }.joinToString("\n")
 

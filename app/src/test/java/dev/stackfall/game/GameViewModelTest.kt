@@ -437,4 +437,20 @@ class GameViewModelTest {
         vm.advanceFrame(32_000_000L)
         assertEquals(listOf<GameEvent>(GameEvent.Moved), received)
     }
+
+    @Test
+    fun softDropHeldAcrossPauseDoesNotKeepDroppingAfterResume() {
+        val vm = newViewModel()
+        vm.start()
+        vm.advanceFrame(0)
+        vm.onInput(Input.SoftDropPressed)
+        vm.advanceFrame(16_000_000L)
+        vm.pause()
+        vm.onInput(Input.SoftDropReleased)
+        vm.resume()
+        for (k in 1..10) vm.advanceFrame(16_000_000L + k * 100_000_000L)
+        assertEquals(1016L, vm.state.value.elapsedMs)
+        assertEquals(16, vm.state.value.active?.y)
+        assertEquals(0L, vm.state.value.score)
+    }
 }

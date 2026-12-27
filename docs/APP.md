@@ -225,6 +225,7 @@ Constants (dp values are converted with `px = dp * density`):
 | SOFT_DROP_COMMIT_MS | 200 |
 | AXIS_SWITCH_DP | 20 |
 | AXIS_SWITCH_RATIO | 2.0 |
+| HEADING_DISTANCE_DP | 10 |
 
 Screen coordinates: x grows right, **y grows down** (Android convention).
 
@@ -256,6 +257,13 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
     On a point where no step fires, if `y - pivotY >= AXIS_SWITCH_DP` and
     `y - pivotY >= AXIS_SWITCH_RATIO * |x - pivotX|`, the axis becomes VERTICAL and soft drop starts
     on that point. The switch is downward only and one way. Before the first step there is no pivot.
+  - HORIZONTAL, **steep step** (no hard drop after it): the heading at a point is taken from the
+    newest earlier point of the gesture that is at least `HEADING_DISTANCE_DP` away in a straight
+    line (or the earliest point kept; points older than the one used are forgotten). If a point
+    fires a step, an earlier point had already fired one, and the point's heading is more than 45
+    degrees downward (`y - y0 > |x - x0|`), the gesture can no longer hard drop. The step itself
+    and the soft drop happen as usual. Such a step may be a slanted flick drifting into the next
+    column, and a hard drop there would lose the piece.
   - VERTICAL, while soft drop has not started (after a switch, soft drop has already started, so
     Hold cannot follow it):
     - **Hold:** if `startY - y >= HOLD_DISTANCE`, emit `Hold`. No speed is needed and the lift is
@@ -278,6 +286,7 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
      - the gesture's speed (peak speed, below) `>= FLICK_MIN_VELOCITY`;
      - `|x - startX| < SIDEWAYS_PER_DOWN * (y - startY)`: a lift that ended mostly sideways only
        releases the soft drop;
+     - no steep step happened in this gesture (above);
      - soft drop started less than `SOFT_DROP_COMMIT_MS` ago, or never. A drop held longer is a
        slow drop (swipe and hold), and its lift never hard-drops, however fast the gesture was.
   5. Reset state (the gesture is over; a later `onCancel` emits nothing).

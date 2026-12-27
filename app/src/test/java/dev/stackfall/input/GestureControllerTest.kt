@@ -17,6 +17,7 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.tan
 import kotlin.random.Random
 
 /**
@@ -466,16 +467,117 @@ class GestureControllerTest {
         assertTrue("soft $soft", soft <= RANDOM_SWIPES * 2 / 100)
     }
 
+    // A step taken while heading steeply down forbids the hard drop. Density 2: the heading is
+    // judged over 20 px, and the steps are at 16 px and then every 30 px.
+
+    /** One step at x = 100 + [side] * 20, then the given points, then a fast swipe down and lift. */
+    private fun slideThenDown(side: Float, vararg points: Pair<Float, Float>): List<Input> {
+        val c = controller()
+        var out = c.onDown(100f, 500f, 0) + c.onMove(100f + side * 20f, 500f, 20)
+        var time = 20L
+        for ((dx, dy) in points) {
+            time += 20
+            out = out + c.onMove(100f + side * dx, 500f + dy, time)
+        }
+        val (dx, dy) = points.last()
+        return out + c.onMove(100f + side * dx, 500f + dy + 44f, time + 16) +
+            c.onUp(100f + side * dx, 500f + dy + 104f, time + 32)
+    }
+
+    private fun steps(side: Float, count: Int) = List(count) { if (side > 0f) RIGHT else LEFT }.flatten()
+
+    private val softOnly = listOf<Input>(SoftDropPressed, SoftDropReleased)
+    private val hardDropped = softOnly + HardDrop
+
+    @Test
+    fun aSecondStepAtExactlyFortyFiveDegreesStillHardDrops() {
+        for (side in listOf(1f, -1f)) {
+            assertEquals("side $side", steps(side, 2) + hardDropped, slideThenDown(side, 46f to 26f))
+        }
+    }
+
+    @Test
+    fun aSecondStepJustSteeperThanFortyFiveDegreesOnlySoftDrops() {
+        for (side in listOf(1f, -1f)) {
+            assertEquals("side $side", steps(side, 2) + softOnly, slideThenDown(side, 46f to 27f))
+        }
+    }
+
+    @Test
+    fun aFirstStepHeadingSteeplyDownStillHardDrops() {
+        for (side in listOf(1f, -1f)) {
+            val c = controller()
+            val out = c.onDown(100f, 500f, 0) +
+                c.onMove(100f + side * 20f, 524f, 20) +
+                c.onMove(100f + side * 20f, 564f, 36) +
+                c.onUp(100f + side * 20f, 624f, 52)
+            assertEquals("side $side", steps(side, 1) + hardDropped, out)
+        }
+    }
+
+    @Test
+    fun theHeadingIsJudgedFromAPointExactlyTenDpBack() {
+        for (side in listOf(1f, -1f)) {
+            // The last 20 px head steeply down; from the step before them the way is flat.
+            val out = slideThenDown(side, 40f to 0f, 52f to 16f)
+            assertEquals("side $side", steps(side, 2) + softOnly, out)
+        }
+    }
+
+    @Test
+    fun aPointJustUnderTenDpBackIsPassedOverForAnOlderOne() {
+        for (side in listOf(1f, -1f)) {
+            val out = slideThenDown(side, 40f to 0f, 52f to 15.9f)
+            assertEquals("side $side", steps(side, 2) + hardDropped, out)
+        }
+    }
+
+    @Test
+    fun theSteepStepFlagDoesNotOutliveItsGesture() {
+        val c = controller()
+        c.onDown(100f, 500f, 0)
+        c.onMove(120f, 500f, 20)
+        c.onMove(146f, 527f, 40)
+        c.onUp(146f, 527f, 60)
+        val out = c.onDown(100f, 300f, 1000) + c.onMove(100f, 340f, 1016) + c.onUp(100f, 420f, 1032)
+        assertEquals(hardDropped, out)
+    }
+
+    @Test
+    fun randomSlantedFlicksAfterASlideRarelyHardDropInTheWrongColumn() {
+        val random = Random(SEED)
+        var right = 0
+        var wrong = 0
+        repeat(RANDOM_SWIPES) {
+            val cells = 1 + it % 5
+            val sampleMs = if (it % 2 == 0) 8 else 17
+            val points = slideThenFlick(random, cells, sampleMs, rest = it % 4 < 2, maxSlantDeg = 30f)
+            val out = play(points)
+            val column = abs(out.count { i -> i == MoveRightPressed } - out.count { i -> i == MoveLeftPressed })
+            if (HardDrop in out) if (column == cells) right++ else wrong++
+        }
+        assertTrue("right $right, wrong $wrong", wrong <= RANDOM_SWIPES / 200)
+        assertTrue("right $right, wrong $wrong", right >= RANDOM_SWIPES * 70 / 100)
+    }
+
     /**
      * A slide of [cells] columns that turns down into a flick: two minimum-jerk movements, the
      * second starting [overlapMs] before the first ends (a rounded corner), or, when negative,
      * after a rest there.
      */
-    private fun slideThenFlick(random: Random, cells: Int, sampleMs: Int, rest: Boolean): List<Point> {
+    private fun slideThenFlick(
+        random: Random,
+        cells: Int,
+        sampleMs: Int,
+        rest: Boolean,
+        maxSlantDeg: Float = 0f,
+    ): List<Point> {
         val cell = 102f
         val side = if (random.nextBoolean()) 1f else -1f
         val dx = (0.4f + (cells - 1) * 0.75f + random.between(0.2f, 0.55f)) * cell
         val dy = random.between(50f, 90f) * TRACE_DENSITY
+        val slant = if (maxSlantDeg == 0f) 0f else random.between(-maxSlantDeg, maxSlantDeg)
+        val drift = dy * tan(Math.toRadians(slant.toDouble())).toFloat()
         val slideMs = random.nextInt(100, 300)
         val flickMs = random.nextInt(80, 180)
         val overlapMs = if (rest) -random.nextInt(60, 180) else random.nextInt(0, minOf(slideMs, flickMs) / 2)
@@ -489,13 +591,14 @@ class GestureControllerTest {
             val resting = t > slideMs && t <= slideMs - overlapMs
             if (!(resting && silent)) {
                 val jitter = JITTER_PX[points.size % JITTER_PX.size]
-                val x = START_X + side * dx * minJerk(t.toFloat() / slideMs) + jitter
-                val y = START_Y + dy * minJerk((t - slideMs + overlapMs).toFloat() / flickMs) - jitter
+                val down = minJerk((t - slideMs + overlapMs).toFloat() / flickMs)
+                val x = START_X + side * (dx * minJerk(t.toFloat() / slideMs) + drift * down) + jitter
+                val y = START_Y + dy * down - jitter
                 points += Point(x, y, t.toLong())
             }
             t += sampleMs
         }
-        points += Point(START_X + side * dx, START_Y + dy, (end + 1).toLong())
+        points += Point(START_X + side * (dx + drift), START_Y + dy, (end + 1).toLong())
         return points
     }
 

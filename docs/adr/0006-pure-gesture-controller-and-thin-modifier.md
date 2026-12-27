@@ -85,9 +85,38 @@ sideways, happens at most once, and never goes back, so a slow drop cannot slide
 - **Switch up to hold as well (rejected).** Holding ignores the piece's column, so sliding first
   gains nothing, and curved sideways swipes holding by mistake is the problem #174 fixed.
 
-Known limit: the downward part must be fairly straight. In synthetic slide-and-flick traces a
-rounded corner hard-drops in the intended column, but a flick slanted 15 to 30 degrees from vertical
-does so only about half the time, and about a quarter hard drop in another column.
+**No hard drop after a steep step.** The finger often sits part of a cell past the pivot at the
+corner, so a slightly slanted flick completes one more step and, without a guard, hard drops one
+column off (19 to 27% of flicks slanted 15 to 30 degrees). So a second or later step fired while the
+last 10 dp of travel headed more than 45 degrees downward forbids the hard drop; the soft drop still
+happens. No step is ever withheld.
+
+Synthetic slide-and-flick traces, slides of 1 to 5 columns (success / hard drop in the wrong column,
+per cent):
+
+| Flick | Without the guard | With it |
+|---|---|---|
+| Rounded corner, or a rest at it | 100 / 0 | 99 to 100 / 0 |
+| Slant 0 to 15 degrees | 92 to 95 / 2 to 3 | 92 to 95 / 0 |
+| Slant 15 to 30 degrees | 54 to 58 / 20 to 24 | 54 to 58 / 0 to 0.1 |
+| Very round corner (accepted residual) | 77 to 95 / 0 to 5.5 (1 column) | 49 to 95 / 0 to 5.5 (1 column) |
+| Very round corner, slant 15 to 30 (accepted residual) | 18 to 42 / 26 to 40 | 14 to 42 / 11 to 24 |
+
+The two residuals: a very round one-column swipe never fires a step, so it is a slightly slanted
+straight drop (the same before #157); and on very round slanted swipes the finger itself mostly ends
+in the other column (wrong against both intent and finger: 2 to 6%). Success of about 55% on 15 to
+30 degree slants is to be judged in the owner's playtest.
+
+Rejected:
+
+- **Withhold the steep step (direction gate).** Higher success on slants, but it loses sideways
+  steps on long drags with thumb drift (about 3% of them).
+- **No hard drop while a full step is pending at the lift.** Alone it leaves 17 to 19% wrong on
+  slants; added to the guard it only lowers success.
+- **Flag by how far the finger came down between steps.** A drifting slide followed by a flick
+  then hardly ever hard drops.
+- **Other windows (6, 16 dp) and angles (30, 55 degrees), or a switch ratio of 1.5 to 1.73.** None
+  brings very round slants under 2% wrong, and the ratios cost steps or cause holds on long drags.
 
 ## Alternatives considered
 

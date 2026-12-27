@@ -36,10 +36,14 @@ class GestureController(
     private var anchorX = 0f
     private var axis = Axis.UNDECIDED
     private var steppedSideways = false
+    private var steppedWhileSteep = false
     private var leftSlop = false
     private var softDropStartTime: Long? = null
     private var holdEmitted = false
     private var peakSpeedDpPerS = 0f
+
+    /** The latest points of the finger, back to the newest one at least [HEADING_DISTANCE_DP] away. */
+    private val trail = ArrayDeque<Point>()
 
     /** Only the points still needed for the peak speed, see [updatePeakSpeed]. */
     private val samples = ArrayDeque<Sample>()
@@ -52,6 +56,7 @@ class GestureController(
         startTime = timeMs
         anchorX = x
         dropOrigin = Point(x, y, timeMs)
+        trail.addLast(dropOrigin)
         updatePeakSpeed(timeMs, y)
         return emptyList()
     }
@@ -127,8 +132,11 @@ class GestureController(
      */
     private fun slideMove(x: Float, y: Float, timeMs: Long, out: MutableList<Input>) {
         val before = out.size
+        val steppedBefore = steppedSideways
+        val steep = headingSteeplyDown(Point(x, y, timeMs))
         horizontalMove(x, out)
         if (out.size > before) {
+            if (steppedBefore && steep) steppedWhileSteep = true
             movePivot(Point(x, y, timeMs))
             return
         }
@@ -137,6 +145,19 @@ class GestureController(
             axis = Axis.VERTICAL
             verticalMove(y, timeMs, out)
         }
+    }
+
+    /**
+     * Whether the finger came to [now] heading more than 45 degrees downward, judged from the newest
+     * earlier point at least [HEADING_DISTANCE_DP] away (or the oldest one). A step taken on such a
+     * heading may be a slanted flick drifting into the next column.
+     */
+    private fun headingSteeplyDown(now: Point): Boolean {
+        trail.addLast(now)
+        var from = trail.lastIndex - 1
+        while (from > 0 && hypot(now.x - trail[from].x, now.y - trail[from].y) < HEADING_DISTANCE_DP * density) from--
+        repeat(from) { trail.removeFirst() }
+        return now.y - trail.first().y > abs(now.x - trail.first().x)
     }
 
     /** The drop speed restarts here, so that nothing before the pivot counts. */
@@ -197,11 +218,15 @@ class GestureController(
         else -> null
     }
 
-    /** A lift that ended mostly sideways never drops: a sideways swipe may start downward. */
+    /**
+     * A lift that ended mostly sideways never drops: a sideways swipe may start downward. Nor does a
+     * slide that stepped while heading steeply down: the piece may be in the wrong column.
+     */
     private fun isHardDrop(x: Float, y: Float, timeMs: Long): Boolean {
         val dropStart = softDropStartTime
         val isSlowDrop = dropStart != null && timeMs - dropStart >= SOFT_DROP_COMMIT_MS
         return !isSlowDrop &&
+            !steppedWhileSteep &&
             abs(x - dropOrigin.x) < SIDEWAYS_PER_DOWN * (y - dropOrigin.y) &&
             y - dropOrigin.y >= FLICK_MIN_DISTANCE_DP * density &&
             gestureSpeedDpPerS(y, timeMs) >= FLICK_MIN_VELOCITY_DP_PER_S
@@ -247,6 +272,8 @@ class GestureController(
     private fun reset() {
         axis = Axis.UNDECIDED
         steppedSideways = false
+        steppedWhileSteep = false
+        trail.clear()
         leftSlop = false
         softDropStartTime = null
         holdEmitted = false
@@ -275,5 +302,6 @@ class GestureController(
         private const val SOFT_DROP_COMMIT_MS = 200L
         private const val AXIS_SWITCH_DP = 20f
         private const val AXIS_SWITCH_RATIO = 2f
+        private const val HEADING_DISTANCE_DP = 10f
     }
 }

@@ -1,5 +1,6 @@
 package dev.stackfall.game
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,14 +27,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
@@ -49,6 +48,7 @@ fun GameScreen(
     onQuit: () -> Unit,
     viewModel: GameViewModel = viewModel(),
     palette: Palette = DuskPalette,
+    createMusic: (Context) -> Music = ::Music,
 ) {
     val snapshot by viewModel.state.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
@@ -56,15 +56,18 @@ fun GameScreen(
     val view = LocalView.current
     val haptics = remember(view) { Haptics(view) }
     val context = LocalContext.current
-    val music = remember { Music(context.applicationContext) }
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val music = remember { createMusic(context.applicationContext) }
 
     DisposableEffect(music) {
         onDispose { music.release() }
     }
 
-    LaunchedEffect(snapshot.status, lifecycleState) {
-        music.update(snapshot.status, lifecycleState.isAtLeast(Lifecycle.State.RESUMED))
+    // A lifecycle effect, not a composition keyed on the lifecycle state: it pauses the music inside
+    // ON_PAUSE, while an app going to the background may never get another frame to recompose in.
+    // The status is read from the ViewModel because the snapshot can be stale when ON_RESUME runs.
+    LifecycleResumeEffect(music, snapshot.status) {
+        music.update(viewModel.state.value.status, resumed = true)
+        onPauseOrDispose { music.update(viewModel.state.value.status, resumed = false) }
     }
 
     LaunchedEffect(viewModel) {

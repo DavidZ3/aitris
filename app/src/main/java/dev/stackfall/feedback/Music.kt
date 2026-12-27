@@ -5,8 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.util.Log
 import dev.stackfall.R
 import dev.stackfall.engine.GameStatus
+import java.io.IOException
 
 /**
  * Whether the background music plays: the music setting is on, the screen is at least RESUMED,
@@ -19,8 +21,13 @@ internal fun musicShouldPlay(enabled: Boolean, status: GameStatus, resumed: Bool
  * Plays the level 1 track on a looping [MediaPlayer], and only while this app holds the audio focus
  * (so the owner's podcasts or music apps are not played over). Call [update] whenever the game phase
  * or the screen's lifecycle changes, and [release] when the game screen leaves.
+ *
+ * Music is never worth a crash: if the player cannot be prepared, or fails later, this instance
+ * stays silent and takes no audio focus.
  */
-class Music(context: Context) {
+class Music internal constructor(context: Context, prepare: (MediaPlayer) -> Unit) {
+
+    constructor(context: Context) : this(context, MediaPlayer::prepare)
 
     /** The music setting. Turning it off pauses the track at once; turning it on resumes it if the game is playing. */
     var enabled: Boolean = true
@@ -39,7 +46,7 @@ class Music(context: Context) {
         .setAudioAttributes(MUSIC_ATTRIBUTES)
         .setOnAudioFocusChangeListener { onFocusChange(it) }
         .build()
-    private var player: MediaPlayer? = createPlayer(context)
+    private var player: MediaPlayer? = createPlayer(context, prepare)
 
     /** True while the track is playing. */
     internal val isPlaying: Boolean
@@ -48,6 +55,10 @@ class Music(context: Context) {
     /** True while this instance holds an audio focus request. */
     internal val holdsFocus: Boolean
         get() = focusRequested
+
+    /** True while there is a player: it was prepared, has not failed and is not released. */
+    internal val hasPlayer: Boolean
+        get() = player != null
 
     /** Playback position in milliseconds, or 0 after [release]. */
     internal val positionMs: Int
@@ -81,6 +92,12 @@ class Music(context: Context) {
                 pauseIfPlaying()
             }
         }
+    }
+
+    /** Reacts to a playback error (the player is unusable after one) by giving up the player and the focus. */
+    internal fun onPlayerError(what: Int, extra: Int) {
+        Log.w(TAG, "Music player failed: what=$what extra=$extra")
+        release()
     }
 
     /** Frees the [MediaPlayer] and gives up the audio focus. Safe to call twice; [update] does nothing afterwards. */
@@ -118,22 +135,41 @@ class Music(context: Context) {
         hasFocus = false
     }
 
+    private fun createPlayer(context: Context, prepare: (MediaPlayer) -> Unit): MediaPlayer? {
+        val created = MediaPlayer()
+        return try {
+            created.setAudioAttributes(MUSIC_ATTRIBUTES)
+            context.resources.openRawResourceFd(R.raw.music_level1).use { fd ->
+                created.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+            }
+            prepare(created)
+            created.isLooping = true
+            created.setVolume(VOLUME, VOLUME)
+            created.setOnErrorListener { _, what, extra ->
+                onPlayerError(what, extra)
+                true
+            }
+            created
+        } catch (e: IOException) {
+            discard(created, e)
+        } catch (e: RuntimeException) {
+            discard(created, e)
+        }
+    }
+
+    private fun discard(failed: MediaPlayer, cause: Exception): MediaPlayer? {
+        Log.w(TAG, "Music player could not be prepared", cause)
+        failed.release()
+        return null
+    }
+
     private companion object {
+        const val TAG = "Music"
         const val VOLUME = 0.5f
 
         val MUSIC_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
-
-        fun createPlayer(context: Context): MediaPlayer = MediaPlayer().apply {
-            setAudioAttributes(MUSIC_ATTRIBUTES)
-            context.resources.openRawResourceFd(R.raw.music_level1).use { fd ->
-                setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-            }
-            prepare()
-            isLooping = true
-            setVolume(VOLUME, VOLUME)
-        }
     }
 }

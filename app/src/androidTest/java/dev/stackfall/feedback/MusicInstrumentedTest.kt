@@ -1,6 +1,7 @@
 package dev.stackfall.feedback
 
 import android.media.AudioManager
+import android.media.MediaPlayer
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.stackfall.engine.GameStatus
 import org.junit.After
@@ -9,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 /**
  * Checks [Music] with a real MediaPlayer on the device. MediaPlayer calls run on the main thread,
@@ -87,6 +89,31 @@ class MusicInstrumentedTest {
         assertTrue(onMain { music.isPlaying })
 
         onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS) }
+        assertFalse(onMain { music.isPlaying })
+        assertFalse(onMain { music.holdsFocus })
+
+        onMain { music.update(GameStatus.PLAYING, resumed = true) }
+        assertTrue(onMain { music.isPlaying })
+    }
+
+    @Test
+    fun failedPrepareLeavesASilentInstanceThatTakesNoFocus() {
+        val broken = onMain { Music(instrumentation.targetContext) { throw IOException("prepare failed") } }
+        onMain { broken.update(GameStatus.PLAYING, resumed = true) }
+        assertFalse(onMain { broken.isPlaying })
+        assertFalse(onMain { broken.holdsFocus })
+        onMain { broken.release() }
+    }
+
+    @Test
+    fun playerErrorReleasesThePlayerAndTheFocus() {
+        onMain { music.update(GameStatus.PLAYING, resumed = true) }
+
+        onMain { music.onPlayerError(MediaPlayer.MEDIA_ERROR_SERVER_DIED, 0) }
+        assertFalse(onMain { music.hasPlayer })
+        assertFalse(onMain { music.holdsFocus })
+
+        onMain { music.update(GameStatus.PLAYING, resumed = true) }
         assertFalse(onMain { music.isPlaying })
     }
 

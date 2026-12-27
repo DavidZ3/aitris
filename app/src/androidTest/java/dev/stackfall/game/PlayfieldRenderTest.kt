@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameSnapshot
@@ -35,10 +34,12 @@ import org.junit.runner.RunWith
  * literals from APP.md sections 4 and 5. The expected colors are written out here on purpose and
  * are never read from [DuskPalette], so a wrong palette entry fails these tests.
  *
- * Board row `y` is drawn at screen row `19 - y`. Samples are taken at cell centres, or inside a
- * feature at least one pixel from its edges. Colour tolerance is 0.02 per channel. A one-pixel
- * grid line may be split over two pixels when its position is fractional, so grid lines are
- * measured as ink (the coverage summed over the pixels around the line) instead of one pixel.
+ * Board row `y` is drawn at screen row `19 - y`. Screen row `r` and column `c` are written as
+ * `(c, r)` in the helpers. Every check that a shape is drawn also checks the cells around it, so
+ * a shape moved by one cell fails. Samples are cell centres, or points inside a feature at least
+ * one pixel from its edges. Colour tolerance is 0.02 per channel. A one-pixel grid line may be
+ * split over two pixels when its position is fractional, so grid lines are measured as ink (the
+ * coverage summed over the pixels around the line) instead of one pixel.
  */
 @RunWith(AndroidJUnit4::class)
 class PlayfieldRenderTest {
@@ -59,25 +60,61 @@ class PlayfieldRenderTest {
     fun emptyWellShowsBackgroundGridAndBorder() {
         val well = capture(snapshotOf())
         val cell = well.width / 10f
+        val rowMid = centre(well, col = 0, row = 10).y
 
         assertNear(WELL_BACKGROUND, pixel(well, centre(well, col = 4, row = 10)), TOLERANCE, "empty cell")
 
-        // One vertical grid line (between columns 4 and 5) and one horizontal (between rows 9 and 10).
-        val vertical = inkAroundX(well, x = 5f * cell, y = centre(well, col = 0, row = 10).y)
-        val horizontal = inkAroundY(well, y = 10f * cell, x = centre(well, col = 4, row = 0).x)
-        assertInk(vertical, "vertical grid line")
-        assertInk(horizontal, "horizontal grid line")
+        // Every interior cell boundary: 9 vertical lines and 19 horizontal lines.
+        for (i in 1 until Board.WIDTH) {
+            assertInk(inkAroundX(well, x = i * cell, y = rowMid), "vertical grid line $i")
+        }
+        val colMid = centre(well, col = 4, row = 0).x
+        for (j in 1 until Board.VISIBLE_HEIGHT) {
+            assertInk(inkAroundY(well, y = j * cell, x = colMid), "horizontal grid line $j")
+        }
 
-        assertNear(WELL_BORDER, pixel(well, borderSample(well)), TOLERANCE, "well border")
+        // The border is a 2 dp stroke centred on the well edge, so 1 dp of it is visible inside.
+        // Sample on the visible stroke, then just past it (on the middle row, clear of grid lines).
+        assertNear(WELL_BORDER, pixel(well, Sample(dp(0.5f), rowMid)), TOLERANCE, "well border, on the stroke")
+        assertNear(WELL_BACKGROUND, pixel(well, Sample(dp(1.5f), rowMid)), TOLERANCE, "just past the border")
     }
 
     @Test
     fun lockedCellIsDrawnInItsColor() {
         val well = capture(snapshotOf(board = lockedO(x = 4, y = 4)))
-        // The O at board (4, 4) covers screen row 15 in columns 4 and 5. Sample below the highlight.
         val cell = well.width / 10f
+
+        // The O at board (4, 4) and (4, 5) fills screen rows 14 and 15 in columns 4 and 5.
+        for (row in 14..15) {
+            for (col in 4..5) {
+                assertNear(PIECE_O, pixel(well, centre(well, col, row)), TOLERANCE, "locked O at column $col, row $row")
+            }
+        }
+        // Lower part of a cell, below the highlight band.
         val lower = Sample(x = 4.5f * cell, y = (15f + 0.75f) * cell)
         assertNear(PIECE_O, pixel(well, lower), TOLERANCE, "locked O, lower part of the cell")
+
+        // The cells beside, above and below the O are background (catches a block drawn one cell off).
+        for (row in 14..15) {
+            for (col in listOf(3, 6)) {
+                assertNear(WELL_BACKGROUND, pixel(well, centre(well, col, row)), TOLERANCE, "beside the O, column $col row $row")
+            }
+        }
+        for (col in 4..5) {
+            for (row in listOf(13, 16)) {
+                assertNear(WELL_BACKGROUND, pixel(well, centre(well, col, row)), TOLERANCE, "above or below the O, column $col row $row")
+            }
+        }
+
+        // Inset gap between the two neighbouring blocks of the O, 0.03 cell left of the shared
+        // boundary (the gap is 0.12 cell wide, and the grid line sits on the boundary itself).
+        val gap = Sample(x = (5f - 0.03f) * cell, y = (15f + 0.5f) * cell)
+        assertNear(WELL_BACKGROUND, pixel(well, gap), TOLERANCE, "gap between neighbouring blocks")
+
+        // Rounded corner: the bottom-left corner of the lower-left cell. The point is 0.08 cell in
+        // from both edges, which is outside the 0.18 cell corner radius, so it is background.
+        val corner = Sample(x = (4f + 0.08f) * cell, y = (15f + 0.92f) * cell)
+        assertNear(WELL_BACKGROUND, pixel(well, corner), TOLERANCE, "rounded-off block corner")
     }
 
     @Test
@@ -85,7 +122,7 @@ class PlayfieldRenderTest {
         val well = capture(snapshotOf(board = lockedO(x = 4, y = 4)))
         val cell = well.width / 10f
         // The band covers the top 35% of the body, which starts 6% into the cell. 20% of the cell
-        // lies inside it, about 7 px from its top edge at the emulator density.
+        // lies inside it, so the sample is at least 1 px from the band edges at any density.
         val band = Sample(x = 4.5f * cell, y = (15f + 0.2f) * cell)
         assertNear(PIECE_O.mix(WHITE, HIGHLIGHT_ALPHA), pixel(well, band), TOLERANCE, "highlight band")
     }
@@ -94,38 +131,69 @@ class PlayfieldRenderTest {
     fun ghostIsDrawnAsOutlineNotFill() {
         val well = capture(ghostSnapshot(), showGhost = true)
         val cell = well.width / 10f
-        val centre = Sample(x = 4.5f * cell, y = 19.5f * cell)
-        assertNear(WELL_BACKGROUND, pixel(well, centre), TOLERANCE, "ghost cell centre is not filled")
 
-        // The outline is a stroke 8% of the cell wide, centred on the body edge 6% into the cell.
-        // Sample the middle of that stroke on the left edge of ghost cell (4, 0).
-        val outline = Sample(x = (4f + 0.06f) * cell, y = 19.5f * cell)
-        assertNear(WELL_BACKGROUND.mix(PIECE_O, GHOST_ALPHA), pixel(well, outline), TOLERANCE, "ghost outline")
+        // Ghost O at board (4, 0) and (4, 1): screen rows 18 and 19, columns 4 and 5. Outline only.
+        for (row in 18..19) {
+            for (col in 4..5) {
+                assertNear(WELL_BACKGROUND, pixel(well, centre(well, col, row)), TOLERANCE, "ghost cell not filled, column $col row $row")
+            }
+        }
+        // Outline: a stroke 8% of the cell wide, centred on the body edge 6% into the cell. Sample
+        // its middle on the left edge of the ghost cells in both rows.
+        for (row in 18..19) {
+            val outline = Sample(x = (4f + 0.06f) * cell, y = (row + 0.5f) * cell)
+            assertNear(WELL_BACKGROUND.mix(PIECE_O, GHOST_ALPHA), pixel(well, outline), TOLERANCE, "ghost outline, row $row")
+        }
+        // Cells beside and above the ghost are background.
+        for (row in 18..19) {
+            for (col in listOf(3, 6)) {
+                assertNear(WELL_BACKGROUND, pixel(well, centre(well, col, row)), TOLERANCE, "beside the ghost, column $col row $row")
+            }
+        }
+        for (col in 4..5) {
+            assertNear(WELL_BACKGROUND, pixel(well, centre(well, col, 17)), TOLERANCE, "above the ghost, column $col")
+        }
     }
 
     @Test
     fun borderIsDrawnAboveBlocks() {
-        // At the 200 dp well the 1 dp visible border never reaches a block, whose inset is 6% of a
-        // 20 dp cell. At 40 dp the inset is 0.24 dp, so the block reaches under the border, and a
-        // border drawn first would be covered by the block.
+        // At 40 dp the block inset is 0.24 dp, so the block reaches under the 1 dp visible border,
+        // and a border drawn first would be covered by the block. At 200 dp the block is clear of it.
         val well = capture(snapshotOf(board = lockedO(x = 0, y = 10)), size = SMALL_WELL)
         val cell = well.width / 10f
-        // Pixel column 1 lies inside both the border band (0 to 1 dp) and the block body.
+        // Sample x is the middle of the overlap, between the block inset (0.24 dp) and the border
+        // edge (1 dp): 0.62 dp. It is taken from the density the Canvas renders at, so it is the same
+        // feature at any display density (pixel floor is the pixel that contains the point).
         val row = (9f + 0.5f) * cell
-        assertNear(WELL_BORDER, pixel(well, Sample(1.5f, row)), TOLERANCE, "border over block")
+        assertNear(WELL_BORDER, pixel(well, Sample(dp(0.62f), row)), TOLERANCE, "border over block")
     }
 
     @Test
     fun showGhostFalseHidesGhostPixels() {
         val shown = capture(ghostSnapshot(), showGhost = true)
         val cell = shown.width / 10f
-        val outline = Sample(x = (4f + 0.06f) * cell, y = 19.5f * cell)
-        assertNear(WELL_BACKGROUND.mix(PIECE_O, GHOST_ALPHA), pixel(shown, outline), TOLERANCE, "ghost shown")
+        for (row in 18..19) {
+            val outline = Sample(x = (4f + 0.06f) * cell, y = (row + 0.5f) * cell)
+            assertNear(WELL_BACKGROUND.mix(PIECE_O, GHOST_ALPHA), pixel(shown, outline), TOLERANCE, "ghost shown, row $row")
+        }
 
         val hidden = capture(ghostSnapshot(), showGhost = false)
-        assertNear(WELL_BACKGROUND, pixel(hidden, outline), TOLERANCE, "ghost hidden")
-        // The active O at (4, 10) covers screen rows 8 and 9 and is still drawn.
-        assertNear(PIECE_O, pixel(hidden, Sample(4.5f * cell, 9.5f * cell)), TOLERANCE, "active piece")
+        for (row in 18..19) {
+            for (col in 4..5) {
+                assertNear(WELL_BACKGROUND, pixel(hidden, centre(hidden, col, row)), TOLERANCE, "ghost hidden, column $col row $row")
+            }
+            val outline = Sample(x = (4f + 0.06f) * cell, y = (row + 0.5f) * cell)
+            assertNear(WELL_BACKGROUND, pixel(hidden, outline), TOLERANCE, "ghost outline hidden, row $row")
+        }
+        // The active O at board (4, 10) and (4, 11) covers screen rows 8 and 9 in columns 4 and 5.
+        for (row in 8..9) {
+            for (col in 4..5) {
+                assertNear(PIECE_O, pixel(hidden, centre(hidden, col, row)), TOLERANCE, "active piece, column $col row $row")
+            }
+        }
+        assertNear(WELL_BACKGROUND, pixel(hidden, centre(hidden, col = 4, row = 10)), TOLERANCE, "above the active piece")
+        assertNear(WELL_BACKGROUND, pixel(hidden, centre(hidden, col = 4, row = 7)), TOLERANCE, "below the active piece")
+        assertNear(WELL_BACKGROUND, pixel(hidden, centre(hidden, col = 3, row = 8)), TOLERANCE, "beside the active piece")
     }
 
     /** Sets the well's state, lets it redraw, and returns the screenshot of the well. */
@@ -149,6 +217,13 @@ class PlayfieldRenderTest {
         )
     }
 
+    /**
+     * Converts dp to pixels at the density the well renders at. A LocalDensity override would not
+     * do this: the Canvas and Modifier.size take their density from the owner view, so the density
+     * the rule reports is the one the samples must use.
+     */
+    private fun dp(value: Float): Float = value * composeRule.density.density
+
     private fun pixel(bitmap: Bitmap, sample: Sample): Rgb {
         val argb = bitmap.getPixel(floor(sample.x).toInt(), floor(sample.y).toInt())
         return Rgb(AndroidColor.red(argb) / 255f, AndroidColor.green(argb) / 255f, AndroidColor.blue(argb) / 255f)
@@ -158,12 +233,6 @@ class PlayfieldRenderTest {
     private fun centre(bitmap: Bitmap, col: Int, row: Int): Sample {
         val cell = bitmap.width / 10f
         return Sample((col + 0.5f) * cell, (row + 0.5f) * cell)
-    }
-
-    /** A pixel inside the visible border (0 to 1 dp from the edge), at the middle of the well height. */
-    private fun borderSample(bitmap: Bitmap): Sample {
-        val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-        return Sample(floor(0.5f * density) + 0.5f, bitmap.height / 2f)
     }
 
     /** Ink of a vertical grid line at [x] (summed over the three pixel columns around it), on the row through [y]. */

@@ -52,6 +52,15 @@ steeply upward, so a sideways swipe locked vertical and held the piece, or did n
   measured from the touch-down and did not hard-drop. The old position now counts as held until
   40 ms before the next point. The accepted cost: a single report that jumps 12 dp or more after a
   silence reads as a flick.
+- **A sideways end is not a hard drop.** At the lift, `HardDrop` also needs
+  `|x - startX| < 0.75 * (y - startY)`. A sideways swipe starting 60 to 75 degrees below horizontal
+  locks vertical, and without this it hard-dropped more often than not. An unwanted hard drop costs
+  a piece, a missed one a repeated swipe.
+
+Two further costs, to be judged in playtests. A vertical swipe that starts 30 to 50 degrees off
+vertical and then straightens moves the piece far more often than under the old lock. And the
+silence rule assumes a moving finger reports at least every 40 ms: with sparser reports a slow drag
+could hard-drop.
 
 Simulation of curved, minimum-jerk swipes (4000 per column, cell 34 dp), from issue #174:
 

@@ -265,6 +265,8 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
      (the lift can be the first point past the distance). Otherwise emit `HardDrop` if all hold:
      - `y - startY >= FLICK_MIN_DISTANCE`;
      - the gesture's speed (peak speed, below) `>= FLICK_MIN_VELOCITY`;
+     - `|x - startX| < SIDEWAYS_PER_DOWN * (y - startY)`: a lift that ended mostly sideways only
+       releases the soft drop;
      - soft drop started less than `SOFT_DROP_COMMIT_MS` ago, or never. A drop held longer is a
        slow drop (swipe and hold), and its lift never hard-drops, however fast the gesture was.
   5. Reset state (the gesture is over; a later `onCancel` emits nothing).

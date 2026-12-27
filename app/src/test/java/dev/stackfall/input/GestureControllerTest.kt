@@ -802,8 +802,8 @@ class GestureControllerTest {
         }
         val held = results.count { Hold in it }
         val moved = results.count { MoveLeftPressed in it || MoveRightPressed in it }
-        assertTrue("held $held, moved $moved", held <= RANDOM_SWIPES * 2 / 100)
-        assertTrue("held $held, moved $moved", moved >= RANDOM_SWIPES * 98 / 100)
+        assertTrue("held $held, moved $moved", held <= 1)
+        assertTrue("held $held, moved $moved", moved >= RANDOM_SWIPES - 1)
     }
 
     @Test
@@ -883,6 +883,80 @@ class GestureControllerTest {
             },
         )
         assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased), out)
+    }
+
+    // A lift that ends mostly sideways does not hard drop.
+
+    @Test
+    fun aSidewaysSwipeStartingSteeplyDownOnlySoftDrops() {
+        for (side in listOf(1f, -1f)) {
+            for (dp in listOf(60f, 90f)) {
+                val out = play(arc(dp, ms = 150, fromDeg = 75f, toDeg = 0f, side = side, up = false))
+                assertEquals("$dp dp, side $side", listOf<Input>(SoftDropPressed, SoftDropReleased), out)
+            }
+        }
+    }
+
+    @Test
+    fun aLiftSidewaysByExactlyTheDownRatioDoesNotHardDrop() {
+        for (x in listOf(260f, 140f)) {
+            val c = controller()
+            val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 340f, 10) + c.onUp(x, 380f, 50)
+            assertEquals("x $x", listOf<Input>(SoftDropPressed, SoftDropReleased), out)
+        }
+    }
+
+    @Test
+    fun aLiftSidewaysByJustUnderTheDownRatioHardDrops() {
+        for (x in listOf(259f, 141f)) {
+            val c = controller()
+            val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 340f, 10) + c.onUp(x, 380f, 50)
+            assertEquals("x $x", listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), out)
+        }
+    }
+
+    @Test
+    fun randomCurvedDownwardSidewaysSwipesNeverHardDrop() {
+        val random = Random(SEED)
+        val results = List(RANDOM_SWIPES) {
+            play(
+                arc(
+                    dp = random.between(50f, 110f),
+                    ms = random.nextInt(100, 300),
+                    fromDeg = random.between(0f, 75f),
+                    toDeg = random.between(-10f, 10f),
+                    side = if (random.nextBoolean()) 1f else -1f,
+                    up = false,
+                ),
+            )
+        }
+        val dropped = results.count { HardDrop in it }
+        assertEquals(0, dropped)
+    }
+
+    // Rests away from the start position. Density 1.
+
+    @Test
+    fun aTinyMoveAfterADragAndARestIsNotAFlick() {
+        val c = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 1f)
+        val out = c.onDown(200f, 300f, 0) +
+            c.onMove(200f, 310f, 40) +
+            c.onMove(200f, 320f, 80) +
+            c.onMove(200f, 329f, 120) +
+            c.onMove(200f, 330f, 250) +
+            c.onUp(200f, 330f, 260)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased), out)
+    }
+
+    @Test
+    fun aJumpAfterAFiftyMsSilenceIsMeasuredOverFortyMs() {
+        val c = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 1f)
+        val out = c.onDown(200f, 300f, 0) +
+            c.onMove(200f, 309f, 40) +
+            c.onMove(200f, 318f, 80) +
+            c.onMove(200f, 321f, 120) +
+            c.onUp(200f, 334f, 170)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), out)
     }
 
     private fun assertMovesOnly(name: String, side: Float, out: List<Input>) {

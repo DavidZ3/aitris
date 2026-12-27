@@ -77,7 +77,7 @@ class GestureController(
             if (softDropStartTime != null) out += Input.SoftDropReleased
             when (axis) {
                 Axis.HORIZONTAL -> horizontalMove(x, out)
-                Axis.VERTICAL -> liftInput(y, timeMs)?.let { out += it }
+                Axis.VERTICAL -> liftInput(x, y, timeMs)?.let { out += it }
                 Axis.UNDECIDED -> if (!leftSlop && timeMs - startTime <= TAP_MAX_MS) {
                     out += if (startX < widthPx / 3f) Input.RotateCcw else Input.RotateCw
                 }
@@ -158,16 +158,18 @@ class GestureController(
 
     private fun isHold(y: Float): Boolean = softDropStartTime == null && startY - y >= HOLD_DISTANCE_DP * density
 
-    private fun liftInput(y: Float, timeMs: Long): Input? = when {
+    private fun liftInput(x: Float, y: Float, timeMs: Long): Input? = when {
         isHold(y) -> Input.Hold
-        isHardDrop(y, timeMs) -> Input.HardDrop
+        isHardDrop(x, y, timeMs) -> Input.HardDrop
         else -> null
     }
 
-    private fun isHardDrop(y: Float, timeMs: Long): Boolean {
+    /** A lift that ended mostly sideways never drops: a sideways swipe may start downward. */
+    private fun isHardDrop(x: Float, y: Float, timeMs: Long): Boolean {
         val dropStart = softDropStartTime
         val isSlowDrop = dropStart != null && timeMs - dropStart >= SOFT_DROP_COMMIT_MS
         return !isSlowDrop &&
+            abs(x - startX) < SIDEWAYS_PER_DOWN * (y - startY) &&
             y - startY >= FLICK_MIN_DISTANCE_DP * density &&
             gestureSpeedDpPerS(y, timeMs) >= FLICK_MIN_VELOCITY_DP_PER_S
     }

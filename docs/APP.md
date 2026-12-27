@@ -316,8 +316,7 @@ empty preferences.
 `StackfallNavHost(navController: NavHostController = rememberNavController())` (tests may pass their
 own controller), with string routes from `object Routes`:
 `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`, `SCORES = "scores"`,
-`SETTINGS = "settings"`. Start destination is `MENU` (until M4 lands, `MainActivity` shows
-`GameScreen` directly).
+`SETTINGS = "settings"`. Start destination is `MENU`.
 
 ## 12. Testing
 
@@ -326,10 +325,11 @@ own controller), with string routes from `object Routes`:
 - Instrumented tests (`./gradlew :app:connectedDebugAndroidTest`) need a running emulator and its serial in `ANDROID_SERIAL` (a Gradle guard rejects real devices);
   see README. Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
   tests of one composable in isolation (the HUD, a preview) use `createComposeRule()`.
-  Exception: a test that needs the game ViewModel, which is scoped to its navigation back-stack
-  entry, hosts `StackfallNavHost(navController)` in a `createAndroidComposeRule<ComponentActivity>()`
-  with a controller it owns, starts the game with `startGameFromMenu()`, and reads the ViewModel
-  with `ViewModelProvider(navController.getBackStackEntry(Routes.GAME))`.
+  Exception: a test that needs the `NavHostController` (navigation tests) or the game ViewModel
+  (which is scoped to its navigation back-stack entry) hosts `StackfallNavHost(navController)` in a
+  `createAndroidComposeRule<ComponentActivity>()` with a controller it owns. A test that needs the
+  ViewModel also starts the game with `startGameFromMenu()` and reads it with
+  `ViewModelProvider(navController.getBackStackEntry(Routes.GAME))`.
 - The game screen's frame loop requests a frame forever, so Compose never becomes idle while it
   runs. Every instrumented test that shows `GameScreen` must set
   `composeRule.mainClock.autoAdvance = false` first, then drive time explicitly with

@@ -32,10 +32,12 @@ class MenuNavigationTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var navController: NavHostController
+    private lateinit var activity: ComponentActivity
 
     @Before
     fun hostNavigationWithControllerUnderTest() {
         composeRule.mainClock.autoAdvance = false
+        activity = composeRule.activity
         composeRule.setContent {
             StackfallTheme {
                 val controller = rememberNavController()
@@ -98,7 +100,7 @@ class MenuNavigationTest {
     @Test
     fun systemBackFromGameReturnsToMenu() {
         composeRule.startGameFromMenu()
-        // Without the menu below the game, back would destroy the activity and the wait below would hang.
+        // Checked before back, so a missing menu is reported as such.
         assertEquals(
             "the menu should lie below the game",
             Routes.MENU,
@@ -139,6 +141,10 @@ class MenuNavigationTest {
     /** Waits until [route] is the current destination and the exit transition of the previous screen has finished. */
     private fun awaitRoute(route: String) {
         composeRule.advanceFramesUntil("route $route") {
+            // Waiting on a destroyed activity costs seconds per frame, so fail at once.
+            if (isActivityFinishing()) {
+                throw AssertionError("the app was left while waiting for route $route")
+            }
             composeRule.runOnUiThread {
                 navController.currentDestination?.route == route &&
                     navController.visibleEntries.value.map { it.destination.route } == listOf(route)
@@ -155,8 +161,9 @@ class MenuNavigationTest {
     }
 
     private fun pressSystemBack() {
-        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
     }
 
-    private fun isActivityFinishing(): Boolean = composeRule.runOnUiThread { composeRule.activity.isFinishing }
+    private fun isActivityFinishing(): Boolean =
+        composeRule.runOnUiThread { activity.isFinishing || activity.isDestroyed }
 }

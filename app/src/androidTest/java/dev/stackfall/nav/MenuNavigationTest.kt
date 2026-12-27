@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,6 +29,11 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class MenuNavigationTest {
+    private companion object {
+        /** Well inside the screen transition, about the gap of a real double tap. */
+        const val DOUBLE_TAP_GAP_MILLIS = 100L
+    }
+
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -136,6 +142,157 @@ class MenuNavigationTest {
 
         composeRule.advanceFramesUntilPlayfield()
         assertTrue("the continue route should show the playfield", composeRule.isPlayfieldShown())
+    }
+
+    @Test
+    fun doubleTapBackInScoresKeepsMenu() {
+        openAndSettle("High scores", Routes.SCORES)
+
+        doubleTap("Back")
+
+        assertMenuSurvived()
+    }
+
+    @Test
+    fun doubleTapBackInSettingsKeepsMenu() {
+        openAndSettle("Settings", Routes.SETTINGS)
+
+        doubleTap("Back")
+
+        assertMenuSurvived()
+    }
+
+    @Test
+    fun secondBackTapDuringTransitionKeepsMenu() {
+        openAndSettle("High scores", Routes.SCORES)
+
+        doubleTap("Back", millisBetween = DOUBLE_TAP_GAP_MILLIS)
+
+        assertMenuSurvived()
+    }
+
+    @Test
+    fun doubleTapPlayOpensOneGame() {
+        doubleTap("Play")
+
+        assertOpenedOnce(Routes.GAME)
+    }
+
+    @Test
+    fun secondPlayTapDuringTransitionOpensOneGame() {
+        doubleTap("Play", millisBetween = DOUBLE_TAP_GAP_MILLIS)
+
+        assertOpenedOnce(Routes.GAME)
+    }
+
+    @Test
+    fun doubleTapHighScoresOpensOneScoresScreen() {
+        doubleTap("High scores")
+
+        assertOpenedOnce(Routes.SCORES)
+    }
+
+    @Test
+    fun doubleTapSettingsOpensOneSettingsScreen() {
+        doubleTap("Settings")
+
+        assertOpenedOnce(Routes.SETTINGS)
+    }
+
+    @Test
+    fun singleTapAsSoonAsEachScreenHasOpenedWorks() {
+        openAndSettle("High scores", Routes.SCORES)
+        openAndSettle("Back", Routes.MENU)
+        openAndSettle("Settings", Routes.SETTINGS)
+        openAndSettle("Back", Routes.MENU)
+        openAndSettle("Play", Routes.GAME)
+    }
+
+    @Test
+    fun singleTapAfterReturningFromBackgroundWorks() {
+        openAndSettle("High scores", Routes.SCORES)
+
+        sendToBackgroundAndReturn()
+
+        openAndSettle("Back", Routes.MENU)
+        sendToBackgroundAndReturn()
+        openAndSettle("Settings", Routes.SETTINGS)
+    }
+
+    @Test
+    fun singleTapWorksAfterBackgroundingDuringTransition() {
+        composeRule.onNodeWithText("High scores").performClick()
+
+        sendToBackgroundAndReturn()
+        awaitRoute(Routes.SCORES)
+
+        openAndSettle("Back", Routes.MENU)
+    }
+
+    @Test
+    fun tapOnAScreenStillOpeningIsIgnored() {
+        composeRule.onNodeWithText("High scores").performClick()
+        composeRule.mainClock.advanceTimeBy(DOUBLE_TAP_GAP_MILLIS)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Back").performClick()
+
+        assertEquals(
+            "a screen that is still opening should not navigate",
+            Routes.SCORES,
+            composeRule.runOnUiThread { navController.currentDestination?.route },
+        )
+        awaitRoute(Routes.SCORES)
+        openAndSettle("Back", Routes.MENU)
+    }
+
+    /** Taps [button] once and waits until [route] has finished opening. */
+    private fun openAndSettle(button: String, route: String) {
+        composeRule.onNodeWithText(button).performClick()
+        awaitRoute(route)
+    }
+
+    /**
+     * Taps [button] twice. With no time between the taps no frame is drawn, so the first tap's
+     * transition has not started yet; otherwise the second tap lands [millisBetween] into it.
+     */
+    private fun doubleTap(button: String, millisBetween: Long = 0) {
+        composeRule.onNodeWithText(button).performClick()
+        if (millisBetween > 0) {
+            composeRule.mainClock.advanceTimeBy(millisBetween)
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText(button).performClick()
+    }
+
+    private fun assertMenuSurvived() {
+        assertEquals(
+            "the menu should still be the current destination",
+            Routes.MENU,
+            composeRule.runOnUiThread { navController.currentDestination?.route },
+        )
+        awaitRoute(Routes.MENU)
+        assertMenuIsRoot()
+        composeRule.onNodeWithText("Play").assertExists()
+    }
+
+    /** [route] lies directly on the menu (one entry, not two), so one back shows the menu. */
+    private fun assertOpenedOnce(route: String) {
+        awaitRoute(route)
+        assertEquals(
+            "only one $route entry should lie on the menu",
+            Routes.MENU,
+            composeRule.runOnUiThread { navController.previousBackStackEntry?.destination?.route },
+        )
+        pressSystemBack()
+        awaitRoute(Routes.MENU)
+        assertMenuIsRoot()
+        composeRule.onNodeWithText("Play").assertExists()
+    }
+
+    private fun sendToBackgroundAndReturn() {
+        val scenario = composeRule.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.moveToState(Lifecycle.State.RESUMED)
     }
 
     /** Waits until [route] is the current destination and the exit transition of the previous screen has finished. */

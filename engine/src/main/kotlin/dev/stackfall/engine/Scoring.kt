@@ -6,7 +6,7 @@ package dev.stackfall.engine
  * @property points points awarded for this lock, including combo and back-to-back bonuses
  * @property linesCleared number of lines cleared by this lock (0..4)
  * @property combo combo counter after this lock; -1 when no lines were cleared
- * @property backToBack true when this lock was a back-to-back quad
+ * @property backToBack true when this lock was a back-to-back quad or line-clearing T-spin
  * @property levelUp true when this lock raised the level
  */
 data class LockScore(
@@ -20,7 +20,7 @@ data class LockScore(
 /**
  * Tracks score, lines, level, combo and back-to-back state for one game.
  *
- * Rules are defined in docs/ENGINE.md section 12.
+ * Rules are defined in docs/ENGINE.md sections 12 and 16.
  *
  * @property startLevel the level the game starts at
  */
@@ -42,7 +42,7 @@ class Scoring(val startLevel: Int = 1) {
     var combo: Int = -1
         private set
 
-    /** True when the next quad clear would be back-to-back. */
+    /** True when the next quad or line-clearing T-spin would be back-to-back. */
     var backToBackActive: Boolean = false
         private set
 
@@ -57,22 +57,26 @@ class Scoring(val startLevel: Int = 1) {
     }
 
     /**
-     * Scores a piece lock that cleared [linesCleared] lines.
+     * Scores a piece lock that cleared [linesCleared] lines, as a [tSpin] when it is not NONE
+     * (ENGINE.md sections 12 and 16). A T-spin line count above its table (FULL above 3, MINI
+     * above 2) is scored as the largest line count in the table; a T cannot clear that many.
      *
-     * @throws IllegalArgumentException if [linesCleared] is outside 0..4
+     * @throws IllegalArgumentException if [linesCleared] is outside 0..4.
      */
-    fun onLock(linesCleared: Int): LockScore {
+    fun onLock(linesCleared: Int, tSpin: TSpinKind = TSpinKind.NONE): LockScore {
         require(linesCleared in 0..4) { "linesCleared must be in 0..4, was $linesCleared" }
         val levelBefore = level
         if (linesCleared == 0) {
             combo = -1
-            return LockScore(0, 0, -1, false, false)
+            val points = baseFor(0, tSpin) * levelBefore
+            score += points
+            return LockScore(points, 0, -1, false, false)
         }
-        var base = BASE_POINTS[linesCleared] * levelBefore
-        val isQuad = linesCleared == 4
-        val backToBack = isQuad && backToBackActive
+        val chainLock = linesCleared == 4 || tSpin != TSpinKind.NONE
+        var base = baseFor(linesCleared, tSpin) * levelBefore
+        val backToBack = chainLock && backToBackActive
         if (backToBack) base = base * 3 / 2
-        backToBackActive = isQuad
+        backToBackActive = chainLock
         combo += 1
         val comboPoints = if (combo >= 1) COMBO_POINTS * combo * levelBefore else 0
         val points = base + comboPoints
@@ -80,6 +84,12 @@ class Scoring(val startLevel: Int = 1) {
         lines += linesCleared
         level = startLevel + lines / LINES_PER_LEVEL
         return LockScore(points, linesCleared, combo, backToBack, level > levelBefore)
+    }
+
+    private fun baseFor(linesCleared: Int, tSpin: TSpinKind): Int = when (tSpin) {
+        TSpinKind.NONE -> BASE_POINTS[linesCleared]
+        TSpinKind.FULL -> FULL_T_SPIN_POINTS[minOf(linesCleared, FULL_T_SPIN_POINTS.lastIndex)]
+        TSpinKind.MINI -> MINI_T_SPIN_POINTS[minOf(linesCleared, MINI_T_SPIN_POINTS.lastIndex)]
     }
 
     /**
@@ -102,6 +112,8 @@ class Scoring(val startLevel: Int = 1) {
 
     private companion object {
         val BASE_POINTS = intArrayOf(0, 100, 300, 500, 800)
+        val FULL_T_SPIN_POINTS = intArrayOf(400, 800, 1200, 1600)
+        val MINI_T_SPIN_POINTS = intArrayOf(100, 200, 400)
         const val COMBO_POINTS = 50
         const val LINES_PER_LEVEL = 10
     }

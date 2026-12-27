@@ -732,6 +732,18 @@ class SaveRestoreTest {
         assertRestoresAndTicks(validSaved().copy(boardText = boardWithBottomRows(List(5) { "IIIIIIIII." })))
     }
 
+    @Test
+    fun restoreRejectsAKickIndexOutsideZeroToFour() {
+        assertRejected(validSaved().copy(lastKickIndex = -1))
+        assertRejected(validSaved().copy(lastKickIndex = 5))
+    }
+
+    @Test
+    fun restoreAcceptsKickIndexesZeroAndFour() {
+        assertRestoresAndTicks(validSaved().copy(lastActionWasRotation = true, lastKickIndex = 0))
+        assertRestoresAndTicks(validSaved().copy(lastActionWasRotation = true, lastKickIndex = 4))
+    }
+
     private fun withPreviewSize(size: Int): SavedGame {
         val saved = validSaved()
         return saved.copy(config = saved.config.copy(previewSize = size))

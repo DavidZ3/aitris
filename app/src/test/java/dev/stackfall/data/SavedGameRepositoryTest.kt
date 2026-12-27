@@ -16,6 +16,7 @@ import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
 import dev.stackfall.engine.SavedGame
+import dev.stackfall.engine.TSpinKind
 import java.io.File
 import java.io.IOException
 import kotlin.test.Test
@@ -109,6 +110,8 @@ class SavedGameRepositoryTest {
             lowestY = 6,
             lockTimerMs = 250,
             lockResets = 1,
+            lastActionWasRotation = true,
+            lastKickIndex = 3,
         )
     }
 
@@ -164,6 +167,35 @@ class SavedGameRepositoryTest {
         assertNotNull(saved.hold)
         assertNotNull(saved.active)
         assertEquals(saved, decodeSavedGame(encode(saved)))
+    }
+
+    @Test
+    fun savedAfterARotationThenDecodedLocksWithTheSameTSpinAsTheOriginal() {
+        val seed = (1L..500L).first { Game(GameConfig(seed = it)).start().snapshot.active?.type == PieceType.T }
+        val board = Board.fromText("...#......\n..........\n...#.#....")
+        val original = Game(GameConfig(seed = seed), board)
+        original.start()
+        original.tick(0, listOf(Input.RotateCw))
+        original.tick(900, listOf(Input.SoftDropPressed))
+        original.tick(0, listOf(Input.SoftDropReleased, Input.RotateCcw, Input.RotateCw))
+        original.pause()
+        val saved = original.save()
+        assertTrue(saved.lastActionWasRotation)
+        val restored = Game.restore(assertNotNull(decodeSavedGame(encode(saved))))
+        original.resume()
+        restored.resume()
+
+        val expected = original.tick(0, listOf(Input.HardDrop))
+        val actual = restored.tick(0, listOf(Input.HardDrop))
+
+        assertEquals(listOf(GameEvent.TSpin(TSpinKind.MINI, 0)), expected.events.filterIsInstance<GameEvent.TSpin>())
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun defaultTSpinStateIsLeftOutOfTheEncodedJson() {
+        val text = encode(richSaved().copy(lastActionWasRotation = false, lastKickIndex = 0))
+        assertTrue("lastActionWasRotation" !in text && "lastKickIndex" !in text)
     }
 
     @Test
@@ -344,8 +376,9 @@ class SavedGameRepositoryTest {
             .joinToString("\\n")
 
     /**
-     * The on-disk format written by released versions, spelled out by hand. If a DTO field is
-     * renamed this stops decoding and the test fails, instead of silently dropping every save.
+     * The on-disk format written before T-spins existed (no `lastActionWasRotation` or `lastKickIndex`),
+     * spelled out by hand. If a DTO field is renamed this stops decoding and the test fails, instead of
+     * silently dropping every save.
      */
     private fun goldenJson(): String = """
         {
@@ -374,8 +407,21 @@ class SavedGameRepositoryTest {
     """.trimIndent()
 
     @Test
-    fun goldenJsonStringDecodesToTheExpectedGame() {
-        assertEquals(richSaved(), decodeSavedGame(goldenJson()))
+    fun goldenJsonWrittenBeforeTSpinsDecodesToNoRotationAndKickZero() {
+        assertFalse("lastActionWasRotation" in goldenJson() || "lastKickIndex" in goldenJson())
+
+        val decoded = assertNotNull(decodeSavedGame(goldenJson()))
+
+        assertEquals(false, decoded.lastActionWasRotation)
+        assertEquals(0, decoded.lastKickIndex)
+        assertEquals(richSaved().copy(lastActionWasRotation = false, lastKickIndex = 0), decoded)
+    }
+
+    @Test
+    fun goldenJsonWithTheTSpinKeysDecodesThem() {
+        val withKeys = goldenJson().replaceFirst("{", "{\"lastActionWasRotation\": true, \"lastKickIndex\": 3,")
+
+        assertEquals(richSaved(), decodeSavedGame(withKeys))
     }
 
     @Test
@@ -392,7 +438,7 @@ class SavedGameRepositoryTest {
             setOf(
                 "config", "boardText", "active", "hold", "holdAvailable", "preview", "bagRemaining",
                 "rngState", "score", "lines", "level", "combo", "backToBack", "elapsedMs",
-                "gravityAccumulator", "lowestY", "lockTimerMs", "lockResets",
+                "gravityAccumulator", "lowestY", "lockTimerMs", "lockResets", "lastActionWasRotation", "lastKickIndex",
             ),
             root.keys,
         )
@@ -408,6 +454,8 @@ class SavedGameRepositoryTest {
         assertEquals("T", active.getValue("type").jsonPrimitive.content)
         assertEquals("RIGHT", active.getValue("rotation").jsonPrimitive.content)
         assertEquals("S", root.getValue("hold").jsonPrimitive.content)
+        assertEquals("true", root.getValue("lastActionWasRotation").jsonPrimitive.content)
+        assertEquals("3", root.getValue("lastKickIndex").jsonPrimitive.content)
         val preview: JsonArray = root.getValue("preview").jsonArray
         assertEquals(listOf("O", "Z", "J"), preview.map { it.jsonPrimitive.content })
         assertEquals(listOf("L", "I"), root.getValue("bagRemaining").jsonArray.map { it.jsonPrimitive.content })
@@ -505,6 +553,20 @@ class SavedGameRepositoryTest {
 
     @Test
     fun decodeRejectsNegativeElapsedTime() = assertDecodeRejects { it.copy(elapsedMs = -1) }
+
+    @Test
+    fun decodeRejectsAKickIndexOutsideZeroToFour() {
+        assertDecodeRejects { it.copy(lastKickIndex = -1) }
+        assertDecodeRejects { it.copy(lastKickIndex = 5) }
+    }
+
+    @Test
+    fun decodeAcceptsKickIndexesZeroAndFour() {
+        for (index in listOf(0, 4)) {
+            val changed = richSaved().toDto().copy(lastKickIndex = index)
+            assertEquals(index, assertNotNull(decodeSavedGame(json.encodeToString(changed))).lastKickIndex)
+        }
+    }
 
     @Test
     fun decodeRejectsAnUnknownRotationName() =

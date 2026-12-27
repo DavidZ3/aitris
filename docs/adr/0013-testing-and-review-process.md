@@ -7,8 +7,8 @@ References: AGENTS.md, REVIEWING.md, PLAN.md "How the work is organized".
 ## Context
 
 Code is written by implementer agents in parallel worktrees from GitHub issues. An agent that
-writes both the code and its tests can write tests that pass for the wrong implementation. There is
-one shared emulator and no device farm.
+writes both the code and its tests can write tests that pass for the wrong implementation. There are
+a few shared emulators on one machine and no device farm.
 
 ## Decision
 
@@ -19,13 +19,18 @@ one shared emulator and no device farm.
   wiring on the emulator with a manual Compose clock (APP.md section 12). No Robolectric.
 - **Separate reviewer per PR.** A different agent reviews against the spec line by line, treats tests
   as code, and writes a mutation table of at least 8 plausible bugs, applying them where possible
-  (REVIEWING.md section 3). Rounds repeat until APPROVE. #132 adds PIT for `:engine` (PR #134).
+  (REVIEWING.md section 3). Rounds repeat until APPROVE.
+- **PIT for `:engine`** (#132). Reviewers of engine PRs run `./gradlew :engine:pitest` on the PR and on
+  `main` and compare (REVIEWING.md section 7). The baseline is in `docs/MUTATION.md`. It is not part of
+  `check` or CI, because a run takes minutes.
 - **Three consecutive instrumented runs.** A PR that adds or changes instrumented tests must pass
   `./gradlew :app:connectedDebugAndroidTest --rerun-tasks` three times in a row, by the implementer
   and again by the reviewer; one failure is a flaky test and a blocker.
-- **One emulator, taken in turns** with an atomic `mkdir` lock (`/c/dev/.emulator-lock`, AGENTS.md
-  section 4); #121 adds a second slot (PR #131).
-- **CI gate** is `./gradlew test lint assembleDebug` plus the sound generator tests.
+- **Up to three emulator slots, taken in turns** with one atomic `mkdir` lock each, through
+  `tools/emulator_slot.sh` (AGENTS.md section 4, #121). A Gradle guard refuses device tasks that do not
+  target an emulator, so the owner's phone is never touched (#154).
+- **CI gate** is `./gradlew test lint assembleDebug assembleDebugAndroidTest` plus the sound generator
+  tests. CI compiles the instrumented tests but does not run them.
 
 ## Alternatives considered
 
@@ -42,7 +47,8 @@ one shared emulator and no device farm.
 
 - High confidence in the engine (golden values, replays, reviewer mutations).
 - UI regressions are caught only when an agent runs the emulator tests locally; CI cannot catch them.
-- The emulator lock serializes UI work; a long instrumented run blocks other agents.
+- At most three instrumented runs happen at once. More slots shorten the queue but load the machine,
+  which makes timing-sensitive runs slower.
 - Review rounds cost time per PR; specs must be precise enough to review against.
 - Tests that show `GameScreen` must manage the manual clock and the random first piece (APP.md 12),
   which makes them longer than typical Compose tests.

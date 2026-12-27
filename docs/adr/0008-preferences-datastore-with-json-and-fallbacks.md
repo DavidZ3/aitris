@@ -4,7 +4,7 @@ Status: Accepted
 
 References: APP.md section 10, #104, #105, #106.
 
-Implementation: the repositories exist and are tested; nothing in the UI uses them yet (#32 to #36, #57).
+Implementation: the repositories exist and are tested; nothing in the UI uses them yet (#33 to #36, #57).
 
 ## Context
 
@@ -14,7 +14,7 @@ build is updated in place many times; a bad or old stored value must never crash
 ## Decision
 
 - One Preferences DataStore named `"stackfall"`, always on the application context (APP.md 10;
-  the `data/DataStore.kt` declaration arrives with #32).
+  declared in `data/DataStore.kt`).
 - Repositories take a `DataStore<Preferences>` in their constructor: `SettingsRepository`,
   `HighScoreRepository` (implements `HighScoreStore`), `SavedGameRepository`.
 - Scalars use typed keys (`das_ms`, `arr_ms`, booleans). Structured values are JSON strings via
@@ -38,9 +38,12 @@ build is updated in place many times; a bad or old stored value must never crash
 ## Consequences
 
 - Repositories are tested on the JVM against a real file store (`PreferenceDataStoreFactory` in a
-  `TemporaryFolder`); two stores on one file in one test can race (#130, PR #133).
-- The JSON layout is an on-disk schema. #137 pins its keys; #140 adds the rule that new fields get
-  defaults so old saves still decode.
+  `TemporaryFolder`); two stores on one file in one test can race, which made a test flaky until #133.
+- The JSON layout is an on-disk schema without a version number. Golden tests pin its keys (#137), and
+  new fields get defaults so old saves still decode, as the T-spin fields do (#48). #140 writes that
+  rule into ENGINE.md.
+- `Game.restore` rejects inconsistent saves (#137), so a damaged save reads as "no saved game" and does
+  not crash later.
 - The "wrong type falls back" rule is implemented three ways (lookup by key name in
   `HighScoreRepository`, `as?` casts in `SettingsRepository`, a caught `ClassCastException` in
   `SavedGameRepository`); unify when next touched.

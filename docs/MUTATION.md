@@ -27,35 +27,37 @@ those inlined bodies are reported with line numbers copied from the stdlib, whic
 the file (for example `Collision.kt:26`, but the file has 24 lines). The tables below name the
 inlined function in that case.
 
-## Baseline (measured on the #137 save validation)
+## Baseline (measured on #48 T-spins)
 
-Measured on PR #151's review-round-1 code commit (1eac587): main at 1d6b971 plus the #137 changes to
-`Game.restore` and `SaveRestoreTest`.
+Measured on PR #150's review-round-1 code commit (e49ea73): main at 02408e1 (with #137) plus the #48
+T-spin changes.
 
 | Metric | Value |
 |---|---|
-| Mutations generated | 465 |
-| Killed | 445 |
+| Mutations generated | 515 |
+| Killed | 488 |
 | Timed out (counted as detected) | 2 |
-| Survived | 15 |
-| No coverage | 3 |
-| **Mutation score** | **447/465 = 96.1%** |
-| Test strength (detected / covered) | 97% (447/462) |
-| Line coverage of mutated classes | 100% (608/608) |
-| Run time | 3 min 15 s for `./gradlew :engine:pitest --rerun-tasks` on this shared machine |
+| Survived | 20 |
+| No coverage | 5 |
+| **Mutation score** | **490/515 = 95.1%** |
+| Test strength (detected / covered) | 96% (490/510) |
+| Line coverage of mutated classes | 100% (656/656) |
+| Run time | 3 min 14 s for `./gradlew :engine:pitest --rerun-tasks` on this shared machine |
 
-Survivors: 18 non-killed mutants (15 survived, 3 no coverage): 17 equivalent, 1 gap.
+Survivors: 25 non-killed mutants (20 survived, 5 no coverage): 24 equivalent, 1 gap.
 "Equivalent" means no test could fail, with the reason. "Gap" means a test is missing. When in
 doubt a mutant is marked "gap".
 
 Note on the numbers: PIT's console line counts timed-out mutants as killed. This document reports
-them separately: 445 killed plus 2 timed out is the same 447 detected mutations (447/465 = 96.1%).
+them separately: 488 killed plus 2 timed out is the same 490 detected mutations (490/515 = 95.1%).
 The XML and `tools/pit_summary.sh` use the same split.
 
-Previous baseline, before #137: 405/423 = 95.7%, 15 survived, 3 no coverage. The survivors are the
-same 18. Before #135 (main at 42803d3): 391/423 = 92.4%, 16 survived, 16 no coverage. The #135
-tests closed the 13 gaps that were listed for AutoShift, GameEvent, LockDelay and Scoring in that
-baseline.
+Previous baseline, main with #137: 447/465 = 96.1%, 15 survived, 3 no coverage. The 7 non-killed
+mutants added since are all inside stdlib bodies inlined into `TSpinDetector.detect` and
+`Rotator.rotateWithKick` (listed below); no mutant on a line of the T-spin code survives. Before
+#137: 405/423 = 95.7%. Before #135 (main at 42803d3): 391/423 = 92.4%, 16 survived, 16 no coverage.
+The #135 tests closed the 13 gaps that were listed for AutoShift, GameEvent, LockDelay and Scoring
+in that baseline.
 
 ## Surviving mutants
 
@@ -83,11 +85,11 @@ baseline.
 
 | Line | Mutant | Verdict | Reason / missing test |
 |---|---|---|---|
-| 88 | `start`: `events.clear()` removed | equivalent | `events` is empty in READY: nothing adds to it before `start()` and `start()` runs only once from READY. |
-| 113 | `tick`: early return when not PLAYING removed | equivalent | The input loop and the millisecond loop both break on the same status check and `events` was just cleared, so the result is the same empty-events snapshot. |
-| 213 | `tryMove` returns true instead of false | equivalent | The only caller (`applyShift`) discards the return value. Cleanup candidate: make `tryMove` return Unit. |
-| 217 | `tryMove` returns false instead of true | equivalent | Same: return value is never read. |
-| 282 | `piece()`: `checkNotNull` check removed | equivalent | `piece()` is only called while PLAYING, when `active` is never null (invariant, see its KDoc). The guard is unreachable. |
+| 92 | `start`: `events.clear()` removed | equivalent | `events` is empty in READY: nothing adds to it before `start()` and `start()` runs only once from READY. |
+| 117 | `tick`: early return when not PLAYING removed | equivalent | The input loop and the millisecond loop both break on the same status check and `events` was just cleared, so the result is the same empty-events snapshot. |
+| 221 | `tryMove` returns true instead of false | equivalent | The only caller (`applyShift`) discards the return value. Cleanup candidate: make `tryMove` return Unit. |
+| 226 | `tryMove` returns false instead of true | equivalent | Same: return value is never read. |
+| 296 | `piece()`: `checkNotNull` check removed | equivalent | `piece()` is only called while PLAYING, when `active` is never null (invariant, see its KDoc). The guard is unreachable. |
 
 ### LineClear.kt
 
@@ -102,11 +104,24 @@ baseline.
 |---|---|---|---|
 | 44 | `restore`: `require(preview.isNotEmpty())` removed | gap (low value) | Equivalent by exception type only (message differs): an empty preview then reaches the constructor, whose `require(previewSize > 0)` throws the same exception type. A test asserting the message would kill it. |
 
+### Rotator.kt
+
+| Line | Mutant | Verdict | Reason / missing test |
+|---|---|---|---|
+| 59 (x2, one with no coverage) | `rotateWithKick`: inlined `forEachIndexed` Int overflow guard removed | equivalent | Only matters if the index overflows Int, impossible for at most 5 kick offsets. |
+
 ### Spawner.kt
 
 | Line | Mutant | Verdict | Reason / missing test |
 |---|---|---|---|
 | 31 (x2) | `isLockOut`: inlined `all` fast path disabled | equivalent | `isNotEmpty()` is checked first, so the list is never empty and the fast path never applies. |
+
+### TSpin.kt
+
+| Line | Mutant | Verdict | Reason / missing test |
+|---|---|---|---|
+| 45 (x2) | `detect`: inlined `count` fast path (`this is Collection && isEmpty()`) disabled | equivalent | The list always has 4 corners, so the fast path never applies. |
+| 47 (x3, one with no coverage) | `detect`: inlined `count` Int overflow guard (`throwCountOverflow`) removed or its boundary changed | equivalent | The count is 1 to 4 after each increment, so the guard never fires, with either boundary. |
 
 ## Follow-ups from the earlier gap list
 

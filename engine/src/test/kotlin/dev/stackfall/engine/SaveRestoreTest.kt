@@ -200,10 +200,10 @@ class SaveRestoreTest {
 
     /**
      * Saves after every entry 1..340 of two scripts (seed 99 and seed 2; each game is rebuilt from the start),
-     * and at four fixture states that the scripts never reach: after a double and after a quad (lines cleared,
-     * level 2, combo, back-to-back), and right after a kicked rotation. Seed 99 saves after many rotations,
-     * holds and moves; seed 2 saves while pieces are lifted above their lowest row. Each checkpoint compares
-     * the saved state and the full private state of both games, then runs both for 60 more entries.
+     * and at three fixture states that the scripts never reach: after the first quad and after the second quad
+     * (lines cleared, level 2, combo, back-to-back), and right after a kicked rotation. Seed 99 saves after many
+     * rotations, holds and moves; seed 2 saves while pieces are lifted above their lowest row. Each checkpoint
+     * compares the saved state and the full private state of both games, then runs both for 60 more entries.
      */
     @Test
     fun restoreAtManyCheckpointsContinuesIdentically() {

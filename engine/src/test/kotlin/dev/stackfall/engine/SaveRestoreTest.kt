@@ -704,4 +704,114 @@ class SaveRestoreTest {
     fun restoreAcceptsZeroElapsedTime() {
         assertRestoresAndTicks(validSaved().copy(elapsedMs = 0L))
     }
+
+    /** [boardText] of 40 lines, empty except for [bottomRows], the last one at y = 0. */
+    private fun boardWithBottomRows(bottomRows: List<String>): String =
+        (List(Board.HEIGHT - bottomRows.size) { ".".repeat(Board.WIDTH) } + bottomRows).joinToString("\n")
+
+    @Test
+    fun restoreRejectsFiveFullRows() {
+        assertRejected(validSaved().copy(boardText = boardWithBottomRows(List(5) { "IIIIIIIIII" })))
+    }
+
+    @Test
+    fun restoreRejectsFourFullRowsAndARowThePieceWouldComplete() {
+        val board = boardWithBottomRows(List(4) { "IIIIIIIIII" } + "III....III")
+        assertRejected(validSaved().copy(boardText = board))
+    }
+
+    @Test
+    fun restoreRejectsASingleFullRowInTheHiddenBuffer() {
+        val lines = MutableList(Board.HEIGHT) { ".".repeat(Board.WIDTH) }
+        lines[0] = "I".repeat(Board.WIDTH)
+        assertRejected(validSaved().copy(boardText = lines.joinToString("\n")))
+    }
+
+    @Test
+    fun restoreAcceptsRowsOneCellShortOfFull() {
+        assertRestoresAndTicks(validSaved().copy(boardText = boardWithBottomRows(List(5) { "IIIIIIIII." })))
+    }
+
+    private fun withPreviewSize(size: Int): SavedGame {
+        val saved = validSaved()
+        return saved.copy(config = saved.config.copy(previewSize = size))
+    }
+
+    @Test
+    fun restoreRejectsAPreviewSizeOutsideOneToOneHundred() {
+        assertRejected(withPreviewSize(0))
+        assertRejected(withPreviewSize(101))
+        assertRejected(withPreviewSize(Int.MAX_VALUE))
+    }
+
+    @Test
+    fun restoreAcceptsPreviewSizesOneAndOneHundred() {
+        assertRestoresAndTicks(withPreviewSize(1))
+        assertRestoresAndTicks(withPreviewSize(100))
+    }
+
+    @Test
+    fun restoreRejectsAStartLevelBelowOne() {
+        val saved = validSaved()
+        assertRejected(saved.copy(config = saved.config.copy(startLevel = 0)))
+    }
+
+    @Test
+    fun restoreRejectsALockTimerPastTheLockDelay() {
+        assertRejected(validSaved().copy(lockTimerMs = GameConfig(seed = 42).lockDelayMs + 1))
+    }
+
+    @Test
+    fun restoreAcceptsALockTimerEqualToTheLockDelay() {
+        assertRestoresAndTicks(validSaved().copy(lockTimerMs = GameConfig(seed = 42).lockDelayMs))
+    }
+
+    /**
+     * Plays [config] with scripted input, one millisecond at a time, and restores a save taken after
+     * every millisecond and every input. Returns the largest lock timer saved.
+     */
+    private fun restoreEverySaveOf(config: GameConfig): Int {
+        val game = Game(config)
+        game.start()
+        var largestTimer = 0
+        fun saveAndRestore() {
+            if (game.status != GameStatus.PLAYING) return
+            val saved = game.save()
+            Game.restore(saved)
+            largestTimer = maxOf(largestTimer, saved.lockTimerMs)
+        }
+        for ((dt, inputs) in scriptedInputs(config.seed, 600)) {
+            game.tick(0, inputs)
+            saveAndRestore()
+            repeat(dt.toInt()) {
+                game.tick(1)
+                saveAndRestore()
+            }
+            if (game.status != GameStatus.PLAYING) break
+        }
+        return largestTimer
+    }
+
+    @Test
+    fun everySaveOfARealGameRestoresIncludingAPieceAboutToLock() {
+        for (seed in 1L..4L) {
+            for (lockDelayMs in listOf(0, 1, 30)) {
+                val config = GameConfig(seed = seed, startLevel = 20, lockDelayMs = lockDelayMs, maxLockResets = 2)
+                // One below the delay is the last millisecond before the lock.
+                assertEquals(maxOf(lockDelayMs - 1, 0), restoreEverySaveOf(config), "seed $seed, delay $lockDelayMs")
+            }
+        }
+    }
+
+    @Test
+    fun aDefaultGameSavedOneMillisecondBeforeLockingRestoresAndLocks() {
+        val game = Game(GameConfig(seed = 42))
+        game.start()
+        // The I piece lands after 19 s on an empty board. Tick until its timer is 1 ms short of the delay.
+        game.tick(19000)
+        while (game.save().lockTimerMs < 499) game.tick(1)
+        val restored = Game.restore(game.save())
+        restored.resume()
+        assertTrue(restored.tick(1).events.any { it is GameEvent.PieceLocked })
+    }
 }

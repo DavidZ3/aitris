@@ -428,13 +428,53 @@ class SavedGameRepositoryTest {
     fun decodeRejectsAnActivePieceOverlappingTheBoard() {
         val dto = richSaved().toDto()
         val piece = dto.active!!
-        // The T piece (RIGHT at 5, 7) occupies column 6, row 8 among others: fill the cell at its box origin.
+        // The T piece is RIGHT with its box origin at (5, 7). Fill its first cell, (6, 7).
         val cell = richSaved().active!!.cells().first()
         val lines = dto.boardText.lines().toMutableList()
         val row = Board.HEIGHT - 1 - cell.y
         lines[row] = lines[row].replaceRange(cell.x, cell.x + 1, "I")
         assertNull(decodeSavedGame(json.encodeToString(dto.copy(boardText = lines.joinToString("\n"), active = piece))))
     }
+
+    /** The board text of [richSaved] with [rows] written over its bottom rows, the last one at y = 0. */
+    private fun boardWithBottomRows(rows: List<String>): String =
+        (richSaved().boardText.lines().dropLast(rows.size) + rows).joinToString("\n")
+
+    @Test
+    fun decodeRejectsFiveFullRows() =
+        assertDecodeRejects { it.copy(boardText = boardWithBottomRows(List(5) { "IIIIIIIIII" })) }
+
+    @Test
+    fun decodeRejectsFourFullRowsAndARowThePieceWouldComplete() = assertDecodeRejects {
+        it.copy(
+            boardText = boardWithBottomRows(List(4) { "IIIIIIIIII" } + "III....III"),
+            active = SavedGameDto.ActivePieceDto("I", "SPAWN", 3, 10),
+        )
+    }
+
+    @Test
+    fun decodeRejectsAPreviewSizeOutsideOneToOneHundred() {
+        for (size in listOf(0, 101, Int.MAX_VALUE)) {
+            assertDecodeRejects { it.copy(config = it.config.copy(previewSize = size)) }
+        }
+    }
+
+    @Test
+    fun decodeAcceptsPreviewSizesOneAndOneHundred() {
+        for (size in listOf(1, 100)) {
+            val dto = richSaved().toDto()
+            val changed = dto.copy(config = dto.config.copy(previewSize = size))
+            assertNotNull(decodeSavedGame(json.encodeToString(changed)), "previewSize $size")
+        }
+    }
+
+    @Test
+    fun decodeRejectsAStartLevelBelowOne() =
+        assertDecodeRejects { it.copy(config = it.config.copy(startLevel = 0)) }
+
+    @Test
+    fun decodeRejectsALockTimerPastTheLockDelay() =
+        assertDecodeRejects { it.copy(lockTimerMs = it.config.lockDelayMs + 1) }
 
     @Test
     fun decodeRejectsALevelBelowOne() = assertDecodeRejects { it.copy(level = 0) }
@@ -471,7 +511,7 @@ class SavedGameRepositoryTest {
         assertDecodeRejects { it.copy(active = it.active!!.copy(rotation = "UP")) }
 
     @Test
-    fun decodeRejectsAFullBagWithADuplicate() =
+    fun decodeRejectsABagWithADuplicate() =
         assertDecodeRejects { it.copy(bagRemaining = listOf("L", "L")) }
 
     @Test

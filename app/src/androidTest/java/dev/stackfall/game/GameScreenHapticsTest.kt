@@ -39,7 +39,7 @@ class GameScreenHapticsTest {
         val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) })
         composeRule.setContent {
             CompositionLocalProvider(LocalView provides view) {
-                GameScreen(viewModel = viewModel)
+                GameScreen(onQuit = {}, viewModel = viewModel)
             }
         }
         advanceFrames(3)

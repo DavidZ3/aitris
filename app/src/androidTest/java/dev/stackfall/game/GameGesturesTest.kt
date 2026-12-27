@@ -1,5 +1,6 @@
 package dev.stackfall.game
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -8,10 +9,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.MainActivity
+import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.PieceType
+import dev.stackfall.isPlayfieldShown
+import dev.stackfall.nav.Routes
+import dev.stackfall.nav.StackfallNavHost
+import dev.stackfall.startGameFromMenu
+import dev.stackfall.ui.theme.StackfallTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -30,15 +38,29 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class GameGesturesTest {
+    /**
+     * A plain activity hosting [StackfallNavHost] with a controller the test owns. The game's view
+     * model is scoped to its back-stack entry, so the test needs that entry to read the game state.
+     */
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private lateinit var navController: NavHostController
     private lateinit var viewModel: GameViewModel
 
     @Before
-    fun startGameAndMeasureLayout() {
+    fun startGameFromMenuAndMeasureLayout() {
         composeRule.mainClock.autoAdvance = false
-        viewModel = ViewModelProvider(composeRule.activity)[GameViewModel::class.java]
+        composeRule.setContent {
+            StackfallTheme {
+                val controller = rememberNavController()
+                navController = controller
+                StackfallNavHost(navController = controller)
+            }
+        }
+        composeRule.startGameFromMenu()
+        viewModel = ViewModelProvider(navController.getBackStackEntry(Routes.GAME))[GameViewModel::class.java]
+        check(composeRule.isPlayfieldShown())
         advanceFramesUntil { viewModel.state.value.status == GameStatus.PLAYING }
         // One frame to measure the playfield (sets the cell size), one to apply the change.
         repeat(SETTLE_FRAMES) { composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS) }
@@ -49,7 +71,7 @@ class GameGesturesTest {
     fun tapOnWellRightOfThirdRotatesClockwise() {
         val before = checkNotNull(viewModel.state.value.active)
 
-        composeRule.onNodeWithTag(PLAYFIELD).performTouchInput {
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
             down(center)
             advanceEventTime(TAP_HOLD_MS)
             up()
@@ -129,7 +151,7 @@ class GameGesturesTest {
         val cell = cellWidthPx()
         val before = checkNotNull(viewModel.state.value.active)
 
-        composeRule.onNodeWithTag(PLAYFIELD).performTouchInput {
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
             down(center)
             moveTo(center + Offset(cell * DRAG_CELLS, 0f), delayMillis = 16)
             up()
@@ -145,7 +167,7 @@ class GameGesturesTest {
         val before = viewModel.state.value
         assertNotNull(before.active)
 
-        composeRule.onNodeWithTag(PLAYFIELD).performTouchInput {
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
             down(center)
             moveTo(center + Offset(0f, cell * 2f), delayMillis = 20)
             moveTo(center + Offset(0f, cell * 4f), delayMillis = 20)
@@ -165,7 +187,7 @@ class GameGesturesTest {
         val cell = cellWidthPx()
         val before = checkNotNull(viewModel.state.value.active)
 
-        composeRule.onNodeWithTag(PLAYFIELD).performTouchInput {
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
             down(center)
             moveTo(center + Offset(0f, -cell * 2f), delayMillis = 20)
             moveTo(center + Offset(0f, -cell * 4f), delayMillis = 20)
@@ -207,10 +229,9 @@ class GameGesturesTest {
     }
 
     private fun cellWidthPx(): Float =
-        composeRule.onNodeWithTag(PLAYFIELD).fetchSemanticsNode().size.width / WELL_COLUMNS.toFloat()
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().size.width / WELL_COLUMNS.toFloat()
 
     private companion object {
-        const val PLAYFIELD = "playfield"
         const val WELL_COLUMNS = 10
         const val DRAG_CELLS = 3.5f
         const val COLUMN_GAP_DP = 8f

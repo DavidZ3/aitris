@@ -3,6 +3,8 @@
 # for the real ones, and the lock dirs live in a temporary EMU_LOCK_BASE: no device is touched.
 # Usage: bash tools/test_emulator_slot.sh
 set -u
+# The caller's settings (EMU_SLOTS, EMU_SKIP_BOOT, ...) must not reach the script under test.
+unset "${!EMU_@}"
 
 script="$(cd "$(dirname "$0")" && pwd)/emulator_slot.sh"
 tmp="$(mktemp -d)"
@@ -19,6 +21,8 @@ cat > "$tmp/sdk/platform-tools/adb" <<'FAKE_ADB'
 echo "$*" >> "$FAKE/calls"
 [ "${1:-}" = -s ] || { echo "UNPINNED $*" >> "$FAKE/calls"; exit 1; }
 shift 2
+# "hang" holds the one adb command that never answers.
+[ -f "$FAKE/hang" ] && [ "$*" = "$(cat "$FAKE/hang")" ] && exec sleep 120
 dismiss() {
     local need=1
     [ -f "$FAKE/need" ] && need="$(cat "$FAKE/need")"
@@ -26,17 +30,22 @@ dismiss() {
 }
 case "$*" in
     devices)
+        # "devices_failures": how many more calls end as a timeout does.
+        if [ -f "$FAKE/devices_failures" ]; then
+            left="$(cat "$FAKE/devices_failures")"
+            [ "$left" -gt 0 ] && { echo $((left - 1)) > "$FAKE/devices_failures"; exit 124; }
+        fi
         echo "List of devices attached"
-        [ -f "$FAKE/not_listed" ] || printf 'emulator-5554\tdevice\nemulator-5556\tdevice\n' ;;
+        [ -f "$FAKE/not_listed" ] ||
+            printf 'emulator-%s\tdevice\n' 5554 5556 5558 ;;
     "shell getprop sys.boot_completed")
         [ -f "$FAKE/adb_slow" ] && sleep 4
-        printf '1\r\n' ;;
+        if [ -f "$FAKE/not_booted" ]; then printf '\r\n'; else printf '1\r\n'; fi ;;
     "shell pm path android")
         [ -f "$FAKE/pm_broken" ] && { echo "cmd: Can't find service: package"; exit 20; }
         printf 'package:/system/framework/framework-res.apk\r\n' ;;
     "shell settings put global hide_error_dialogs 1") [ ! -f "$FAKE/settings_broken" ] ;;
     "shell dumpsys window")
-        [ -f "$FAKE/dumpsys_hangs" ] && exec sleep 120
         [ -f "$FAKE/dumpsys_broken" ] && { echo "Can't find service: window"; exit 0; }
         if [ -f "$FAKE/anr" ]; then
             printf '  mCurrentFocus=Window{1a2b u0 Application Not Responding: %s}\r\n' "$(cat "$FAKE/anr")"
@@ -189,10 +198,11 @@ run acquire me
 equals "$status" 0 status
 contains "$err" "WARNING: cannot read the window focus of emulator-5554"
 
+# The limit applies to every call of the run, so it is loose enough for a loaded machine.
 setup adb_hangs
-touch "$FAKE/dumpsys_hangs"
+echo "shell dumpsys window" > "$FAKE/hang"
 start=$SECONDS
-EMU_ADB_TIMEOUT_SECONDS=1 run acquire me
+EMU_ADB_TIMEOUT_SECONDS=10 run acquire me
 equals "$status" 0 status
 [ $((SECONDS - start)) -lt 90 ] || fail "a hung adb call was not cut off"
 contains "$err" "cannot read the window focus"
@@ -224,15 +234,87 @@ equals "$status" 4 status
 equals "$out" "" stdout
 contains "$err" "emulator-5554 did not finish booting within 1s"
 contains "$err" "system_server may be crash-looping. Nothing was killed"
-contains "$err" "only while you hold this slot"
+contains "$err" "never emu kill a slot you do not hold"
 contains "$err" "EMU_SKIP_BOOT=1 bash tools/emulator_slot.sh acquire me"
-contains "$err" "only if it prints SERIAL=emulator-5554"
+contains "$err" 'Only if it prints "SLOT=1 SERIAL=emulator-5554"'
 contains "$err" "\"$tmp/sdk/platform-tools/adb\" -s emulator-5554 emu kill"
+contains "$err" "bash tools/emulator_slot.sh release 1 me"
+contains "$err" "do not kill: release that one"
+contains "$err" "bash tools/emulator_slot.sh release <slot it printed> me"
+lacks "$err" "EMU_SLOTS="
 equals "$(count 'emu kill')" 0 "emu kill calls"
 equals "$(count hide_error_dialogs)" 0 "ANR clearing before boot"
 [ ! -d "$FAKE/locks/.emulator-lock" ] || fail "lock kept"
 [ ! -f "$FAKE/emulator_started" ] || fail "started an emulator although adb lists the serial"
 pinned_to emulator-5554
+
+setup boot_not_completed
+touch "$FAKE/not_booted"
+EMU_BOOT_TIMEOUT_SECONDS=1 run acquire me
+equals "$status" 4 status
+lacks "$out" "SLOT="
+[ ! -d "$FAKE/locks/.emulator-lock" ] || fail "lock kept"
+
+# The remedy of a slot above the default must be able to reach that slot again.
+setup never_boots_third_slot
+hold -3 me
+touch "$FAKE/pm_broken"
+EMU_BOOT_TIMEOUT_SECONDS=1 run acquire me
+equals "$status" 4 status
+contains "$err" "EMU_SLOTS=3 EMU_SKIP_BOOT=1 bash tools/emulator_slot.sh acquire me"
+contains "$err" 'Only if it prints "SLOT=3 SERIAL=emulator-5558"'
+contains "$err" "bash tools/emulator_slot.sh release 3 me"
+
+setup never_boots_with_emu_slots
+touch "$FAKE/pm_broken"
+EMU_SLOTS=3 EMU_BOOT_TIMEOUT_SECONDS=1 run acquire me
+contains "$err" "EMU_SLOTS=3 EMU_SKIP_BOOT=1 bash tools/emulator_slot.sh acquire me"
+
+setup devices_fails
+echo 99 > "$FAKE/devices_failures"
+run acquire me
+equals "$status" 4 status
+equals "$(count ' devices$')" 3 "device listings"
+contains "$err" "could not list devices"
+[ ! -f "$FAKE/emulator_started" ] || fail "started an emulator on an unknown device list"
+[ ! -d "$FAKE/locks/.emulator-lock" ] || fail "lock kept"
+
+setup devices_fails_once
+echo 1 > "$FAKE/devices_failures"
+run acquire me
+equals "$status" 0 status
+equals "$(count ' devices$')" 2 "device listings"
+[ ! -f "$FAKE/emulator_started" ] || fail "started an emulator although adb lists the serial"
+
+setup release_by_other
+hold "" issue-16
+before="$(cat "$FAKE/locks/.emulator-lock/owner")"
+for other in someone issue-1 issue-166; do
+    run release 1 "$other"
+    equals "$status" 1 "status for $other"
+    equals "$(cat "$FAKE/locks/.emulator-lock/owner" 2>/dev/null)" "$before" "owner file after $other"
+done
+
+setup release_by_owner
+hold "" issue-16
+run release 1 issue-16
+equals "$status" 0 status
+[ ! -d "$FAKE/locks/.emulator-lock" ] || fail "lock kept"
+
+setup bad_owner
+for bad in "two words" ""; do
+    EMU_SKIP_BOOT=1 run acquire "$bad"
+    equals "$status" 1 "status for '$bad'"
+done
+[ ! -d "$FAKE/locks/.emulator-lock" ] || fail "lock taken"
+
+# A held slot above $EMU_SLOTS (taken when the default was 3) is returned, not doubled.
+setup held_above_default
+hold -3 me
+EMU_SKIP_BOOT=1 run acquire me
+equals "$status" 0 status
+equals "$(last_line)" "SLOT=3 SERIAL=emulator-5558" "last line"
+[ ! -d "$FAKE/locks/.emulator-lock" ] || fail "took a second slot"
 
 # The boot timeout is wall-clock time, so slow adb calls count: at 4 s a call, a 6 s limit
 # leaves room for two checks. Counting only the 2 s pauses would make three.
@@ -266,8 +348,10 @@ unset -f _emu_adb
 setup sourced
 left="$(env ANDROID_SDK_ROOT="$tmp/sdk" LOCALAPPDATA="$tmp" EMU_LOCK_BASE="$FAKE/locks" \
     EMU_GIVE_UP_SECONDS=0 EMU_BOOT_TIMEOUT_SECONDS=30 \
-    bash -c 'source "$1" acquire me > /dev/null 2>&1; echo "$? $ANDROID_SERIAL $(compgen -A function _emu | wc -l)"' test "$script")"
-equals "$(echo $left)" "0 emulator-5554 0" "status, serial and leftover functions"
+    bash -c 'source "$1" acquire me > /dev/null 2>&1; echo "$? $ANDROID_SERIAL $EMU_SLOT $ADB $(compgen -A function _emu | wc -l)"; bash -c '\''echo "$ANDROID_SERIAL $EMU_SLOT $ADB"'\''' test "$script")"
+adb_path="$tmp/sdk/platform-tools/adb"
+equals "$(echo $left)" "0 emulator-5554 1 $adb_path 0 emulator-5554 1 $adb_path" \
+    "status, leftover functions and exported variables"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures failure(s)"

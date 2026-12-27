@@ -116,8 +116,8 @@ Rules:
 - `acquire` is safe to repeat: the same owner gets the slot it already holds, so a short polling
   loop also works (`EMU_GIVE_UP_SECONDS=240 bash tools/emulator_slot.sh acquire ...`, repeat while
   the status is 3). Status 3 means no free slot in time (after 90 minutes by default: stop, say so
-  in the PR, and report it); status 4 means the emulator did not boot in 10 minutes (the lock is
-  already released; the message says how a holder may restart a wedged emulator). While waiting it
+  in the PR, and report it); status 4 means the emulator did not boot in 10 minutes or adb could
+  not list devices (the lock is already released). While waiting it
   prints each busy slot's owner line once a minute.
 - `release` only removes the lock if its owner file names your owner. Release right after your last
   emulator step, even when a step failed. The emulator keeps running for the next agent (booting
@@ -149,11 +149,15 @@ Rules:
 - "Instrumentation run failed ... Expected N tests, received M" (or "status -1") is an
   infrastructure failure. Rerun once on the same slot and report both results in the PR. Twice in a
   row is a finding.
-- Never start an emulator yourself and never `emu kill` a slot you do not hold. If the emulator of
-  the slot you hold is wedged (adb shows `offline` for over a minute, or it is listed but `acquire`
-  ends with status 4), you may
+- Never start an emulator yourself, and never `emu kill` without holding that exact slot. If the
+  emulator of the slot you hold is wedged (adb shows `offline` for over a minute), you may
   `"$ADB" -s <serial> emu kill` it, then `release` and `acquire` again (the script boots whatever
   emulator is missing).
+- After `acquire` ends with status 4 you hold no slot (the lock is released, and `ADB` is not
+  exported), so do not kill anything yet. If its message says the emulator did not finish booting,
+  take the slot again with `EMU_SKIP_BOOT=1` (the message prints the command) and check that the
+  `SLOT=` line names the same slot. Only then `emu kill` that serial, `release` and `acquire` again.
+  If it names another slot, `release` it and report.
 - Slot 2 (and a slot 3) uses its own AVD, `Pixel_8_API_36_b` (`..._c`), which the script
   creates on first use by copying the `config.ini` of `Pixel_8_API_36` (avdmanager is not
   installed; one writable AVD cannot run twice). The copy is never refreshed: after changing the

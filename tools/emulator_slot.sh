@@ -9,7 +9,8 @@
 #       run cannot start before PackageManager is up), clears ANR dialogs (below), and prints
 #       SLOT=<k> SERIAL=<serial>  as the LAST line of stdout (progress goes to
 #       stderr). When sourced it also exports EMU_SLOT, ANDROID_SERIAL and ADB.
-#       A second acquire by the same owner returns the slot that owner already holds.
+#       A second acquire by the same owner returns the slot that owner already holds (also one
+#       above $EMU_SLOTS), never a second one.
 #       If anything fails after the lock was taken, the lock is released again.
 #       ANR dialogs: it sets `settings put global hide_error_dialogs 1`, and while an
 #       "Application Not Responding" window has focus it makes up to 3 tries: first it
@@ -23,7 +24,8 @@
 #       running (booting costs minutes).
 #
 # Status: 0 ok, 1 usage or other error, 3 no free slot before the give-up time, 4 emulator did
-# not boot (the lock is released). The script never changes shell options and never calls exit
+# not boot or adb could not list devices (the lock is released). The script never changes shell
+# options and never calls exit
 # when sourced; all failures are return codes, so under `set -e` write
 #   source tools/emulator_slot.sh acquire me || { echo "no slot"; exit 1; }
 #
@@ -170,18 +172,35 @@ _emu_clear_anr() {  # $1 = adb, $2 = serial
 # Boots the emulator of slot $1 if needed, then clears ANR dialogs.
 _emu_ensure_booted() {  # $1 = slot, $2 = adb, $3 = sdk, $4 = owner
     local serial="emulator-$(_emu_port "$1")"
-    if ! _emu_adb "$2" "$serial" devices | grep -q "^$serial[[:space:]]"; then
+    local listing tries=1 slots="${EMU_SLOTS:-2}" prefix=""
+    # A failed or timed out `adb devices` says nothing about the emulator: starting one then
+    # could put a second emulator on the same port.
+    until listing="$(_emu_adb "$2" "$serial" devices)"; do
+        if [ "$tries" -ge 3 ]; then
+            echo "emulator_slot: adb could not list devices in $tries tries; not starting an emulator" >&2
+            return 1
+        fi
+        tries=$((tries + 1))
+        sleep 2
+    done
+    if ! grep -q "^$serial[[:space:]]" <<< "$listing"; then
         _emu_start "$1" "$3" || return 1
     fi
     if ! _emu_wait_boot "$2" "$serial"; then
+        # The re-take must be able to reach this slot again.
+        [ "$1" -gt "$slots" ] && slots="$1"
+        if [ -n "${EMU_SLOTS:-}" ] || [ "$slots" != 2 ]; then prefix="EMU_SLOTS=$slots "; fi
         cat >&2 <<EOM
 emulator_slot: $serial did not finish booting within ${EMU_BOOT_TIMEOUT_SECONDS:-600}s. If adb lists it,
 emulator_slot: its system_server may be crash-looping. Nothing was killed; the slot lock is released.
-emulator_slot: Remedy, only while you hold this slot: run
-emulator_slot:   EMU_SKIP_BOOT=1 bash tools/emulator_slot.sh acquire $4
-emulator_slot: and, only if it prints SERIAL=$serial, run
+emulator_slot: Remedy (never emu kill a slot you do not hold): take the slot again with
+emulator_slot:   ${prefix}EMU_SKIP_BOOT=1 bash tools/emulator_slot.sh acquire $4
+emulator_slot: Only if it prints "SLOT=$1 SERIAL=$serial", run
 emulator_slot:   "$2" -s $serial emu kill
-emulator_slot: then release the slot and acquire again.
+emulator_slot:   bash tools/emulator_slot.sh release $1 $4
+emulator_slot: and acquire again. If it prints another slot, do not kill: release that one with
+emulator_slot:   bash tools/emulator_slot.sh release <slot it printed> $4
+emulator_slot: and report it.
 EOM
         return 1
     fi
@@ -203,7 +222,7 @@ _emu_acquire() {
     adb="$sdk/platform-tools/adb"
 
     while [ -z "$slot" ]; do
-        for ((n = 1; n <= slots; n++)); do   # an owner that already holds a slot gets it back
+        for ((n = 1; n <= 9; n++)); do   # an owner that holds any slot gets it back
             if [ "$(_emu_owner_of "$(_emu_lock_dir "$n")")" = "$owner" ]; then
                 slot="$n"
                 echo "emulator_slot: $owner already holds slot $n" >&2

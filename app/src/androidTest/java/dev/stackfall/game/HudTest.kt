@@ -77,11 +77,11 @@ class HudTest {
         composeRule.setContent { Hud(score = 1234, level = 3, lines = 25, palette = DuskPalette) }
         for (label in listOf("SCORE", "LEVEL", "LINES")) {
             assertEquals("color of $label", DuskPalette.textMuted, styleOf(label).color)
-            assertEquals("font size of $label", 12.sp, styleOf(label).fontSize)
+            assertEquals("font size of $label", 10.sp, styleOf(label).fontSize)
         }
         for (value in listOf("1234", "3", "25")) {
             assertEquals("color of $value", DuskPalette.text, styleOf(value).color)
-            assertEquals("font size of $value", 20.sp, styleOf(value).fontSize)
+            assertEquals("font size of $value", 18.sp, styleOf(value).fontSize)
             assertEquals("font features of $value", "tnum", styleOf(value).fontFeatureSettings)
         }
     }
@@ -112,6 +112,36 @@ class HudTest {
         assertTrue("gaps must be equal, were $gaps", gaps.max() - gaps.min() <= 1f)
     }
 
+    /**
+     * 148.dp is the HUD width the top bar leaves on a 384.dp wide phone once the pause button is
+     * there (APP.md section 6).
+     */
+    @Test
+    fun sevenDigitScoreStaysOnOneLineInsideTheNarrowestTopBar() {
+        composeRule.setContent {
+            Box(Modifier.width(148.dp).testTag("hud-host")) {
+                Hud(score = 9_999_999, level = 20, lines = 999, palette = DuskPalette)
+            }
+        }
+        val host = composeRule.onNodeWithTag("hud-host").fetchSemanticsNode().boundsInRoot
+        val values = listOf("9999999", "20", "999")
+        for (value in values) {
+            val layout = layoutOf(value)
+            assertEquals("line count of $value", 1, layout.lineCount)
+            assertTrue("$value is clipped", !layout.didOverflowWidth)
+        }
+        for (text in values + listOf("SCORE", "LEVEL", "LINES")) {
+            val node = composeRule.onNodeWithText(text).fetchSemanticsNode()
+            val left = node.positionInRoot.x
+            val right = left + node.size.width
+            assertTrue("$text starts left of the HUD", left >= host.left)
+            assertTrue("$text ends right of the HUD: $right > ${host.right}", right <= host.right)
+        }
+        val bounds = values.map { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
+        assertTrue("score overlaps level: $bounds", bounds[0].right <= bounds[1].left)
+        assertTrue("level overlaps lines: $bounds", bounds[1].right <= bounds[2].left)
+    }
+
     /** The value is centered under its label and sits below it. */
     private fun assertValueUnderLabel(label: String, value: String) {
         val labelBounds = composeRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
@@ -121,10 +151,13 @@ class HudTest {
     }
 
     /** The resolved text style of the node whose text is [text]. */
-    private fun styleOf(text: String): TextStyle {
+    private fun styleOf(text: String): TextStyle = layoutOf(text).layoutInput.style
+
+    /** The text layout of the node whose text is [text]. */
+    private fun layoutOf(text: String): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule.onNodeWithText(text).fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-        return layouts.first().layoutInput.style
+        return layouts.first()
     }
 }

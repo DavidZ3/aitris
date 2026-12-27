@@ -3,7 +3,6 @@ package dev.stackfall.game
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,9 +31,10 @@ import org.junit.runner.RunWith
  * Drives the game screen with touch input and checks the resulting game state, so the wiring of
  * `gameGestures` into `GameScreen` is covered without a manual run. See APP.md sections 8 and 12.
  *
- * The frame clock is driven by hand. Touches are placed relative to the gesture area (the middle
- * Row, tagged [GESTURE_AREA_TAG]) or the playfield. The gesture area is as wide as the Row, so its
- * left third starts at the Row's left edge. Its cell width is one tenth of the playfield width.
+ * The frame clock is driven by hand. Touches are placed relative to the gesture area (everything
+ * under the top bar, tagged [GESTURE_AREA_TAG]) or the playfield. The gesture area is as wide as the
+ * screen inside its padding, so its left third starts at the area's left edge. Its cell width is one
+ * tenth of the playfield width.
  */
 @RunWith(AndroidJUnit4::class)
 class GameGesturesTest {
@@ -82,10 +82,9 @@ class GameGesturesTest {
     }
 
     @Test
-    fun tapOnNextColumnRotatesClockwise() {
-        // The NEXT column is in the right two thirds of the gesture area, so the tap rotates clockwise.
+    fun tapRightOfTheWellRotatesClockwise() {
         val before = checkNotNull(viewModel.state.value.active)
-        val target = centreInGestureArea(composeRule.onNodeWithText("NEXT"))
+        val target = besideTheWell(rightSide = true)
 
         composeRule.onNodeWithTag(GESTURE_AREA_TAG).performTouchInput {
             down(target)
@@ -98,10 +97,9 @@ class GameGesturesTest {
     }
 
     @Test
-    fun tapOnHoldColumnRotatesCounterClockwise() {
-        // The HOLD column is inside the left third of the gesture area, so the tap rotates counter-clockwise.
+    fun tapLeftOfTheWellRotatesCounterClockwise() {
         val before = checkNotNull(viewModel.state.value.active)
-        val target = centreInGestureArea(composeRule.onNodeWithText("HOLD"))
+        val target = besideTheWell(rightSide = false)
 
         composeRule.onNodeWithTag(GESTURE_AREA_TAG).performTouchInput {
             down(target)
@@ -111,6 +109,36 @@ class GameGesturesTest {
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
         assertEquals(before.rotation.ccw(), checkNotNull(viewModel.state.value.active).rotation)
+    }
+
+    @Test
+    fun dragStartingBesideTheWellMovesTheActivePiece() {
+        val cell = cellWidthPx()
+        val before = checkNotNull(viewModel.state.value.active)
+        val start = besideTheWell(rightSide = false)
+
+        composeRule.onNodeWithTag(GESTURE_AREA_TAG).performTouchInput {
+            down(start)
+            moveTo(start + Offset(cell * DRAG_CELLS, 0f), delayMillis = 16)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertTrue(checkNotNull(viewModel.state.value.active).x > before.x)
+    }
+
+    @Test
+    fun tapOnTopBarIsIgnored() {
+        val before = checkNotNull(viewModel.state.value.active)
+
+        composeRule.onNodeWithText("NEXT").performTouchInput {
+            down(center)
+            advanceEventTime(TAP_HOLD_MS)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertEquals(before.rotation, checkNotNull(viewModel.state.value.active).rotation)
     }
 
     @Test
@@ -221,10 +249,13 @@ class GameGesturesTest {
         assertTrue("condition not met within $MAX_FRAMES frames", condition())
     }
 
-    /** Centre of [node] in px, relative to the top-left corner of the gesture area. */
-    private fun centreInGestureArea(node: SemanticsNodeInteraction): Offset {
+    /** A point of the gesture area that is outside the well, in the middle of the margin on one side. */
+    private fun besideTheWell(rightSide: Boolean): Offset {
         val area: Rect = composeRule.onNodeWithTag(GESTURE_AREA_TAG).fetchSemanticsNode().boundsInRoot
-        return node.fetchSemanticsNode().boundsInRoot.center - area.topLeft
+        val well: Rect = composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().boundsInRoot
+        val x = if (rightSide) (well.right + area.right) / 2f else (area.left + well.left) / 2f
+        check(x < well.left || x > well.right) { "no margin beside the well: $well in $area" }
+        return Offset(x, well.center.y) - area.topLeft
     }
 
     private fun cellWidthPx(): Float =

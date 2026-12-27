@@ -161,8 +161,8 @@ Column(fillMaxSize, background = palette.background, padding 8.dp, verticalArran
  │   │                          3 next pieces: PiecePreview 44.dp, 30.dp, 30.dp (square)
  │   └─ Pause button (#33)      last child, after the NEXT column: Box 40.dp square, glyph "II" (palette.text, 18.sp),
  │                              testTag "pauseButton", contentDescription "Pause", clickable { viewModel.pause() }
- └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).gameGestures(...),
-        contentAlignment = Alignment.Center)                                  the gesture area (#117)
+ └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).systemGestureExclusion()
+        .gameGestures(...), contentAlignment = Alignment.Center)              the gesture area (#117)
      └─ Playfield               aspectRatio(0.5f, matchHeightConstraintsFirst = true), testTag "playfield",
                                 Modifier.onSizeChanged { cellPx = it.width / 10f }
 ```
@@ -175,6 +175,11 @@ constraint). On a Pixel 8 that is about 377 dp wide. Only 3 of the 5 next pieces
 The gesture area is the Box that wraps the Playfield, so the whole area under the top bar takes
 swipes and taps, not only the well itself (section 8 says how `widthPx` and `cellPx` are measured).
 `GESTURE_AREA_TAG` is `"gestureArea"` (`internal const val` in `GameScreen.kt`).
+
+The wide board brings sideways swipes close to the screen edges, where Android's back gesture would
+cancel the touch and leave the game, so the gesture area has `Modifier.systemGestureExclusion()`.
+Android honours at most 200 dp of height of exclusion on each edge, taken from the bottom up, so
+higher up an edge swipe can still be read as Back.
 
 Overlays: `PauseOverlay` (#33) and `GameOverOverlay` (#34) are full-screen and drawn over the
 whole screen, consuming all touches. Paused: `PauseOverlay` with three buttons ("Resume",

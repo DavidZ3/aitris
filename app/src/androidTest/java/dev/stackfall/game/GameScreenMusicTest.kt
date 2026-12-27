@@ -125,7 +125,7 @@ class GameScreenMusicTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 if (shown) {
-                    GameScreen(viewModel = viewModel, createMusic = ::fakeFocusMusic)
+                    GameScreen(onQuit = {}, viewModel = viewModel, createMusic = ::fakeFocusMusic)
                 }
             }
         }

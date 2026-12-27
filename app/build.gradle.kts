@@ -96,3 +96,34 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
 }
+
+// Device tasks act on every attached device unless ANDROID_SERIAL is set, and a connected run
+// uninstalls the app afterwards. Refuse to run them unless the target is an emulator.
+// `./gradlew :app:guardedDeviceTasks` lists what this covers.
+fun isDeviceTask(name: String): Boolean =
+    listOf("connected", "device", "install", "uninstall").any { name.startsWith(it) }
+
+tasks.matching { isDeviceTask(it.name) }.configureEach {
+    val serial = providers.environmentVariable("ANDROID_SERIAL").orElse("")
+    val allowed = providers.gradleProperty("airis.allowDevice").map { it == "true" }.orElse(false)
+    // AGP's --serial option on connected tasks takes precedence over ANDROID_SERIAL.
+    val serialOption = gradle.startParameter.taskRequests.any { request ->
+        request.args.any { it.startsWith("--serial") }
+    }
+    doFirst {
+        if (!allowed.get() && (serialOption || !Regex("emulator-\\d+").matches(serial.get()))) {
+            throw GradleException(
+                "Set ANDROID_SERIAL=emulator-NNNN (tools/emulator_slot.sh prints it). " +
+                    "Device tasks never run unpinned, so the owner's phone is never touched." +
+                    if (serialOption) " The --serial option is not allowed." else "",
+            )
+        }
+    }
+}
+
+tasks.register("guardedDeviceTasks") {
+    description = "Lists the device tasks that only run against an emulator."
+    group = "help"
+    val names = tasks.names.filter(::isDeviceTask).sorted()
+    doLast { names.forEach(::println) }
+}

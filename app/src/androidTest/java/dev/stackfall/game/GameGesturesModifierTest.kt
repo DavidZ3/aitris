@@ -188,21 +188,39 @@ class GameGesturesModifierTest {
         composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // The only fast stretch is between the two batched points, 60 px in 50 ms. Fed with the
-        // time of the current point, the same positions are a slow drag and never hard-drop.
+        // A slow drag, 9 px every 40 ms (225 dp/s), mostly in batched points. Fed with the time of
+        // the current point, or dropped, the same positions look like a flick after a rest.
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
             down(center)
+            updatePointerTo(0, center + Offset(0f, 45f))
             moveWithHistory(
-                relativeHistoricalTimes = listOf(-100L, -50L),
-                historicalCoordinates = listOf(center, center + Offset(0f, 60f)),
-                delayMillis = 400,
+                relativeHistoricalTimes = listOf(-160L, -120L, -80L, -40L),
+                historicalCoordinates = listOf(9f, 18f, 27f, 36f).map { center + Offset(0f, it) },
+                delayMillis = 200,
             )
-            moveTo(center + Offset(0f, 70f), delayMillis = 0)
             up()
         }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop), recorded)
+        assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
+    }
+
+    @Test
+    fun sidewaysSwipeThatStartsSteeplyUpMovesAndDoesNotHold() {
+        setHost(width = HOST_WIDTH, density = 1f)
+        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
+            down(center)
+            for (offset in listOf(Offset(7f, -11f), Offset(16f, -22f), Offset(30f, -32f), Offset(50f, -40f), Offset(75f, -45f))) {
+                moveTo(center + offset, delayMillis = 16)
+            }
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertEquals(rightMoves(count = 2), recorded)
     }
 
     @Test
@@ -296,8 +314,11 @@ class GameGesturesModifierTest {
     }
 
     private fun androidx.compose.ui.test.TouchInjectionScope.dragDown(px: Float, durationMs: Long) {
+        // Points every 25 ms: one long move would read as a rest followed by a flick.
         down(center)
-        moveTo(center + Offset(0f, px), delayMillis = durationMs)
+        for (step in 1..DRAG_STEPS) {
+            moveTo(center + Offset(0f, px * step / DRAG_STEPS), delayMillis = durationMs / DRAG_STEPS)
+        }
         up()
     }
 
@@ -310,6 +331,7 @@ class GameGesturesModifierTest {
         const val SLOW_DRAG_MS = 400L
         const val FLICK_DRAG_PX = 100f
         const val FLICK_MS = 125L
+        const val DRAG_STEPS = 5
         const val INPUT_SETTLE_MS = 100L
         val HOST_WIDTH: Dp = 300.dp
         val NARROW_WIDTH: Dp = 2.dp

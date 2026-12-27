@@ -32,6 +32,7 @@ class GestureController(
     private var anchorX = 0f
     private var axis = Axis.UNDECIDED
     private var steppedSideways = false
+    private var leftSlop = false
     private var softDropStartTime: Long? = null
     private var holdEmitted = false
     private var peakSpeedDpPerS = 0f
@@ -55,9 +56,7 @@ class GestureController(
         if (holdEmitted) return emptyList()
         updatePeakSpeed(timeMs, y)
         val out = mutableListOf<Input>()
-        if (axis == Axis.UNDECIDED && hypot(x - startX, y - startY) >= TOUCH_SLOP_DP * density) {
-            axis = if (abs(x - startX) >= abs(y - startY)) Axis.HORIZONTAL else Axis.VERTICAL
-        }
+        decideAxis(x, y)
         when (axis) {
             Axis.HORIZONTAL -> horizontalMove(x, out)
             Axis.VERTICAL -> verticalMove(y, timeMs, out)
@@ -68,17 +67,21 @@ class GestureController(
 
     /**
      * Ends the gesture at ([x], [y]) and returns the inputs it produces. The gesture is over
-     * afterwards. [x] is accepted for symmetry with [onDown] and [onMove]; only [y] is used.
+     * afterwards. The lift point can decide the axis, so a swipe with few points still counts.
      */
     fun onUp(x: Float, y: Float, timeMs: Long): List<Input> {
         val out = mutableListOf<Input>()
         if (!holdEmitted) {
             updatePeakSpeed(timeMs, y)
+            decideAxis(x, y)
             if (softDropStartTime != null) out += Input.SoftDropReleased
-            if (axis == Axis.UNDECIDED && timeMs - startTime <= TAP_MAX_MS) {
-                out += if (startX < widthPx / 3f) Input.RotateCcw else Input.RotateCw
+            when (axis) {
+                Axis.HORIZONTAL -> horizontalMove(x, out)
+                Axis.VERTICAL -> liftInput(y, timeMs)?.let { out += it }
+                Axis.UNDECIDED -> if (!leftSlop && timeMs - startTime <= TAP_MAX_MS) {
+                    out += if (startX < widthPx / 3f) Input.RotateCcw else Input.RotateCw
+                }
             }
-            if (axis == Axis.VERTICAL) liftInput(y, timeMs)?.let { out += it }
         }
         reset()
         return out
@@ -89,6 +92,26 @@ class GestureController(
         val out = if (softDropStartTime != null) listOf<Input>(Input.SoftDropReleased) else emptyList()
         reset()
         return out
+    }
+
+    /**
+     * Decides the axis once, as late as possible: only when an action is due, and preferring
+     * sideways. A thumb sweeping sideways moves in an arc that often starts steeply upward, and a
+     * wrong hold costs more than a repeated swipe. Leaving the slop circle ends the tap for good.
+     */
+    private fun decideAxis(x: Float, y: Float) {
+        if (hypot(x - startX, y - startY) >= TOUCH_SLOP_DP * density) leftSlop = true
+        if (axis != Axis.UNDECIDED || !leftSlop) return
+        val sideways = abs(x - startX)
+        val up = startY - y
+        val vertical = abs(up)
+        val ratio = if (up > 0f) SIDEWAYS_PER_UP else SIDEWAYS_PER_DOWN
+        val actionDistance = (if (up > 0f) HOLD_DISTANCE_DP else SOFT_DROP_START_DP) * density
+        axis = when {
+            sideways >= FIRST_STEP_CELLS * cellWidthPx && sideways >= ratio * vertical -> Axis.HORIZONTAL
+            vertical >= actionDistance && sideways < ratio * vertical -> Axis.VERTICAL
+            else -> Axis.UNDECIDED
+        }
     }
 
     /**
@@ -154,8 +177,16 @@ class GestureController(
      * each new point is compared with the newest earlier point that is at least that much older.
      * Points older than that one can never be compared again (time only grows), so they are
      * dropped and a long hold does not collect samples.
+     *
+     * A touch screen reports nothing while the finger is still. So after a longer silence the old
+     * position counts as still held [VELOCITY_MIN_SPAN_MS] before the new point, and a rest does
+     * not dilute the flick that follows it.
      */
     private fun updatePeakSpeed(timeMs: Long, y: Float) {
+        val previous = samples.lastOrNull()
+        if (previous != null && timeMs - previous.timeMs > VELOCITY_MIN_SPAN_MS) {
+            samples.addLast(Sample(timeMs - VELOCITY_MIN_SPAN_MS, previous.y))
+        }
         val newest = Sample(timeMs, y)
         samples.addLast(newest)
         while (samples.size > 1 && timeMs - samples[1].timeMs >= VELOCITY_MIN_SPAN_MS) samples.removeFirst()
@@ -181,6 +212,7 @@ class GestureController(
     private fun reset() {
         axis = Axis.UNDECIDED
         steppedSideways = false
+        leftSlop = false
         softDropStartTime = null
         holdEmitted = false
         peakSpeedDpPerS = 0f
@@ -197,6 +229,8 @@ class GestureController(
         private const val SOFT_DROP_START_DP = 20f
         private const val FIRST_STEP_CELLS = 0.4f
         private const val STEP_CELLS = 0.75f
+        private const val SIDEWAYS_PER_UP = 0.6f
+        private const val SIDEWAYS_PER_DOWN = 0.75f
         private const val HOLD_DISTANCE_DP = 32f
         private const val FLICK_MIN_DISTANCE_DP = 28f
         private const val FLICK_MIN_VELOCITY_DP_PER_S = 300f

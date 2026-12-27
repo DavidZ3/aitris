@@ -216,6 +216,8 @@ Constants (dp values are converted with `px = dp * density`):
 | SOFT_DROP_START_DP | 20 |
 | FIRST_STEP_CELLS | 0.4 |
 | STEP_CELLS | 0.75 |
+| SIDEWAYS_PER_UP | 0.6 |
+| SIDEWAYS_PER_DOWN | 0.75 |
 | HOLD_DISTANCE_DP | 32 |
 | FLICK_MIN_DISTANCE_DP | 28 |
 | FLICK_MIN_VELOCITY_DP_PER_S | 300 |
@@ -234,12 +236,11 @@ left-third rule. `cellWidthPx` is the width of one cell of the **well** (measure
 from the Playfield's `onSizeChanged`); the horizontal step distances are multiples of it.
 
 - `onDown`: remember start point and time, `anchorX = x`, `axis = UNDECIDED`, no step taken yet,
-  soft drop not started, hold not emitted, peak speed 0, clear the samples, add the start point as the
+  soft drop not started, hold not emitted, slop not left, peak speed 0, clear the samples, add the start point as the
   first sample. Returns empty.
 - `onMove`: do nothing if Hold was emitted in this gesture. Otherwise update the peak speed with
-  the point (below). If `axis == UNDECIDED` and the straight-line distance
-  from start (`hypot(dx, dy)`) is `>= TOUCH_SLOP`, lock the axis (the checks below also run on this
-  same move): HORIZONTAL if `|dx| >= |dy|`, else VERTICAL.
+  the point (below), then decide the axis (below); the checks here also
+  run on the move that decides it.
   - HORIZONTAL, first step: once `|x - startX| >= FIRST_STEP_CELLS * cellWidthPx`, emit one step in
     that direction and set `anchorX` to that threshold point (`startX` plus or minus
     `FIRST_STEP_CELLS * cellWidthPx`), not to the finger position.
@@ -253,18 +254,34 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
     - **Soft drop (slow drop):** if `y - startY >= SOFT_DROP_START`, emit `SoftDropPressed` and
       remember the time. It lasts until the finger is lifted.
 - `onUp`: if Hold was emitted, emit nothing and reset. Otherwise update the peak speed with the
-  lift point, then in this order:
+  lift point and decide the axis with it (so a swipe with few points still counts), then in this
+  order:
   1. If soft drop started, emit `SoftDropReleased`.
-  2. If `axis == UNDECIDED` and `timeMs - startTime <= TAP_MAX_MS`: emit `RotateCcw` if
+  2. If the finger never left the slop circle (the lift point included) and
+     `timeMs - startTime <= TAP_MAX_MS`: emit `RotateCcw` if
      `startX < widthPx / 3`, else `RotateCw`.
-  3. If `axis == VERTICAL`: emit `Hold` if soft drop never started and `startY - y >= HOLD_DISTANCE`
+  3. If `axis == HORIZONTAL`: emit the steps the lift point reaches, as in `onMove`.
+  4. If `axis == VERTICAL`: emit `Hold` if soft drop never started and `startY - y >= HOLD_DISTANCE`
      (the lift can be the first point past the distance). Otherwise emit `HardDrop` if all hold:
      - `y - startY >= FLICK_MIN_DISTANCE`;
      - the gesture's speed (peak speed, below) `>= FLICK_MIN_VELOCITY`;
      - soft drop started less than `SOFT_DROP_COMMIT_MS` ago, or never. A drop held longer is a
        slow drop (swipe and hold), and its lift never hard-drops, however fast the gesture was.
-  4. Reset state (the gesture is over; a later `onCancel` emits nothing).
+  5. Reset state (the gesture is over; a later `onCancel` emits nothing).
 - `onCancel`: emit `SoftDropReleased` if soft drop started; reset state.
+- **Deciding the axis.** Once the straight-line distance from the start (`hypot(dx, dy)`) has
+  reached `TOUCH_SLOP`, the gesture is no longer a tap, even if the finger comes back. From then on,
+  while the axis is undecided, take `sideways = |x - startX|`, `vertical = |y - startY|`, and
+  `ratio = SIDEWAYS_PER_UP` when the point is above the start (`y < startY`), else
+  `SIDEWAYS_PER_DOWN`:
+  - HORIZONTAL if `sideways >= FIRST_STEP_CELLS * cellWidthPx` and `sideways >= ratio * vertical`.
+    The first step fires on the same point.
+  - VERTICAL if `sideways < ratio * vertical` and `vertical` has reached the distance of its action:
+    `HOLD_DISTANCE` above the start, `SOFT_DROP_START` below it. Hold or soft drop fires on the
+    same point.
+  - Otherwise still undecided, and nothing is emitted.
+
+  Once decided, the axis stays for the rest of the gesture.
 - **Peak speed** (downward, dp/s): the largest mean speed over any stretch of the gesture that lasts
   at least `VELOCITY_MIN_SPAN_MS`, from touch-down to lift. It is computed as points arrive: each new
   point (`t`, `y`) is compared with the newest earlier point (`t0`, `y0`) that is at least 40 ms
@@ -272,6 +289,9 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
   raises it). Samples older than that point can be dropped, so a long hold does not collect them.
   If the whole gesture, touch-down to lift, is shorter than 40 ms, use the mean from the first
   point to the lift instead. Zero elapsed time gives 0.
+  **After a silence:** a touch screen reports nothing while the finger is still. So when a point
+  arrives more than 40 ms after the previous one, first add the previous position again with the
+  time `t - 40`, then the new point. A rest therefore does not dilute the flick that follows it.
 
 A misfired hard drop costs the player a piece, and a missed one costs a retry. Time held (the commit
 rule) is what separates a slow drop from a hard drop; the speed test only filters out slow drags.

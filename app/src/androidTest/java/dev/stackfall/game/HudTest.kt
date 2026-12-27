@@ -128,7 +128,11 @@ class HudTest {
         for (value in values) {
             val layout = layoutOf(value)
             assertEquals("line count of $value", 1, layout.lineCount)
-            assertTrue("$value is clipped", !layout.didOverflowWidth)
+            // Not didOverflowWidth: with softWrap = false the layout result read from semantics
+            // reports the full constraint as its paragraph width, so it is true for text that fits.
+            val needed = layout.multiParagraph.intrinsics.maxIntrinsicWidth
+            val width = composeRule.onNodeWithText(value).fetchSemanticsNode().size.width
+            assertTrue("$value is clipped: needs $needed px, has $width", needed <= width + 1f)
         }
         for (text in values + listOf("SCORE", "LEVEL", "LINES")) {
             val node = composeRule.onNodeWithText(text).fetchSemanticsNode()

@@ -3,6 +3,7 @@ package dev.stackfall.game
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,8 +17,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 /**
  * Hides the status and navigation bars while this composable is shown, and shows them again when it
  * leaves. A swipe from a screen edge brings them back for a moment. They are hidden again whenever
- * the window regains focus (after Home, screen off or a dialog). Does nothing when the context does
- * not belong to an activity. See APP.md section 6.
+ * the window regains focus (after Home, screen off or a dialog). While one screen replaces another,
+ * both can call this for a moment: the bars come back only when the last caller leaves. Does nothing
+ * when the context does not belong to an activity. See APP.md section 6.
  */
 @Composable
 internal fun HideSystemBars() {
@@ -28,12 +30,24 @@ internal fun HideSystemBars() {
 
     DisposableEffect(controller) {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
+        holders[window] = (holders[window] ?: 0) + 1
+        onDispose {
+            val others = holders.getValue(window) - 1
+            if (others > 0) {
+                holders[window] = others
+            } else {
+                holders.remove(window)
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
     }
     LaunchedEffect(controller, focused) {
         if (focused) controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 }
+
+/** How many [HideSystemBars] are composed per window. Main thread only; empty entries are removed. */
+private val holders = mutableMapOf<Window, Int>()
 
 /** The activity this context is, or wraps. */
 private tailrec fun Context.findActivity(): Activity? = when (this) {

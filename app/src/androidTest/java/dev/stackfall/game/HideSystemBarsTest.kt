@@ -4,16 +4,22 @@ import android.app.Dialog
 import android.view.ContextThemeWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.MainActivity
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.assertSystemBarsStayHidden
 import dev.stackfall.awaitSystemBars
 import dev.stackfall.startGameFromMenu
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
@@ -32,7 +38,10 @@ class HideSystemBarsTest {
         composeRule.awaitSystemBars(composeRule.activity, visible = true)
     }
 
-    /** The app is dark, so light bar icons, also while the system theme is light. */
+    /**
+     * The app is dark, so it asks for light bar icons. This can only fail on a device in light mode
+     * (the emulator's default): in dark mode the system style gives light icons too.
+     */
     @Test
     fun barIconsAreLight() {
         val window = composeRule.activity.window
@@ -49,6 +58,20 @@ class HideSystemBarsTest {
         composeRule.startGameFromMenu()
 
         composeRule.awaitSystemBars(composeRule.activity, visible = false)
+    }
+
+    /** With the default behavior a swipe would bring the bars back to stay. */
+    @Test
+    fun aSwipeShowsTheBarsOnlyForAMoment() {
+        composeRule.startGameFromMenu()
+        composeRule.awaitSystemBars(composeRule.activity, visible = false)
+        val window = composeRule.activity.window
+
+        val behavior = composeRule.runOnUiThread {
+            WindowCompat.getInsetsController(window, window.decorView).systemBarsBehavior
+        }
+
+        assertEquals(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE, behavior)
     }
 
     @Test
@@ -90,6 +113,27 @@ class HideSystemBarsTest {
 class HideSystemBarsContextTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    /** Two screens overlap during a transition: the one that leaves must not show the bars. */
+    @Test
+    fun barsStayHiddenUntilTheLastCallerLeaves() {
+        var first by mutableStateOf(true)
+        var second by mutableStateOf(false)
+        composeRule.setContent {
+            if (first) HideSystemBars()
+            if (second) HideSystemBars()
+        }
+        composeRule.awaitSystemBars(composeRule.activity, visible = false)
+        second = true
+        composeRule.waitForIdle()
+
+        first = false
+        composeRule.waitForIdle()
+
+        composeRule.assertSystemBarsStayHidden(composeRule.activity)
+        second = false
+        composeRule.awaitSystemBars(composeRule.activity, visible = true)
+    }
 
     @Test
     fun hidesTheBarsOfAWrappedActivity() {

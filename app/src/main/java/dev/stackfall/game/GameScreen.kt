@@ -146,7 +146,7 @@ fun GameScreen(
 
 /** HOLD on the left, the HUD in the middle and the next pieces on the right. */
 @Composable
-private fun TopBar(snapshot: GameSnapshot, palette: Palette, modifier: Modifier = Modifier) {
+internal fun TopBar(snapshot: GameSnapshot, palette: Palette, modifier: Modifier = Modifier) {
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

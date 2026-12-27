@@ -7,6 +7,7 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.Modifier
@@ -15,7 +16,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -27,6 +31,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import dev.stackfall.MainActivity
@@ -205,7 +211,8 @@ class GameScreenSizeTest {
         show(384.dp, 774.dp)
 
         val bar = composeRule.rectOf(TOP_BAR_TAG)
-        assertEquals("top padding", 8f, bar.top / density, 1f)
+        // Relative to the box: on a screen smaller than the box, the box starts above the window.
+        assertEquals("top padding", 8f, (bar.top - composeRule.rectOf("screen").top) / density, 1f)
         assertEquals("top bar height", 60f, bar.height / density, 1f)
         assertEquals("spacing", 8f, (composeRule.rectOf(GESTURE_AREA_TAG).top - bar.bottom) / density, 1f)
         val sizes = listOf(44f, 44f, 30f, 30f)
@@ -215,6 +222,28 @@ class GameScreenSizeTest {
             assertEquals("height of $tag", size, preview.height / density, 1f)
             assertEquals("$tag sits on the bottom of the bar", bar.bottom, preview.bottom, 1f)
         }
+    }
+
+    /** The bars are hidden, so only the cutout inset keeps the top bar clear of a camera hole. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun topBarStaysBelowADisplayCutout() {
+        val cutout = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, CUTOUT_PX, 0, 0))
+            .build()
+        composeRule.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(cutout)) {
+                Box(Modifier.fillMaxSize().testTag("screen")) {
+                    GameScreen(onQuit = {})
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(SETTLE_MS)
+        density = composeRule.density.density
+
+        val top = composeRule.rectOf(TOP_BAR_TAG).top - composeRule.rectOf("screen").top
+
+        assertEquals(CUTOUT_PX + 8f * density, top, 1f)
     }
 
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.Q)
@@ -254,6 +283,7 @@ class GameScreenSizeTest {
     }
 
     private companion object {
+        const val CUTOUT_PX = 120
         const val SETTLE_MS = 100L
     }
 }

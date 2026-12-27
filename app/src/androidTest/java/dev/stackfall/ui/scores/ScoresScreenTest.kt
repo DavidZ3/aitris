@@ -1,0 +1,238 @@
+package dev.stackfall.ui.scores
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.stackfall.data.HighScore
+import dev.stackfall.data.HighScoreRepository
+import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.dataStore
+import dev.stackfall.ui.theme.DuskPalette
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.TimeZone
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The High scores screen on its own, with a fake store: the empty state, the rows, the date in the
+ * device's time zone and the Back button. The time zone is set far from UTC, so a date formatted
+ * in UTC shows the wrong day.
+ */
+class ScoresScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var originalZone: TimeZone
+
+    private class FakeStore(initial: List<HighScore> = emptyList()) : HighScoreStore {
+        override val scores = MutableStateFlow(initial)
+
+        override suspend fun submit(score: HighScore): Int? = error("the screen must not submit")
+    }
+
+    @Before
+    fun setZoneAheadOfUtc() {
+        originalZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Kiritimati"))
+    }
+
+    @After
+    fun restoreZone() {
+        TimeZone.setDefault(originalZone)
+    }
+
+    private fun epochAt(month: Int, day: Int, hour: Int): Long =
+        LocalDateTime.of(2026, month, day, hour, 30)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+
+    /** Three scores whose values are all different, so a swapped column shows. */
+    private fun threeScores() = listOf(
+        HighScore(score = 3_000_000_000L, level = 12, lines = 115, epochMillis = epochAt(3, 5, 0)),
+        HighScore(score = 4200, level = 4, lines = 31, epochMillis = epochAt(11, 30, 23)),
+        HighScore(score = 700, level = 2, lines = 9, epochMillis = epochAt(1, 1, 0)),
+    )
+
+    private fun tenScores() = (1..10).map {
+        HighScore(score = (11 - it) * 100L, level = it, lines = it * 3, epochMillis = epochAt(6, it, 12))
+    }
+
+    /** The texts of each composed row, top row first as the semantics tree lists them. */
+    private fun rowTexts(): List<List<String>> =
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).fetchSemanticsNodes().map { node ->
+            node.config[SemanticsProperties.Text].map { it.text }
+        }
+
+    private fun styleOf(text: String): TextStyle {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(text).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        return layouts.first().layoutInput.style
+    }
+
+    @Test
+    fun emptyListShowsNoScoresYet() {
+        composeRule.setContent { ScoresScreen(onBack = {}, store = FakeStore()) }
+
+        composeRule.onNodeWithText("High scores").assertIsDisplayed()
+        composeRule.onNodeWithText("No scores yet").assertIsDisplayed()
+        composeRule.onNodeWithText("Back").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(0)
+    }
+
+    @Test
+    fun rowsShowRankScoreLevelLinesAndLocalDateInStoreOrder() {
+        composeRule.setContent { ScoresScreen(onBack = {}, store = FakeStore(threeScores())) }
+
+        assertEquals(
+            listOf(
+                listOf("1.", "3000000000", "L12", "115 lines", "2026-03-05"),
+                listOf("2.", "4200", "L4", "31 lines", "2026-11-30"),
+                listOf("3.", "700", "L2", "9 lines", "2026-01-01"),
+            ),
+            rowTexts(),
+        )
+        composeRule.onNodeWithText("No scores yet").assertDoesNotExist()
+    }
+
+    @Test
+    fun rowsAreStackedTopToBottomWithColumnsLeftToRight() {
+        composeRule.setContent { ScoresScreen(onBack = {}, store = FakeStore(threeScores())) }
+
+        val rows = composeRule.onAllNodesWithTag(SCORE_ROW_TAG).fetchSemanticsNodes()
+        assertTrue(rows[0].boundsInRoot.bottom <= rows[1].boundsInRoot.top)
+        assertTrue(rows[1].boundsInRoot.bottom <= rows[2].boundsInRoot.top)
+
+        val cells = listOf("2.", "4200", "L4", "31 lines", "2026-11-30").map {
+            composeRule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        }
+        cells.zipWithNext().forEach { (left, right) ->
+            assertTrue("columns overlap or are out of order: $cells", left.right <= right.left)
+        }
+    }
+
+    @Test
+    fun rowsAppearWhenTheStoreEmitsAfterTheEmptyState() {
+        val store = FakeStore()
+        composeRule.setContent { ScoresScreen(onBack = {}, store = store) }
+        composeRule.onNodeWithText("No scores yet").assertExists()
+
+        store.scores.value = threeScores()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("No scores yet").assertDoesNotExist()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(3)
+    }
+
+    @Test
+    fun tenRowsScrollToTheLastWhileBackStaysOnScreen() {
+        composeRule.setContent {
+            Box(Modifier.size(width = 320.dp, height = 280.dp)) {
+                ScoresScreen(onBack = {}, store = FakeStore(tenScores()))
+            }
+        }
+        composeRule.onNodeWithText("Back").assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction()).performScrollToIndex(9)
+
+        composeRule.onNodeWithText("10.", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Back").assertIsDisplayed()
+        composeRule.onNodeWithText("High scores").assertIsDisplayed()
+    }
+
+    @Test
+    fun backCallsOnBackOncePerClick() {
+        var backs = 0
+        composeRule.setContent { ScoresScreen(onBack = { backs++ }, store = FakeStore(threeScores())) }
+        composeRule.runOnIdle { assertEquals(0, backs) }
+
+        composeRule.onNodeWithText("Back").performClick()
+
+        composeRule.runOnIdle { assertEquals(1, backs) }
+    }
+
+    @Test
+    fun backCallsOnBackFromTheEmptyState() {
+        var backs = 0
+        composeRule.setContent { ScoresScreen(onBack = { backs++ }, store = FakeStore()) }
+
+        composeRule.onNodeWithText("Back").performClick()
+
+        composeRule.runOnIdle { assertEquals(1, backs) }
+    }
+
+    @Test
+    fun usesDuskColorsAndTitleSize() {
+        composeRule.setContent { ScoresScreen(onBack = {}, store = FakeStore()) }
+
+        assertEquals(28.sp, styleOf("High scores").fontSize)
+        assertEquals(DuskPalette.text, styleOf("High scores").color)
+        assertEquals(DuskPalette.textMuted, styleOf("No scores yet").color)
+        val pixels = composeRule.onRoot().captureToImage().toPixelMap()
+        assertEquals(DuskPalette.background, pixels[1, 1])
+    }
+
+    /** Without a store argument the screen reads the app's own DataStore. */
+    @Test
+    fun withoutAStoreArgumentShowsTheSavedScores() {
+        val dataStore = InstrumentationRegistry.getInstrumentation().targetContext.dataStore
+        val key = stringPreferencesKey("high_scores")
+        val saved = runBlocking { withTimeout(TIMEOUT_MILLIS) { dataStore.data.first()[key] } }
+        try {
+            runBlocking {
+                withTimeout(TIMEOUT_MILLIS) {
+                    dataStore.edit { it.remove(key) }
+                    HighScoreRepository(dataStore)
+                        .submit(HighScore(score = 86420, level = 7, lines = 64, epochMillis = epochAt(3, 5, 0)))
+                }
+            }
+            composeRule.setContent { ScoresScreen(onBack = {}) }
+
+            composeRule.waitUntil(TIMEOUT_MILLIS) {
+                composeRule.onAllNodesWithTag(SCORE_ROW_TAG).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(listOf(listOf("1.", "86420", "L7", "64 lines", "2026-03-05")), rowTexts())
+        } finally {
+            runBlocking {
+                withTimeout(TIMEOUT_MILLIS) {
+                    dataStore.edit { if (saved == null) it.remove(key) else it[key] = saved }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 10_000L
+    }
+}

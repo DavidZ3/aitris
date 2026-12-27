@@ -202,7 +202,7 @@ class TSpinGameTest {
     }
 
     @Test
-    fun aSlideToTheWallAfterTheRotationDisqualifies() {
+    fun autoRepeatStepsAfterTheRotationDisqualify() {
         val game = newGame(pillars)
         game.restInPillarsAsSpawn()
         game.send(Input.MoveRightPressed, ms = 400)
@@ -306,6 +306,129 @@ class TSpinGameTest {
 
         assertEquals(GameEvent.HardDropped(0), result.events[0])
         assertEquals(emptyList(), result.tSpins())
+    }
+
+    /** Rows 0..7 filled except column 9 (so no row is full) and the cells of [pieces]. */
+    private fun solidExcept(vararg pieces: ActivePiece): String {
+        val free = pieces.flatMap { it.cells() }.toSet()
+        return (Board.HEIGHT - 1 downTo 0).joinToString("\n") { y ->
+            String(CharArray(Board.WIDTH) { x -> if (y < 8 && x < 9 && Cell(x, y) !in free) '#' else '.' })
+        }
+    }
+
+    /**
+     * A PLAYING game with instant auto-repeat (arrMs = 0) holding [piece] on [boardText], last action a
+     * rotation that used [kickIndex].
+     */
+    private fun rotatedOn(boardText: String, piece: ActivePiece, kickIndex: Int = 0, holdAvailable: Boolean = true): Game {
+        val game = newGame(pillars)
+        game.pause()
+        val original = game.save()
+        val saved = original.copy(
+            config = original.config.copy(arrMs = 0),
+            boardText = boardText,
+            active = piece,
+            holdAvailable = holdAvailable,
+            lowestY = piece.y,
+            lastActionWasRotation = true,
+            lastKickIndex = kickIndex,
+        )
+        return Game.restore(saved).also { it.resume() }
+    }
+
+    /** A T at SPAWN (3,1) that cannot move or rotate: locking it now is a full T-spin. */
+    private fun walledIn(kickIndex: Int = 0, holdAvailable: Boolean = true): Game {
+        val piece = ActivePiece(PieceType.T, Rotation.SPAWN, 3, 1)
+        return rotatedOn(solidExcept(piece), piece, kickIndex, holdAvailable)
+    }
+
+    @Test
+    fun theKickIndexIsThatOfTheLatestRotationEvenWhenItIsZero() {
+        val game = newGame(fallSlot)
+        game.rotateInTheAir()
+        game.send(Input.SoftDropPressed, ms = 900)
+        game.send(Input.SoftDropReleased)
+        game.pause()
+        val restored = Game.restore(game.save().copy(lastKickIndex = 4))
+        restored.resume()
+
+        restored.send(Input.RotateCcw, Input.RotateCw)
+
+        assertEquals(0, restored.save().lastKickIndex)
+        assertEquals(listOf(GameEvent.TSpin(TSpinKind.MINI, 0)), restored.send(Input.HardDrop).tSpins())
+    }
+
+    @Test
+    fun aRotationThatDoesNotFitKeepsTheFlagAndTheKickIndex() {
+        val game = walledIn(kickIndex = 3)
+
+        assertEquals(emptyList(), game.send(Input.RotateCw, Input.RotateCcw).events)
+
+        assertTrue(game.save().lastActionWasRotation)
+        assertEquals(3, game.save().lastKickIndex)
+        assertEquals(listOf(GameEvent.TSpin(TSpinKind.FULL, 0)), game.send(Input.HardDrop).tSpins())
+    }
+
+    @Test
+    fun anInstantSlideThatCannotMoveKeepsTheTSpin() {
+        val game = walledIn()
+
+        assertEquals(emptyList(), game.send(Input.MoveLeftPressed, ms = 400).events)
+        game.send(Input.MoveLeftReleased)
+
+        assertEquals(listOf(GameEvent.TSpin(TSpinKind.FULL, 0)), game.send(Input.HardDrop).tSpins())
+    }
+
+    @Test
+    fun anInstantSlideThatMovesClearsTheRotationFlag() {
+        val game = Game(GameConfig(seed = seed, arrMs = 0))
+        game.start()
+        // The press steps once; the rotation comes after it, so only the slide at DAS can clear the flag.
+        game.send(Input.MoveRightPressed)
+        game.send(Input.RotateCw)
+        val rotatedAt = game.active()
+        assertTrue(game.save().lastActionWasRotation)
+
+        game.send(ms = game.config.dasMs.toLong())
+
+        assertTrue(game.active().x > rotatedAt.x)
+        assertEquals(rotatedAt.y, game.active().y)
+        assertFalse(game.save().lastActionWasRotation)
+    }
+
+    @Test
+    fun aHardDropOfOneRowClearsTheRotationFlag() {
+        val resting = ActivePiece(PieceType.T, Rotation.RIGHT, 3, 1)
+        val raised = ActivePiece(PieceType.T, Rotation.RIGHT, 3, 2)
+        val board = solidExcept(resting, raised)
+        assertEquals(TSpinKind.MINI, TSpinDetector.detect(Board.fromText(board), resting, true, 0))
+        val game = rotatedOn(board, raised)
+
+        val result = game.send(Input.HardDrop)
+
+        assertEquals(GameEvent.HardDropped(1), result.events[0])
+        assertEquals(emptyList(), result.tSpins())
+    }
+
+    @Test
+    fun aRefusedHoldKeepsTheTSpin() {
+        val game = walledIn(holdAvailable = false)
+
+        assertEquals(emptyList(), game.send(Input.Hold).events)
+
+        assertEquals(listOf(GameEvent.TSpin(TSpinKind.FULL, 0)), game.send(Input.HardDrop).tSpins())
+    }
+
+    @Test
+    fun thePieceSpawnedAfterALockStartsWithNoRotationAndKickZero() {
+        val game = walledIn(kickIndex = 3)
+
+        val result = game.send(Input.HardDrop)
+
+        assertTrue(result.events.last() is GameEvent.Spawned)
+        game.pause()
+        assertFalse(game.save().lastActionWasRotation)
+        assertEquals(0, game.save().lastKickIndex)
     }
 
     @Test

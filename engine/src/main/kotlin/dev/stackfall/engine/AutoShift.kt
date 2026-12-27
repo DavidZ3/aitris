@@ -56,6 +56,7 @@ class AutoShift(val dasMs: Int = 170, val arrMs: Int = 50) {
             elapsedMs = 0
         } else {
             active = null
+            elapsedMs = 0
         }
     }
 

@@ -1,7 +1,8 @@
 package dev.stackfall.engine
 
 import java.lang.reflect.Modifier
-import java.util.Arrays
+import java.util.Collections
+import java.util.IdentityHashMap
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -86,48 +87,127 @@ class SaveRestoreTest {
      */
     private val stateAllowList = mapOf(
         "Game.events" to "output buffer holding the events of the last tick, not game state",
-        "Game.autoShift.elapsedMs" to "left over after a release leaves no direction active; step() reads it only while a direction is active, and press() and release() reset it before that",
     )
 
     /**
-     * Compares every instance field of [expected] and [actual], recursing into engine classes and
-     * comparing everything else by value (arrays by content). The failure names the field path.
+     * Compares the private state of [expected] and [actual] by reflection, and fails loudly on anything it
+     * cannot inspect. It walks every instance field of each engine object (including fields inherited from
+     * superclasses and captured variables of lambdas and anonymous objects), the elements of arrays and
+     * collections, and the outer instance of inner classes (compared through the outer object). Other values
+     * (strings, numbers, enums, library objects) are compared with `equals`. Each object is walked once, so
+     * shared references and cycles are fine. Static fields are skipped: both games share them, so they cannot
+     * hold per-game state (PIT adds a static, non-final coverage probe to each class). Not covered: values
+     * whose `equals` ignores their state.
      */
-    private fun assertSameState(expected: Any?, actual: Any?, path: String, where: String) {
+    private fun assertSameState(expected: Any?, actual: Any?, path: String, where: String, visited: MutableSet<Any>) {
         if (path in stateAllowList) return
         val message = "state differs at $path, $where"
-        if (expected == null || actual == null || !isEngineObject(expected)) {
-            if (expected != null && expected.javaClass.isArray) {
-                assertTrue(Arrays.deepEquals(arrayOf(expected), arrayOf(actual)), message)
-            } else {
-                assertEquals(expected, actual, message)
+        if (expected == null || actual == null) {
+            assertEquals(expected, actual, message)
+            return
+        }
+        if (expected.javaClass.isArray) {
+            assertTrue(actual.javaClass.isArray, message)
+            val size = java.lang.reflect.Array.getLength(expected)
+            assertEquals(size, java.lang.reflect.Array.getLength(actual), message)
+            for (i in 0 until size) {
+                val left = java.lang.reflect.Array.get(expected, i)
+                val right = java.lang.reflect.Array.get(actual, i)
+                assertSameState(left, right, "$path[$i]", where, visited)
             }
             return
         }
+        if (expected is Collection<*>) {
+            assertTrue(actual is Collection<*>, message)
+            val left = expected.toList()
+            val right = actual.toList()
+            assertEquals(left.size, right.size, message)
+            for (i in left.indices) assertSameState(left[i], right[i], "$path[$i]", where, visited)
+            return
+        }
+        if (!isEngineObject(expected)) {
+            assertEquals(expected, actual, message)
+            return
+        }
+        if (!visited.add(expected)) return
         assertEquals(expected.javaClass, actual.javaClass, message)
-        for (field in expected.javaClass.declaredFields) {
-            if (Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
-            field.isAccessible = true
-            assertSameState(field.get(expected), field.get(actual), "$path.${field.name}", where)
+        for (cls in classChain(expected.javaClass)) {
+            for (field in cls.declaredFields) {
+                if (Modifier.isStatic(field.modifiers)) continue
+                if (field.name == "this\$0") continue
+                field.isAccessible = true
+                assertSameState(field.get(expected), field.get(actual), "$path.${field.name}", where, visited)
+            }
         }
     }
+
+    private fun classChain(start: Class<*>): List<Class<*>> =
+        generateSequence(start) { it.superclass }.takeWhile { it != Any::class.java }.toList()
 
     private fun isEngineObject(value: Any): Boolean =
         value.javaClass.name.startsWith("dev.stackfall.engine.") && value !is Enum<*>
 
+    /** What the checkpoint test has reached, so its guards can check that each kind of state really occurred. */
+    private class Coverage {
+        var compared = 0
+        var rotationFlag = 0
+        var gravityRemainder = 0
+        var liftedPiece = 0
+        var linesCleared = 0
+        var levelTwo = 0
+        var comboOfOneOrMore = 0
+        var backToBack = 0
+        var kick = 0
+
+        fun record(saved: SavedGame) {
+            if (saved.lastActionWasRotation) rotationFlag++
+            if (saved.gravityAccumulator != 0.0) gravityRemainder++
+            saved.active?.let { if (saved.lowestY != it.y) liftedPiece++ }
+            if (saved.lines > 0) linesCleared++
+            if (saved.level > 1) levelTwo++
+            if (saved.combo >= 1) comboOfOneOrMore++
+            if (saved.backToBack) backToBack++
+            if (saved.lastKickIndex != 0) kick++
+        }
+    }
+
     /**
-     * Saves after every entry 1..340 of two scripts (seed 99 and seed 2; each game is rebuilt from the
-     * start). Seed 99 saves right after many rotations, holds and moves. Seed 2 saves while pieces are
-     * lifted above their lowest row. At each checkpoint the saved state and the full private state of
-     * both games must match, and then both games must give identical results for the next 60 entries
-     * (which fit in the 400-entry script).
+     * Pauses [original], checks the saved state and the private state of a restored copy against it, and
+     * then runs both games through [continuation], which must give identical snapshots and events.
+     */
+    private fun checkRestoreAt(
+        original: Game,
+        continuation: List<Pair<Long, List<Input>>>,
+        where: String,
+        coverage: Coverage,
+    ) {
+        original.pause()
+        val saved = original.save()
+        val restored = Game.restore(saved)
+        assertEquals(saved, restored.save(), "saved state differs at $where")
+        assertSameState(original, restored, "Game", where, Collections.newSetFromMap(IdentityHashMap()))
+        coverage.record(saved)
+        original.resume()
+        restored.resume()
+        for ((dt, inputs) in continuation) {
+            val a = original.tick(dt, inputs)
+            val b = restored.tick(dt, inputs)
+            assertEquals(a.snapshot, b.snapshot, "snapshot differs at $where")
+            assertEquals(a.events, b.events, "events differ at $where")
+        }
+        coverage.compared++
+    }
+
+    /**
+     * Saves after every entry 1..340 of two scripts (seed 99 and seed 2; each game is rebuilt from the start),
+     * and at four fixture states that the scripts never reach: after a double and after a quad (lines cleared,
+     * level 2, combo, back-to-back), and right after a kicked rotation. Seed 99 saves after many rotations,
+     * holds and moves; seed 2 saves while pieces are lifted above their lowest row. Each checkpoint compares
+     * the saved state and the full private state of both games, then runs both for 60 more entries.
      */
     @Test
     fun restoreAtManyCheckpointsContinuesIdentically() {
-        var compared = 0
-        var rotationFlagSeen = 0
-        var gravityRemainderSeen = 0
-        var liftedSeen = 0
+        val coverage = Coverage()
         for (seed in listOf(99L, 2L)) {
             val script = scriptedInputs(seed, 400)
             for (checkpoint in 1..340) {
@@ -135,32 +215,33 @@ class SaveRestoreTest {
                 original.start()
                 playFor(original, script.take(checkpoint))
                 if (original.status != GameStatus.PLAYING) continue
-
-                original.pause()
-                val saved = original.save()
-                val restored = Game.restore(saved)
                 val where = "seed $seed, checkpoint $checkpoint"
-                assertEquals(saved, restored.save(), "saved state differs at $where")
-                assertSameState(original, restored, "Game", where)
-                if (saved.lastActionWasRotation) rotationFlagSeen++
-                if (saved.gravityAccumulator != 0.0) gravityRemainderSeen++
-                saved.active?.let { if (saved.lowestY != it.y) liftedSeen++ }
-
-                original.resume()
-                restored.resume()
-                for ((dt, inputs) in script.drop(checkpoint).take(60)) {
-                    val a = original.tick(dt, inputs)
-                    val b = restored.tick(dt, inputs)
-                    assertEquals(a.snapshot, b.snapshot, "snapshot differs at $where")
-                    assertEquals(a.events, b.events, "events differ at $where")
-                }
-                compared++
+                checkRestoreAt(original, script.drop(checkpoint).take(60), where, coverage)
             }
         }
-        assertTrue(compared >= 30, "only $compared checkpoints were compared")
-        assertTrue(rotationFlagSeen > 0, "no compared checkpoint had lastActionWasRotation set")
-        assertTrue(gravityRemainderSeen > 0, "no compared checkpoint had a nonzero gravity remainder")
-        assertTrue(liftedSeen > 0, "no compared checkpoint had a piece above its lowest row")
+        checkRestoreAt(playToFirstQuad(), scriptedInputs(7, 60), "after the first quad", coverage)
+        checkRestoreAt(playToSecondQuad(), scriptedInputs(8, 60), "after the second quad", coverage)
+        checkRestoreAt(kickedGame(), scriptedInputs(9, 60), "after a kicked rotation", coverage)
+
+        assertTrue(coverage.compared >= 30, "only ${coverage.compared} checkpoints were compared")
+        assertTrue(coverage.rotationFlag > 0, "no compared checkpoint had lastActionWasRotation set")
+        assertTrue(coverage.gravityRemainder > 0, "no compared checkpoint had a nonzero gravity remainder")
+        assertTrue(coverage.liftedPiece > 0, "no compared checkpoint had a piece above its lowest row")
+        assertTrue(coverage.linesCleared > 0, "no compared checkpoint had lines cleared")
+        assertTrue(coverage.levelTwo > 0, "no compared checkpoint was at level 2 or higher")
+        assertTrue(coverage.comboOfOneOrMore > 0, "no compared checkpoint had a combo of at least 1")
+        assertTrue(coverage.backToBack > 0, "no compared checkpoint had back-to-back active")
+        assertTrue(coverage.kick > 0, "no compared checkpoint had lastKickIndex != 0")
+    }
+
+    /** The lifted-piece board of [restoredLowestRowBelowALiftedPieceKeepsTheResetCount], after its kicked rotation. */
+    private fun kickedGame(): Game {
+        val game = Game(GameConfig(seed = 42, maxLockResets = 2), liftedBoard)
+        game.start()
+        game.tick(17000)
+        game.tick(0, listOf(Input.RotateCw))
+        assertEquals(4, game.save().lastKickIndex)
+        return game
     }
 
     @Test

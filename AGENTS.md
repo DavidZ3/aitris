@@ -71,11 +71,13 @@ Run the app only when the issue's **Verify** section asks for it. The AVD `Pixel
 exists once issue #2 is closed (it is a dependency of every issue that needs it).
 `adb` and `emulator` are not on PATH; use the full paths below.
 
-Up to three emulator slots are shared by all agents, each taken in turns with its own lock
-directory: slot 1 `/c/dev/.emulator-lock` (`emulator-5554`), slot 2 `/c/dev/.emulator-lock-2`
-(`emulator-5556`), slot 3 `/c/dev/.emulator-lock-3` (`emulator-5558`). `tools/emulator_slot.sh`
+Two emulator slots are shared by all agents, each taken in turns with its own lock
+directory: slot 1 `/c/dev/.emulator-lock` (`emulator-5554`) and slot 2 `/c/dev/.emulator-lock-2`
+(`emulator-5556`). `EMU_SLOTS` overrides the number (a third would be `.emulator-lock-3`,
+`emulator-5558`), but three busy emulators overload this machine. `tools/emulator_slot.sh`
 (Git Bash, run from your worktree root) takes whichever slot is free, boots its emulator if
-needed, and prints `SLOT=<k> SERIAL=<serial>` as the last line of its output. Use `<owner>` =
+needed, clears ANR dialogs, and prints `SLOT=<k> SERIAL=<serial>` as the last line of its output.
+Use `<owner>` =
 `issue-<number>` (no spaces). **Every `adb`, `installDebug` and `connectedDebugAndroidTest` call
 must carry the serial** (`ANDROID_SERIAL=<serial>` or `adb -s <serial>`), because the other
 slots belong to other agents. Never use the old snippet (one lock, no serial): it would run
@@ -114,8 +116,9 @@ Rules:
 - `acquire` is safe to repeat: the same owner gets the slot it already holds, so a short polling
   loop also works (`EMU_GIVE_UP_SECONDS=240 bash tools/emulator_slot.sh acquire ...`, repeat while
   the status is 3). Status 3 means no free slot in time (after 90 minutes by default: stop, say so
-  in the PR, and report it); status 4 means the emulator did not boot in 10 minutes (the lock is
-  already released). While waiting it prints each busy slot's owner line once a minute.
+  in the PR, and report it); status 4 means the emulator did not boot in 10 minutes or adb could
+  not list devices (the lock is already released). While waiting it
+  prints each busy slot's owner line once a minute.
 - `release` only removes the lock if its owner file names your owner. Release right after your last
   emulator step, even when a step failed. The emulator keeps running for the next agent (booting
   costs minutes); the owner shuts the emulators down.
@@ -132,14 +135,30 @@ Rules:
   `find app/build/outputs/androidTest-results/connected -name '*.xml' -exec cat {} + | grep -c "<testcase"`.
   Do not trust the `tests` attribute of `<testsuite>`: a reviewer saw it say tests="1" in a file that
   held 45 `<testcase>` elements. Zero testcases means redo the run.
+- Never judge a connected run by Gradle's exit code alone: on 27 December 2026 Gradle itself printed
+  `BUILD SUCCESSFUL` (exit 0) for two runs whose XML held a single failed `testRunFailed` testcase
+  ("Process crashed"). Read the result XML: testcase count and failures.
+- When a run stalls or a test times out, first look for an "Application Not Responding" dialog:
+  `"$ADB" -s <serial> shell dumpsys window | grep mCurrentFocus`. A result from a run blocked by one
+  counts neither as a pass nor as a caught mutant. `acquire` hides and dismisses these dialogs; act
+  on its `WARNING` lines.
+- "Process crashed" with a SIGABRT in ART's `Signal Catcher` thread (`Runtime::DumpForSigQuit`) is
+  an infrastructure failure: the overloaded host caused an ANR and ART aborted while dumping it.
+  Confirm with `"$ADB" -s <serial> logcat -b crash -d` (no `dev.stackfall` code frame on the
+  stack), then treat it like the next bullet.
 - "Instrumentation run failed ... Expected N tests, received M" (or "status -1") is an
   infrastructure failure. Rerun once on the same slot and report both results in the PR. Twice in a
   row is a finding.
-- Never start an emulator yourself and never `emu kill` a slot you do not hold. If the emulator of
-  the slot you hold is wedged (adb shows `offline` for over a minute), you may
+- Never start an emulator yourself, and never `emu kill` without holding that exact slot. If the
+  emulator of the slot you hold is wedged (adb shows `offline` for over a minute), you may
   `"$ADB" -s <serial> emu kill` it, then `release` and `acquire` again (the script boots whatever
   emulator is missing).
-- Slots 2 and 3 use their own AVDs `Pixel_8_API_36_b` and `Pixel_8_API_36_c`, which the script
+- After `acquire` ends with status 4 you hold no slot (the lock is released, and `ADB` is not
+  exported), so do not kill anything yet. If its message says the emulator did not finish booting,
+  take the slot again with `EMU_SKIP_BOOT=1` (the message prints the command) and check that the
+  `SLOT=` line names the same slot. Only then `emu kill` that serial, `release` and `acquire` again.
+  If it names another slot, `release` it and report.
+- Slot 2 (and a slot 3) uses its own AVD, `Pixel_8_API_36_b` (`..._c`), which the script
   creates on first use by copying the `config.ini` of `Pixel_8_API_36` (avdmanager is not
   installed; one writable AVD cannot run twice). The copy is never refreshed: after changing the
   base AVD, delete `~/.android/avd/Pixel_8_API_36_b.*` and `..._c.*`. The first boot of a new AVD

@@ -275,7 +275,7 @@ Notes:
   because the screen's seed is random.
 - `GameViewModel.advanceFrame` is `internal` so tests drive frames with exact nanosecond times
   instead of a real clock.
-- CI compiles the instrumented tests but does not run them (section 9). They run on up to three
+- CI compiles the instrumented tests but does not run them (section 9). They run on two
   shared emulator slots, each with its own lock directory, taken and released through
   `tools/emulator_slot.sh` (AGENTS.md section 4).
   A PR that adds or changes instrumented tests must pass three consecutive runs (AGENTS.md 5,

@@ -27,6 +27,10 @@ jobs:
       - name: Sound effect generator tests
         run: python3 tools/test_make_sfx.py
 
+      - name: Emulator slot script tests
+        run: bash tools/test_emulator_slot.sh
+        timeout-minutes: 3
+
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build, test, lint

@@ -1,10 +1,12 @@
 package dev.stackfall.game
 
+import android.content.Context
+import android.media.MediaPlayer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -12,6 +14,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.stackfall.engine.GameConfig
+import dev.stackfall.feedback.FakeAudioFocus
 import dev.stackfall.feedback.Music
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -94,6 +97,19 @@ class GameScreenMusicTest {
     }
 
     @Test
+    fun comingBackToAGamePausedWhileTheScreenWasGoneStaysSilent() {
+        showScreen(Lifecycle.State.RESUMED)
+        // Below STARTED the screen stops collecting the game state, so its copy still says PLAYING.
+        moveTo(Lifecycle.State.CREATED)
+        onMain { viewModel.pause() }
+
+        moveTo(Lifecycle.State.RESUMED)
+        assertFalse(onMain { music.isPlaying })
+        advanceFrames()
+        assertFalse(onMain { music.isPlaying })
+    }
+
+    @Test
     fun leavingTheScreenReleasesThePlayer() {
         showScreen(Lifecycle.State.RESUMED)
         assertTrue(onMain { music.hasPlayer })
@@ -109,12 +125,15 @@ class GameScreenMusicTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 if (shown) {
-                    GameScreen(viewModel = viewModel, createMusic = { Music(it).also { created -> music = created } })
+                    GameScreen(viewModel = viewModel, createMusic = ::fakeFocusMusic)
                 }
             }
         }
         advanceFrames()
     }
+
+    private fun fakeFocusMusic(context: Context): Music =
+        Music(context, FakeAudioFocus(), MediaPlayer::prepare).also { music = it }
 
     private fun moveTo(state: Lifecycle.State) {
         onMain { owner.registry.currentState = state }

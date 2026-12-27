@@ -64,7 +64,9 @@ fun GameScreen(
 
     // A lifecycle effect, not a composition keyed on the lifecycle state: it pauses the music inside
     // ON_PAUSE, while an app going to the background may never get another frame to recompose in.
-    // The status is read from the ViewModel, the source of truth, not from the collected copy.
+    // The status is read from the ViewModel, not from `snapshot`: the collection stops below STARTED,
+    // so on the way back that copy can still say PLAYING for a game paused in the meantime, which
+    // would start the music and take the audio focus from another app.
     LifecycleResumeEffect(music, snapshot.status) {
         music.update(viewModel.state.value.status, resumed = true)
         onPauseOrDispose { music.update(viewModel.state.value.status, resumed = false) }

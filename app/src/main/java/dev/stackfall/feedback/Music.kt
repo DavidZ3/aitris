@@ -17,6 +17,25 @@ import java.io.IOException
 internal fun musicShouldPlay(enabled: Boolean, status: GameStatus, resumed: Boolean, hasFocus: Boolean): Boolean =
     enabled && resumed && status == GameStatus.PLAYING && hasFocus
 
+/** The two audio focus calls [Music] makes, so that tests can record them and deny a request. */
+internal interface AudioFocus {
+    /** As [AudioManager.requestAudioFocus]. */
+    fun request(request: AudioFocusRequest): Int
+
+    /** As [AudioManager.abandonAudioFocusRequest]. */
+    fun abandon(request: AudioFocusRequest)
+}
+
+private class SystemAudioFocus(context: Context) : AudioFocus {
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+
+    override fun request(request: AudioFocusRequest): Int = audioManager.requestAudioFocus(request)
+
+    override fun abandon(request: AudioFocusRequest) {
+        audioManager.abandonAudioFocusRequest(request)
+    }
+}
+
 /**
  * Plays the level 1 track on a looping [MediaPlayer], and only while this app holds the audio focus
  * (so the owner's podcasts or music apps are not played over). Call [update] whenever the game phase
@@ -25,9 +44,13 @@ internal fun musicShouldPlay(enabled: Boolean, status: GameStatus, resumed: Bool
  * Music is never worth a crash: if the player cannot be prepared, or fails later, this instance
  * stays silent and takes no audio focus.
  */
-class Music internal constructor(context: Context, prepare: (MediaPlayer) -> Unit) {
+class Music internal constructor(
+    context: Context,
+    private val audioFocus: AudioFocus,
+    prepare: (MediaPlayer) -> Unit,
+) {
 
-    constructor(context: Context) : this(context, MediaPlayer::prepare)
+    constructor(context: Context) : this(context, SystemAudioFocus(context), MediaPlayer::prepare)
 
     /** The music setting. Turning it off pauses the track at once; turning it on resumes it if the game is playing. */
     var enabled: Boolean = true
@@ -41,7 +64,6 @@ class Music internal constructor(context: Context, prepare: (MediaPlayer) -> Uni
     private var hasFocus = false
     private var focusRequested = false
 
-    private val audioManager = context.getSystemService(AudioManager::class.java)
     private val focusRequest: AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(MUSIC_ATTRIBUTES)
         .setOnAudioFocusChangeListener { onFocusChange(it) }
@@ -82,8 +104,8 @@ class Music internal constructor(context: Context, prepare: (MediaPlayer) -> Uni
                 refresh()
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
-                releaseFocus()
                 pauseIfPlaying()
+                releaseFocus()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
@@ -102,19 +124,22 @@ class Music internal constructor(context: Context, prepare: (MediaPlayer) -> Uni
 
     /** Frees the [MediaPlayer] and gives up the audio focus. Safe to call twice; [update] does nothing afterwards. */
     fun release() {
-        releaseFocus()
         player?.release()
         player = null
+        releaseFocus()
     }
 
     private fun refresh() {
         val current = player ?: return
-        if (enabled && resumed && phase == GameStatus.PLAYING) requestFocus() else releaseFocus()
+        val wanted = enabled && resumed && phase == GameStatus.PLAYING
+        if (wanted) requestFocus()
         if (musicShouldPlay(enabled, phase, resumed, hasFocus)) {
             if (!current.isPlaying) current.start()
         } else {
             pauseIfPlaying()
         }
+        // Only after the pause: another app may resume as soon as the focus is given up.
+        if (!wanted) releaseFocus()
     }
 
     private fun pauseIfPlaying() {
@@ -124,13 +149,13 @@ class Music internal constructor(context: Context, prepare: (MediaPlayer) -> Uni
 
     private fun requestFocus() {
         if (focusRequested) return
-        hasFocus = audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        hasFocus = audioFocus.request(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         focusRequested = hasFocus
     }
 
     private fun releaseFocus() {
         if (!focusRequested) return
-        audioManager.abandonAudioFocusRequest(focusRequest)
+        audioFocus.abandon(focusRequest)
         focusRequested = false
         hasFocus = false
     }

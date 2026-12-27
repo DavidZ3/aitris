@@ -34,7 +34,10 @@ class GestureController(
     private var steppedSideways = false
     private var softDropStartTime: Long? = null
     private var holdEmitted = false
-    private val samples = mutableListOf<Sample>()
+    private var peakSpeedDpPerS = 0f
+
+    /** Only the points still needed for the peak speed, see [updatePeakSpeed]. */
+    private val samples = ArrayDeque<Sample>()
 
     /** Starts a new gesture at ([x], [y]). Emits nothing. */
     fun onDown(x: Float, y: Float, timeMs: Long): List<Input> {
@@ -43,14 +46,14 @@ class GestureController(
         startY = y
         startTime = timeMs
         anchorX = x
-        addSample(timeMs, y)
+        updatePeakSpeed(timeMs, y)
         return emptyList()
     }
 
     /** Handles a pointer move to ([x], [y]) and returns the inputs it produces. */
     fun onMove(x: Float, y: Float, timeMs: Long): List<Input> {
         if (holdEmitted) return emptyList()
-        addSample(timeMs, y)
+        updatePeakSpeed(timeMs, y)
         val out = mutableListOf<Input>()
         if (axis == Axis.UNDECIDED && hypot(x - startX, y - startY) >= TOUCH_SLOP_DP * density) {
             axis = if (abs(x - startX) >= abs(y - startY)) Axis.HORIZONTAL else Axis.VERTICAL
@@ -70,7 +73,7 @@ class GestureController(
     fun onUp(x: Float, y: Float, timeMs: Long): List<Input> {
         val out = mutableListOf<Input>()
         if (!holdEmitted) {
-            addSample(timeMs, y)
+            updatePeakSpeed(timeMs, y)
             if (softDropStartTime != null) out += Input.SoftDropReleased
             if (axis == Axis.UNDECIDED && timeMs - startTime <= TAP_MAX_MS) {
                 out += if (startX < widthPx / 3f) Input.RotateCcw else Input.RotateCw
@@ -143,28 +146,36 @@ class GestureController(
         val isSlowDrop = dropStart != null && timeMs - dropStart >= SOFT_DROP_COMMIT_MS
         return !isSlowDrop &&
             y - startY >= FLICK_MIN_DISTANCE_DP * density &&
-            liftSpeedDpPerS() >= FLICK_MIN_VELOCITY_DP_PER_S
+            gestureSpeedDpPerS(y, timeMs) >= FLICK_MIN_VELOCITY_DP_PER_S
     }
 
     /**
-     * Downward speed at the lift: the largest mean speed from a sample at least
-     * [VELOCITY_MIN_SPAN_MS] old to the lift point, so neither a rest before the swipe nor a
-     * slight slow-down before the lift hides the swipe. Falls back to the oldest sample.
+     * Keeps the largest downward mean speed over a stretch of at least [VELOCITY_MIN_SPAN_MS]:
+     * each new point is compared with the newest earlier point that is at least that much older.
+     * Points older than that one can never be compared again (time only grows), so they are
+     * dropped and a long hold does not collect samples.
      */
-    private fun liftSpeedDpPerS(): Float {
-        val lift = samples.last()
-        val spanned = samples.filter { lift.timeMs - it.timeMs >= VELOCITY_MIN_SPAN_MS }
-        return spanned.ifEmpty { listOf(samples.first()) }.maxOf { speedDpPerS(it, lift) }
+    private fun updatePeakSpeed(timeMs: Long, y: Float) {
+        val newest = Sample(timeMs, y)
+        samples.addLast(newest)
+        while (samples.size > 1 && timeMs - samples[1].timeMs >= VELOCITY_MIN_SPAN_MS) samples.removeFirst()
+        val from = samples.first()
+        if (timeMs - from.timeMs >= VELOCITY_MIN_SPAN_MS) {
+            peakSpeedDpPerS = maxOf(peakSpeedDpPerS, speedDpPerS(from, newest))
+        }
     }
+
+    /** The peak speed, or the mean from touch-down to lift for a gesture shorter than the span. */
+    private fun gestureSpeedDpPerS(liftY: Float, liftTimeMs: Long): Float =
+        if (liftTimeMs - startTime < VELOCITY_MIN_SPAN_MS) {
+            speedDpPerS(Sample(startTime, startY), Sample(liftTimeMs, liftY))
+        } else {
+            peakSpeedDpPerS
+        }
 
     private fun speedDpPerS(from: Sample, to: Sample): Float {
         if (to.timeMs == from.timeMs) return 0f
         return (to.y - from.y) / (to.timeMs - from.timeMs) * 1000f / density
-    }
-
-    private fun addSample(timeMs: Long, y: Float) {
-        samples += Sample(timeMs, y)
-        samples.removeAll { it.timeMs < timeMs - VELOCITY_WINDOW_MS }
     }
 
     private fun reset() {
@@ -172,6 +183,7 @@ class GestureController(
         steppedSideways = false
         softDropStartTime = null
         holdEmitted = false
+        peakSpeedDpPerS = 0f
         samples.clear()
     }
 
@@ -180,16 +192,15 @@ class GestureController(
     private data class Sample(val timeMs: Long, val y: Float)
 
     private companion object {
-        private const val TOUCH_SLOP_DP = 8f
+        private const val TOUCH_SLOP_DP = 10f
         private const val TAP_MAX_MS = 250L
         private const val SOFT_DROP_START_DP = 20f
         private const val FIRST_STEP_CELLS = 0.4f
         private const val STEP_CELLS = 0.75f
         private const val HOLD_DISTANCE_DP = 32f
         private const val FLICK_MIN_DISTANCE_DP = 28f
-        private const val FLICK_MIN_VELOCITY_DP_PER_S = 500f
-        private const val VELOCITY_WINDOW_MS = 120L
+        private const val FLICK_MIN_VELOCITY_DP_PER_S = 300f
         private const val VELOCITY_MIN_SPAN_MS = 40L
-        private const val SOFT_DROP_COMMIT_MS = 300L
+        private const val SOFT_DROP_COMMIT_MS = 200L
     }
 }

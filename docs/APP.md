@@ -211,17 +211,16 @@ Constants (dp values are converted with `px = dp * density`):
 
 | Name | Value |
 |---|---|
-| TOUCH_SLOP_DP | 8 |
+| TOUCH_SLOP_DP | 10 |
 | TAP_MAX_MS | 250 |
 | SOFT_DROP_START_DP | 20 |
 | FIRST_STEP_CELLS | 0.4 |
 | STEP_CELLS | 0.75 |
 | HOLD_DISTANCE_DP | 32 |
 | FLICK_MIN_DISTANCE_DP | 28 |
-| FLICK_MIN_VELOCITY_DP_PER_S | 500 |
-| VELOCITY_WINDOW_MS | 120 |
+| FLICK_MIN_VELOCITY_DP_PER_S | 300 |
 | VELOCITY_MIN_SPAN_MS | 40 |
-| SOFT_DROP_COMMIT_MS | 300 |
+| SOFT_DROP_COMMIT_MS | 200 |
 
 Screen coordinates: x grows right, **y grows down** (Android convention).
 
@@ -235,9 +234,10 @@ left-third rule. `cellWidthPx` is the width of one cell of the **well** (measure
 from the Playfield's `onSizeChanged`); the horizontal step distances are multiples of it.
 
 - `onDown`: remember start point and time, `anchorX = x`, `axis = UNDECIDED`, no step taken yet,
-  soft drop not started, hold not emitted, clear velocity samples, add a sample. Returns empty.
-- `onMove`: do nothing if Hold was emitted in this gesture. Otherwise add a sample; drop samples
-  older than `timeMs - VELOCITY_WINDOW_MS`. If `axis == UNDECIDED` and the straight-line distance
+  soft drop not started, hold not emitted, peak speed 0, clear the samples, add the start point as the
+  first sample. Returns empty.
+- `onMove`: do nothing if Hold was emitted in this gesture. Otherwise update the peak speed with
+  the point (below). If `axis == UNDECIDED` and the straight-line distance
   from start (`hypot(dx, dy)`) is `>= TOUCH_SLOP`, lock the axis (the checks below also run on this
   same move): HORIZONTAL if `|dx| >= |dy|`, else VERTICAL.
   - HORIZONTAL, first step: once `|x - startX| >= FIRST_STEP_CELLS * cellWidthPx`, emit one step in
@@ -252,26 +252,30 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
       not awaited. The gesture is then finished: nothing more is emitted until the next touch.
     - **Soft drop (slow drop):** if `y - startY >= SOFT_DROP_START`, emit `SoftDropPressed` and
       remember the time. It lasts until the finger is lifted.
-- `onUp`: if Hold was emitted, emit nothing and reset. Otherwise add a sample, then in this order:
+- `onUp`: if Hold was emitted, emit nothing and reset. Otherwise update the peak speed with the
+  lift point, then in this order:
   1. If soft drop started, emit `SoftDropReleased`.
   2. If `axis == UNDECIDED` and `timeMs - startTime <= TAP_MAX_MS`: emit `RotateCcw` if
      `startX < widthPx / 3`, else `RotateCw`.
   3. If `axis == VERTICAL`: emit `Hold` if soft drop never started and `startY - y >= HOLD_DISTANCE`
      (the lift can be the first point past the distance). Otherwise emit `HardDrop` if all hold:
      - `y - startY >= FLICK_MIN_DISTANCE`;
-     - lift speed `>= FLICK_MIN_VELOCITY`;
+     - the gesture's speed (peak speed, below) `>= FLICK_MIN_VELOCITY`;
      - soft drop started less than `SOFT_DROP_COMMIT_MS` ago, or never. A drop held longer is a
-       slow drop, and its lift never hard-drops, however fast.
+       slow drop (swipe and hold), and its lift never hard-drops, however fast the gesture was.
   4. Reset state (the gesture is over; a later `onCancel` emits nothing).
 - `onCancel`: emit `SoftDropReleased` if soft drop started; reset state.
-- **Lift speed** (downward, dp/s): the samples are those no older than `VELOCITY_WINDOW_MS` at the
-  lift (a sample exactly 120 ms old is kept). Take the **largest** mean speed
-  `(yLift - y) / (tLift - t) * 1000 / density` over the samples at least `VELOCITY_MIN_SPAN_MS`
-  before the lift. If none is that old, use the oldest sample in the window. Zero elapsed time
-  gives 0. This ignores a rest before the swipe and tolerates a slight slow-down before the lift.
+- **Peak speed** (downward, dp/s): the largest mean speed over any stretch of the gesture that lasts
+  at least `VELOCITY_MIN_SPAN_MS`, from touch-down to lift. It is computed as points arrive: each new
+  point (`t`, `y`) is compared with the newest earlier point (`t0`, `y0`) that is at least 40 ms
+  older, as `(y - y0) / (t - t0) * 1000 / density`, and the maximum is kept (upward movement never
+  raises it). Samples older than that point can be dropped, so a long hold does not collect them.
+  If the whole gesture, touch-down to lift, is shorter than 40 ms, use the mean from the first
+  point to the lift instead. Zero elapsed time gives 0.
 
-A misfired hard drop costs the player a piece, and a missed one costs a retry. The commit rule and
-the speed test exist to protect slow drops.
+A misfired hard drop costs the player a piece, and a missed one costs a retry. Time held (the commit
+rule) is what separates a slow drop from a hard drop; the speed test only filters out slow drags.
+A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
 `GestureModifier.kt` provides
 `fun Modifier.gameGestures(cellWidthPx: Float, onInput: (Input) -> Unit): Modifier`, implemented with
@@ -281,6 +285,8 @@ only if `size.width >= 10` and `cellWidthPx >= 1f`; otherwise it ignores that ge
 nothing). It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
 For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
 (position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
+A cancelled touch (`ACTION_CANCEL`) arrives as a consumed up: the pointer is no longer pressed but
+`changedToUp()` is false. The modifier then ends the gesture at once, without feeding the point.
 If the gesture ends without the first pointer going up (a cancel, or the coroutine being cancelled
 because the cell size changed or the screen left), it calls the controller's `onCancel()` in a
 `finally`, so a held soft drop is always released.

@@ -98,6 +98,42 @@ class GameGesturesModifierTest {
     }
 
     @Test
+    fun cancelledTouchReleasesHeldSoftDrop() {
+        setHost(width = HOST_WIDTH)
+        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, CELL_PX * 3f), delayMillis = 16)
+            cancel()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
+    }
+
+    @Test
+    fun touchAfterACancelIsANewGesture() {
+        setHost(width = HOST_WIDTH)
+        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, CELL_PX * 3f), delayMillis = 16)
+            cancel()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        recorded.clear()
+
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragRight(cells = THREE_STEP_CELLS) }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertEquals(rightMoves(count = 3), recorded)
+    }
+
+    @Test
     fun secondPointerDoesNotChangeTheFirstPointersGesture() {
         setHost(width = HOST_WIDTH)
         composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
@@ -145,6 +181,30 @@ class GameGesturesModifierTest {
         assertEquals(rightMoves(count = 2) + leftMoves(count = 2), recorded)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun historicalPointsKeepTheirOwnTimes() {
+        setHost(width = HOST_WIDTH, density = 1f)
+        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        // The only fast stretch is between the two batched points, 60 px in 50 ms. Fed with the
+        // time of the current point, the same positions are a slow drag and never hard-drop.
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
+            down(center)
+            moveWithHistory(
+                relativeHistoricalTimes = listOf(-100L, -50L),
+                historicalCoordinates = listOf(center, center + Offset(0f, 60f)),
+                delayMillis = 400,
+            )
+            moveTo(center + Offset(0f, 70f), delayMillis = 0)
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop), recorded)
+    }
+
     @Test
     fun dragUsesDensityForSlopAtDensity1() {
         setHost(width = HOST_WIDTH, density = 1f)
@@ -154,7 +214,7 @@ class GameGesturesModifierTest {
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragRight(px = SLOP_DRAG_PX, durationMs = SLOW_DRAG_MS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // 9 px is past the 8 dp slop at density 1, so the axis locks and one step is taken.
+        // 11 px is past the 10 dp slop at density 1, so the axis locks and one step is taken.
         // (The second step would need 11.5 px.)
         assertEquals(rightMoves(count = 1), recorded)
     }
@@ -168,7 +228,7 @@ class GameGesturesModifierTest {
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragRight(px = SLOP_DRAG_PX, durationMs = SLOW_DRAG_MS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // The same 9 px is short of the 24 px slop at density 3, so the drag never commits.
+        // The same 11 px is short of the 30 px slop at density 3, so the drag never commits.
         assertEquals(emptyList<Input>(), recorded)
     }
 
@@ -181,7 +241,7 @@ class GameGesturesModifierTest {
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragDown(px = FLICK_DRAG_PX, durationMs = FLICK_MS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // 100 px in 100 ms is 100 dp at density 1: past the 28 dp distance and the 500 dp/s velocity (1000 dp/s).
+        // 100 px in 125 ms is 100 dp at density 1: past the 28 dp distance and the 300 dp/s velocity (800 dp/s).
         assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop), recorded)
     }
 
@@ -194,7 +254,7 @@ class GameGesturesModifierTest {
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput { dragDown(px = FLICK_DRAG_PX, durationMs = FLICK_MS) }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // The same swipe is 33 dp at density 3: past the distance, but only 333 dp/s, so no hard drop.
+        // The same swipe is 33 dp at density 3: past the distance, but only 267 dp/s, so no hard drop.
         assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
     }
 
@@ -246,10 +306,10 @@ class GameGesturesModifierTest {
         const val CELL_PX = 50f
         const val THREE_STEP_CELLS = 2f
         const val SLOP_CELL_PX = 10f
-        const val SLOP_DRAG_PX = 9f
+        const val SLOP_DRAG_PX = 11f
         const val SLOW_DRAG_MS = 400L
         const val FLICK_DRAG_PX = 100f
-        const val FLICK_MS = 100L
+        const val FLICK_MS = 125L
         const val INPUT_SETTLE_MS = 100L
         val HOST_WIDTH: Dp = 300.dp
         val NARROW_WIDTH: Dp = 2.dp

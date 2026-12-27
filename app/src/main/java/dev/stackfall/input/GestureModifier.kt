@@ -36,6 +36,8 @@ fun Modifier.gameGestures(cellWidthPx: Float, onInput: (Input) -> Unit): Modifie
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == id } ?: break
+                    // A cancel arrives as a consumed up: the finger is gone, but it is not a lift.
+                    if (!change.pressed && !change.changedToUp()) break
                     // Android batches the points between two frames; a fast swipe needs all of them.
                     change.historical.forEach {
                         controller.onMove(it.position.x, it.position.y, it.uptimeMillis).forEach(onInput)

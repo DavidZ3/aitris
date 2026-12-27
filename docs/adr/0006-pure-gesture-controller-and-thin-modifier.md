@@ -15,11 +15,11 @@ Compose's pointer APIs are coroutine based and need a device to exercise.
   `onCancel` take pixel coordinates and millisecond times and return `List<Input>`. Thresholds are
   dp constants converted with the density passed in (step distances are multiples of the cell width).
   It holds per-gesture state (start point, axis lock, anchor for column steps, soft-drop start time,
-  whether Hold already fired, velocity samples in a 120 ms window).
+  whether Hold already fired, the peak speed and the last 40 ms or so of samples).
 - `input/GestureModifier.kt` provides `Modifier.gameGestures(cellWidthPx, onInput)`: `pointerInput`
   plus `awaitEachGesture`, one fresh controller per gesture, first pointer only, uptime as the clock,
   and `onCancel()` in a `finally` so a held soft drop is always released. Batched `historical` points are
-  fed to `onMove` (oldest first) before each current point.
+  fed to `onMove` (oldest first) before each current point. A cancelled touch ends the gesture at once.
 
 ## Recognition rules (#156)
 
@@ -28,10 +28,13 @@ the speed was a mean that a rest or a slow-down diluted, and hold needed a speed
 
 - **Distance for hold.** Hold fires during the move at a fixed upward distance. Nothing else uses an
   upward swipe, so no speed test is needed.
-- **Speed and time for hard drop.** Hard drop needs a short distance and a lower speed, measured as
-  the largest mean speed to the lift point from samples at least 40 ms old. A soft drop held for
-  300 ms is committed as a slow drop and its lift never hard-drops. A misfired hard drop costs a
-  piece and a missed one only a retry, so both guards stay.
+- **Time held separates slow from hard drop.** The owner defines a slow drop as "swipe and hold", so
+  a soft drop held for 200 ms is committed and its lift never hard-drops.
+- **Peak speed only filters out slow drags.** A hard drop also needs 28 dp and a peak of 300 dp/s
+  over any stretch of at least 40 ms of the gesture. A relaxed thumb has already slowed down by the
+  time it lifts, so the peak is judged, not the speed at the lift. The accepted cost: a swipe with a
+  pause of about 0.1 s before the lift may hard-drop.
+- **Touch slop 10 dp,** so that a tap which drifts a little still rotates.
 - **Short first step, hysteresis.** The first column step is shorter than the later ones, and the
   anchor moves by exactly one step, so reversing takes a full step.
 
@@ -47,6 +50,12 @@ the speed was a mean that a rest or a slow-down diluted, and hold needed a speed
   that travels far would hard-drop on the lift.
 - **Speed as the mean over the last 100 ms.** The previous rule. A rest before the swipe, or a
   slow-down before the lift, lowered it, so the same swipe worked one time and not the next.
+- **Speed at the lift** (the first version of #156: at least 500 dp/s, taken from samples in the last
+  120 ms, commit time 300 ms). In simulation it hard-dropped only 17% of relaxed swipes that end at
+  rest and 41% of relaxed swipes that lift while moving. Peak speed with 300 dp/s and 200 ms gives
+  98% and 93%, with 0.1% false hard drops on slow drags and none after a hold of 200 ms or more (57%
+  after a 100 ms pause). The figures come from synthetic traces, good for comparing rules; the
+  owner's playtest decides.
 - **A user setting for sensitivity.** Moves the tuning work to the player and needs settings wiring
   that does not exist yet; fix the defaults first.
 

@@ -16,8 +16,8 @@ import org.junit.Test
 
 /**
  * Unit tests for [GestureController] at width 400 px, cell width 40 px, density 2.
-  * That gives slop 16 px, soft-drop start 40 px, hold distance 64 px, flick distance 56 px, flick
- * velocity 1 px/ms, first step 16 px and later steps 30 px.
+ * That gives slop 20 px, soft-drop start 40 px, hold distance 64 px, flick distance 56 px, flick
+ * velocity 0.6 px/ms, first step 16 px and later steps 30 px.
  */
 class GestureControllerTest {
 
@@ -172,43 +172,43 @@ class GestureControllerTest {
     @Test
     fun exactlySlopDistanceLocksAxis() {
         val c = controller()
-        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 316f, 10) + c.onUp(200f, 316f, 100)
+        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 320f, 10) + c.onUp(200f, 320f, 100)
         assertEquals(emptyList<Input>(), out)
     }
 
     @Test
     fun justUnderSlopDoesNotLockAxis() {
         val c = controller()
-        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 315f, 10) + c.onUp(200f, 315f, 100)
+        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 319f, 10) + c.onUp(200f, 319f, 100)
         assertEquals(listOf<Input>(RotateCw), out)
     }
 
     @Test
     fun diagonalBelowSlopDoesNotLockAxisAndStaysATap() {
         val c = controller()
-        val out = c.onDown(200f, 300f, 0) + c.onMove(211f, 311f, 10) + c.onUp(211f, 311f, 100)
+        val out = c.onDown(200f, 300f, 0) + c.onMove(214f, 314f, 10) + c.onUp(214f, 314f, 100)
         assertEquals(listOf<Input>(RotateCw), out)
     }
 
     @Test
     fun diagonalJustAboveSlopLocksAxis() {
         val c = controller()
-        val out = c.onDown(200f, 300f, 0) + c.onMove(212f, 312f, 10) + c.onUp(212f, 312f, 100)
+        val out = c.onDown(200f, 300f, 0) + c.onMove(215f, 315f, 10) + c.onUp(215f, 315f, 100)
         assertEquals(emptyList<Input>(), out)
     }
 
     @Test
     fun tieBetweenAxesGoesHorizontal() {
         val c = controller()
-        assertEquals(emptyList<Input>(), c.onDown(200f, 300f, 0) + c.onMove(212f, 312f, 10))
-        assertEquals(RIGHT, c.onMove(216f, 312f, 20))
+        assertEquals(emptyList<Input>(), c.onDown(200f, 300f, 0) + c.onMove(215f, 315f, 10))
+        assertEquals(RIGHT, c.onMove(216f, 315f, 20))
     }
 
     @Test
     fun horizontalMovesWaitForAxisLockWithLargeSlop() {
         val c = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 4f)
-        assertEquals(emptyList<Input>(), c.onDown(100f, 500f, 0) + c.onMove(131f, 500f, 10))
-        assertEquals(RIGHT, c.onMove(132f, 500f, 20))
+        assertEquals(emptyList<Input>(), c.onDown(100f, 500f, 0) + c.onMove(139f, 500f, 10))
+        assertEquals(RIGHT, c.onMove(140f, 500f, 20))
     }
 
     @Test
@@ -461,23 +461,30 @@ class GestureControllerTest {
     }
 
     @Test
-    fun flickDownAtExactlyTwentyEightDpAndFiveHundredDpPerSHardDrops() {
+    fun flickDownAtExactlyTwentyEightDpHardDrops() {
         val c = controller()
-        val out = c.onDown(200f, 300f, 1000) + c.onMove(200f, 320f, 1020) + c.onUp(200f, 356f, 1056)
+        val out = c.onDown(200f, 300f, 1000) + c.onMove(200f, 320f, 1020) + c.onUp(200f, 356f, 1060)
         assertEquals(listOf<Input>(HardDrop), out)
     }
 
     @Test
     fun flickDownJustUnderTwentyEightDpDoesNotHardDrop() {
         val c = controller()
-        val out = c.onDown(200f, 300f, 1000) + c.onMove(200f, 320f, 1020) + c.onUp(200f, 355f, 1040)
+        val out = c.onDown(200f, 300f, 1000) + c.onMove(200f, 320f, 1020) + c.onUp(200f, 355f, 1060)
         assertEquals(emptyList<Input>(), out)
     }
 
     @Test
-    fun flickDownJustUnderFiveHundredDpPerSDoesNotHardDrop() {
+    fun peakOfExactlyThreeHundredDpPerSHardDrops() {
         val c = controller()
-        val out = c.onDown(200f, 300f, 1000) + c.onMove(200f, 320f, 1020) + c.onUp(200f, 356f, 1057)
+        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 320f, 80) + c.onUp(200f, 356f, 140)
+        assertEquals(listOf<Input>(HardDrop), out)
+    }
+
+    @Test
+    fun peakJustUnderThreeHundredDpPerSDoesNotHardDrop() {
+        val c = controller()
+        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 320f, 80) + c.onUp(200f, 356f, 141)
         assertEquals(emptyList<Input>(), out)
     }
 
@@ -485,16 +492,16 @@ class GestureControllerTest {
     fun hardDropIsAllowedWhenSoftDropWasPressedJustUnderTheCommitTimeAgo() {
         val c = controller()
         assertEquals(listOf<Input>(SoftDropPressed), c.onDown(200f, 300f, 0) + c.onMove(200f, 350f, 10))
-        c.onMove(200f, 350f, 250)
-        assertEquals(listOf<Input>(SoftDropReleased, HardDrop), c.onUp(200f, 450f, 309))
+        c.onMove(200f, 350f, 150)
+        assertEquals(listOf<Input>(SoftDropReleased, HardDrop), c.onUp(200f, 450f, 209))
     }
 
     @Test
     fun noHardDropWhenSoftDropWasPressedExactlyTheCommitTimeAgo() {
         val c = controller()
         assertEquals(listOf<Input>(SoftDropPressed), c.onDown(200f, 300f, 0) + c.onMove(200f, 350f, 10))
-        c.onMove(200f, 350f, 250)
-        assertEquals(listOf<Input>(SoftDropReleased), c.onUp(200f, 450f, 310))
+        c.onMove(200f, 350f, 150)
+        assertEquals(listOf<Input>(SoftDropReleased), c.onUp(200f, 450f, 210))
     }
 
     @Test
@@ -507,48 +514,62 @@ class GestureControllerTest {
         assertEquals(listOf<Input>(HardDrop), out)
     }
 
-    // Lift speed
+    // Peak speed
 
     @Test
-    fun sampleExactlyMinSpanOldIsUsedForSpeed() {
+    fun peakSpeedIsKeptAfterTheFingerStops() {
         val c = controller()
-        c.onDown(200f, 300f, 0)
-        c.onMove(200f, 390f, 200)
-        c.onMove(200f, 330f, 260)
-        assertEquals(listOf<Input>(SoftDropReleased, HardDrop), c.onUp(200f, 400f, 300))
+        val out = c.onDown(200f, 300f, 0) +
+            c.onMove(200f, 360f, 50) +
+            c.onMove(200f, 362f, 100) +
+            c.onMove(200f, 362f, 150) +
+            c.onUp(200f, 362f, 190)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), out)
     }
 
     @Test
-    fun sampleYoungerThanMinSpanIsNotUsedForSpeed() {
+    fun stretchOfExactlyMinSpanCounts() {
         val c = controller()
-        c.onDown(200f, 300f, 0)
-        c.onMove(200f, 390f, 200)
-        c.onMove(200f, 330f, 261)
-        assertEquals(listOf<Input>(SoftDropReleased), c.onUp(200f, 400f, 300))
+        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 320f, 100) + c.onUp(200f, 360f, 140)
+        assertEquals(listOf<Input>(HardDrop), out)
     }
 
     @Test
-    fun sampleExactlyWindowOldIsUsedForSpeed() {
+    fun stretchShorterThanMinSpanDoesNotCount() {
         val c = controller()
-        c.onDown(200f, 300f, 0)
-        c.onMove(200f, 320f, 10)
-        c.onMove(200f, 290f, 200)
-        c.onMove(200f, 430f, 250)
-        assertEquals(listOf<Input>(SoftDropReleased, HardDrop), c.onUp(200f, 440f, 320))
+        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 320f, 100) + c.onUp(200f, 360f, 139)
+        assertEquals(emptyList<Input>(), out)
     }
 
     @Test
-    fun sampleOneMsOlderThanWindowIsIgnored() {
+    fun peakIsMeasuredFromTheNewestPointThatIsOldEnough() {
         val c = controller()
-        c.onDown(200f, 300f, 0)
-        c.onMove(200f, 320f, 10)
-        c.onMove(200f, 290f, 199)
-        c.onMove(200f, 430f, 250)
-        assertEquals(listOf<Input>(SoftDropReleased), c.onUp(200f, 440f, 320))
+        val out = c.onDown(200f, 300f, 0) +
+            c.onMove(200f, 300f, 200) +
+            c.onMove(200f, 360f, 240) +
+            c.onUp(200f, 360f, 241)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), out)
     }
 
     @Test
-    fun swipeShorterThanMinSpanUsesTheOldestSample() {
+    fun downPointCountsTowardSpeed() {
+        val c = controller()
+        val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 360f, 40) + c.onUp(200f, 360f, 45)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), out)
+    }
+
+    @Test
+    fun upwardMovementDoesNotCountTowardTheSpeed() {
+        val c = controller()
+        val out = c.onDown(200f, 300f, 0) +
+            c.onMove(200f, 270f, 40) +
+            c.onMove(200f, 360f, 400) +
+            c.onUp(200f, 360f, 410)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased), out)
+    }
+
+    @Test
+    fun swipeShorterThanMinSpanUsesTheMeanFromTouchDownToLift() {
         val c = controller()
         val out = c.onDown(200f, 300f, 0) + c.onMove(200f, 320f, 16) + c.onUp(200f, 380f, 32)
         assertEquals(listOf<Input>(HardDrop), out)
@@ -562,62 +583,64 @@ class GestureControllerTest {
     }
 
     @Test
-    fun newGestureDoesNotInheritVelocitySamplesFromCancelledGesture() {
+    fun peakSpeedIsNotInheritedByTheNextGesture() {
         val c = controller()
-        c.onDown(200f, 100f, 1000)
-        assertEquals(listOf<Input>(SoftDropPressed), c.onMove(200f, 200f, 1020))
-        assertEquals(listOf<Input>(SoftDropReleased), c.onCancel())
-        val out = c.onDown(200f, 500f, 1030) +
-            c.onMove(200f, 530f, 1040) +
-            c.onMove(200f, 540f, 1080) +
-            c.onUp(200f, 560f, 1130)
+        c.onDown(200f, 300f, 0)
+        c.onMove(200f, 360f, 40)
+        c.onUp(200f, 360f, 50)
+        val out = c.onDown(200f, 300f, 1000) + c.onMove(200f, 340f, 1400) + c.onUp(200f, 360f, 1500)
         assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased), out)
     }
 
-    // Realistic traces: a point about every 8 ms with 1 to 2 px of jitter.
+    @Test
+    fun samplesAndPeakAreNotInheritedFromACancelledGesture() {
+        val c = controller()
+        c.onDown(200f, 100f, 1000)
+        assertEquals(listOf<Input>(SoftDropPressed), c.onMove(200f, 200f, 1040))
+        assertEquals(listOf<Input>(SoftDropReleased), c.onCancel())
+        val out = c.onDown(200f, 500f, 1050) +
+            c.onMove(200f, 540f, 1450) +
+            c.onUp(200f, 560f, 1550)
+        assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased), out)
+    }
+
+    // Realistic traces: minimum-jerk swipes (how a thumb accelerates and brakes), a point every
+    // 8 ms with up to 2 px of jitter, density 3. The same on every run.
 
     @Test
     fun realisticSwipesHardDrop() {
         val swipes = mapOf(
-            "relaxed 60 dp in 100 ms" to trace { glide(toDp = 60f, ms = 100) },
-            "the same after a 200 ms rest with no samples" to trace {
+            "60 dp in 100 ms" to trace { swipe(dp = 60f, ms = 100) },
+            "60 dp in 200 ms, ending at rest" to trace { swipe(dp = 60f, ms = 200) },
+            "60 dp in 200 ms, lifting while still moving" to trace { swipe(dp = 60f, ms = 200, cutAt = 0.65f) },
+            "35 dp in 100 ms" to trace { swipe(dp = 35f, ms = 100) },
+            "60 dp in 150 ms after a 200 ms rest" to trace {
                 silentRest(ms = 200)
-                glide(toDp = 60f, ms = 100)
-            },
-            "the same slowing over its last 20 ms" to trace {
-                glide(toDp = 54f, ms = 80)
-                glide(toDp = 60f, ms = 20)
-            },
-            "short 30 dp swipe after a rest that still reports samples" to trace {
-                glide(toDp = 0f, ms = 200)
-                glide(toDp = 30f, ms = 50)
+                swipe(dp = 60f, ms = 150)
             },
         )
         for ((name, points) in swipes) {
-            val out = play(points)
-            assertEquals(name, 1, out.count { it == HardDrop })
-            assertEquals(name, HardDrop, out.last())
+            assertEquals(name, listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop), play(points))
         }
     }
 
     @Test
     fun realisticSlowDropsNeverHardDrop() {
-        val drops = mapOf(
-            "60 dp drag over 400 ms" to trace { glide(toDp = 60f, ms = 400) },
-            "swipe down, hold 1 s, lift" to trace {
-                glide(toDp = 60f, ms = 100)
-                glide(toDp = 60f, ms = 1000)
-            },
-            "drop held 1 s, then a fast downward lift" to trace {
-                glide(toDp = 30f, ms = 150)
-                glide(toDp = 30f, ms = 1000)
-                glide(toDp = 90f, ms = 100)
-            },
-            "slow drag with a jerk in its last 8 ms" to trace {
-                glide(toDp = 36f, ms = 240)
-                glide(toDp = 41f, ms = 8)
+        val drops = mutableMapOf(
+            "60 dp over 700 ms" to trace { swipe(dp = 60f, ms = 700) },
+            "35 dp over 500 ms" to trace { swipe(dp = 35f, ms = 500) },
+            "60 dp, held 1 s, then a fast downward flick" to trace {
+                swipe(dp = 60f, ms = 200)
+                hold(ms = 1000)
+                swipe(dp = 40f, ms = 60)
             },
         )
+        for (heldMs in listOf(200, 400, 1000)) {
+            drops["60 dp in 200 ms, then held $heldMs ms"] = trace {
+                swipe(dp = 60f, ms = 200)
+                hold(ms = heldMs)
+            }
+        }
         for ((name, points) in drops) {
             assertEquals(name, listOf<Input>(SoftDropPressed, SoftDropReleased), play(points))
         }
@@ -625,35 +648,45 @@ class GestureControllerTest {
 
     private data class Point(val x: Float, val y: Float, val timeMs: Long)
 
-    /** Builds a downward trace. Distances are dp from the start; the density is 2. */
     private class TraceBuilder {
         val points = mutableListOf(Point(START_X, START_Y, 0))
         private var timeMs = 0L
         private var dp = 0f
 
+        /** The finger rests and the screen reports nothing. */
         fun silentRest(ms: Int) {
             timeMs += ms
         }
 
-        fun glide(toDp: Float, ms: Int) {
-            val fromDp = dp
+        /** The finger stays down where it is, still reporting jittery points. */
+        fun hold(ms: Int) = follow(ms) { 0f }
+
+        /**
+         * A minimum-jerk swipe of [dp] further down. With [cutAt] below 1 the finger lifts after
+         * that fraction of the planned movement, while it is still moving.
+         */
+        fun swipe(dp: Float, ms: Int, cutAt: Float = 1f) = follow(ms) { dp * minJerk(it * cutAt) / minJerk(cutAt) }
+
+        private fun follow(ms: Int, offsetDp: (Float) -> Float) {
             var elapsed = 0
             while (elapsed < ms) {
                 elapsed = minOf(elapsed + SAMPLE_MS, ms)
                 val jitter = JITTER_PX[points.size % JITTER_PX.size]
-                val y = START_Y + 2f * (fromDp + (toDp - fromDp) * elapsed / ms) + jitter
+                val y = START_Y + TRACE_DENSITY * (dp + offsetDp(elapsed.toFloat() / ms)) + jitter
                 points += Point(START_X - jitter, y, timeMs + elapsed)
             }
             timeMs += ms
-            dp = toDp
+            dp += offsetDp(1f)
         }
+
+        private fun minJerk(s: Float): Float = s * s * s * (10f - 15f * s + 6f * s * s)
     }
 
     private fun trace(build: TraceBuilder.() -> Unit): List<Point> = TraceBuilder().apply(build).points
 
     /** Feeds [points] to a new controller: the first is the down, the last is the lift. */
     private fun play(points: List<Point>): List<Input> {
-        val c = controller()
+        val c = GestureController(widthPx = 1080f, cellWidthPx = 70f, density = TRACE_DENSITY)
         var out = c.onDown(points.first().x, points.first().y, points.first().timeMs)
         for (p in points.subList(1, points.size - 1)) out = out + c.onMove(p.x, p.y, p.timeMs)
         val lift = points.last()
@@ -717,6 +750,7 @@ class GestureControllerTest {
         const val START_X = 200f
         const val START_Y = 300f
         const val SAMPLE_MS = 8
+        const val TRACE_DENSITY = 3f
         val JITTER_PX = floatArrayOf(0f, 1f, -1f, 2f, -2f, 1f, 0f, -1f)
     }
 }

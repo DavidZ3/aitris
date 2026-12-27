@@ -193,9 +193,9 @@ class SavedGameRepositoryTest {
     }
 
     @Test
-    fun savedGameWithoutTSpinKeysStillDecodes() {
+    fun defaultTSpinStateIsLeftOutOfTheEncodedJson() {
         val text = encode(richSaved().copy(lastActionWasRotation = false, lastKickIndex = 0))
-        assertEquals(richSaved().copy(lastActionWasRotation = false, lastKickIndex = 0), decodeSavedGame(text))
+        assertTrue("lastActionWasRotation" !in text && "lastKickIndex" !in text)
     }
 
     @Test
@@ -376,8 +376,9 @@ class SavedGameRepositoryTest {
             .joinToString("\\n")
 
     /**
-     * The on-disk format written by released versions, spelled out by hand. If a DTO field is
-     * renamed this stops decoding and the test fails, instead of silently dropping every save.
+     * The on-disk format written before T-spins existed (no `lastActionWasRotation` or `lastKickIndex`),
+     * spelled out by hand. If a DTO field is renamed this stops decoding and the test fails, instead of
+     * silently dropping every save.
      */
     private fun goldenJson(): String = """
         {
@@ -406,8 +407,21 @@ class SavedGameRepositoryTest {
     """.trimIndent()
 
     @Test
-    fun goldenJsonStringDecodesToTheExpectedGame() {
-        assertEquals(richSaved(), decodeSavedGame(goldenJson()))
+    fun goldenJsonWrittenBeforeTSpinsDecodesToNoRotationAndKickZero() {
+        assertFalse("lastActionWasRotation" in goldenJson() || "lastKickIndex" in goldenJson())
+
+        val decoded = assertNotNull(decodeSavedGame(goldenJson()))
+
+        assertEquals(false, decoded.lastActionWasRotation)
+        assertEquals(0, decoded.lastKickIndex)
+        assertEquals(richSaved().copy(lastActionWasRotation = false, lastKickIndex = 0), decoded)
+    }
+
+    @Test
+    fun goldenJsonWithTheTSpinKeysDecodesThem() {
+        val withKeys = goldenJson().replaceFirst("{", "{\"lastActionWasRotation\": true, \"lastKickIndex\": 3,")
+
+        assertEquals(richSaved(), decodeSavedGame(withKeys))
     }
 
     @Test
@@ -424,7 +438,7 @@ class SavedGameRepositoryTest {
             setOf(
                 "config", "boardText", "active", "hold", "holdAvailable", "preview", "bagRemaining",
                 "rngState", "score", "lines", "level", "combo", "backToBack", "elapsedMs",
-                "gravityAccumulator", "lowestY", "lockTimerMs", "lockResets",
+                "gravityAccumulator", "lowestY", "lockTimerMs", "lockResets", "lastActionWasRotation", "lastKickIndex",
             ),
             root.keys,
         )
@@ -440,6 +454,8 @@ class SavedGameRepositoryTest {
         assertEquals("T", active.getValue("type").jsonPrimitive.content)
         assertEquals("RIGHT", active.getValue("rotation").jsonPrimitive.content)
         assertEquals("S", root.getValue("hold").jsonPrimitive.content)
+        assertEquals("true", root.getValue("lastActionWasRotation").jsonPrimitive.content)
+        assertEquals("3", root.getValue("lastKickIndex").jsonPrimitive.content)
         val preview: JsonArray = root.getValue("preview").jsonArray
         assertEquals(listOf("O", "Z", "J"), preview.map { it.jsonPrimitive.content })
         assertEquals(listOf("L", "I"), root.getValue("bagRemaining").jsonArray.map { it.jsonPrimitive.content })

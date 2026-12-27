@@ -362,9 +362,38 @@ class ScoringTest {
     }
 
     @Test
-    fun impossibleTSpinLineCountsThrow() {
-        assertFailsWith<IllegalArgumentException> { Scoring().onLock(3, mini) }
-        assertFailsWith<IllegalArgumentException> { Scoring().onLock(4, mini) }
-        assertFailsWith<IllegalArgumentException> { Scoring().onLock(4, full) }
+    fun miniTSpinAboveTwoLinesScoresAsMiniTwoLines() {
+        val three = Scoring().onLock(3, mini)
+        val four = Scoring().onLock(4, mini)
+
+        assertEquals(400, three.points)
+        assertEquals(3, three.linesCleared)
+        assertEquals(400, four.points)
+        assertEquals(4, four.linesCleared)
+        assertEquals(800, Scoring(startLevel = 2).onLock(3, mini).points)
+    }
+
+    @Test
+    fun fullTSpinWithFourLinesScoresAsFullThreeLines() {
+        val scoring = Scoring()
+        val result = scoring.onLock(4, full)
+
+        assertEquals(1600, result.points)
+        assertEquals(4, result.linesCleared)
+        assertEquals(4, scoring.lines)
+        assertEquals(3200, Scoring(startLevel = 2).onLock(4, full).points)
+    }
+
+    @Test
+    fun clampedTSpinStillCountsAsAChainLockAndAllLinesTowardTheLevel() {
+        val scoring = Scoring()
+        scoring.onLock(3, mini)
+        assertTrue(scoring.backToBackActive)
+
+        val second = scoring.onLock(4, full)
+
+        assertEquals(1600 * 3 / 2 + 50, second.points)
+        assertTrue(second.backToBack)
+        assertEquals(7, scoring.lines)
     }
 }

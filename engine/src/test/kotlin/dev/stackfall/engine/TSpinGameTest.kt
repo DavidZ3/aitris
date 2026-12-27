@@ -109,7 +109,6 @@ class TSpinGameTest {
         val events = result.events
         assertEquals(GameEvent.HardDropped(0), events[0])
         assertTrue(events[1] is GameEvent.PieceLocked)
-        assertEquals(GameEvent.TSpin(TSpinKind.FULL, 2), events[2])
         val tSpin = events[2] as GameEvent.TSpin
         assertEquals(TSpinKind.FULL, tSpin.kind)
         assertEquals(2, tSpin.lines)
@@ -273,6 +272,35 @@ class TSpinGameTest {
 
         val result = game.send(Input.HardDrop)
 
+        assertEquals(emptyList(), result.tSpins())
+    }
+
+    @Test
+    fun aTFromHoldIsNotATSpinJustBecauseThePreviousPieceRotated() {
+        // Stack: floating blocks at (3,17), (5,17) and (3,19) give a T at its spawn three filled corners
+        // (A, C, D) and rest it on (3,17). The first piece is an S that kicks (test 3) to rotate; holding
+        // it spawns the T with whatever the rotation state was. Only a spawn that resets it avoids a T-spin.
+        val spawnSlot = List(Board.HEIGHT) { y ->
+            when (y) {
+                19 -> "...#......"
+                17 -> "...#.#...."
+                else -> ".........."
+            }
+        }.reversed().joinToString("\n")
+        val sThenT = (1L..5000L).first { s ->
+            val first = Game(GameConfig(seed = s)).start().snapshot
+            first.active?.type == PieceType.S && first.next.first() == PieceType.T
+        }
+        val game = Game(GameConfig(seed = sThenT), Board.fromText(spawnSlot))
+        game.start()
+        game.send(Input.RotateCw)
+        assertEquals(ActivePiece(PieceType.S, Rotation.RIGHT, 3, 15), game.active())
+
+        game.send(Input.Hold)
+        assertEquals(ActivePiece(PieceType.T, Rotation.SPAWN, 3, 17), game.active())
+        val result = game.send(Input.HardDrop)
+
+        assertEquals(GameEvent.HardDropped(0), result.events[0])
         assertEquals(emptyList(), result.tSpins())
     }
 

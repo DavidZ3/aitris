@@ -58,25 +58,22 @@ class Scoring(val startLevel: Int = 1) {
 
     /**
      * Scores a piece lock that cleared [linesCleared] lines, as a [tSpin] when it is not NONE
-     * (ENGINE.md sections 12 and 16).
+     * (ENGINE.md sections 12 and 16). A T-spin line count above its table (FULL above 3, MINI
+     * above 2) is scored as the largest line count in the table; a T cannot clear that many.
      *
-     * @throws IllegalArgumentException if [linesCleared] is outside 0..4, or outside 0..3 for a
-     * full T-spin or 0..2 for a mini T-spin.
+     * @throws IllegalArgumentException if [linesCleared] is outside 0..4.
      */
     fun onLock(linesCleared: Int, tSpin: TSpinKind = TSpinKind.NONE): LockScore {
         require(linesCleared in 0..4) { "linesCleared must be in 0..4, was $linesCleared" }
-        require(tSpin == TSpinKind.NONE || linesCleared <= MAX_T_SPIN_LINES.getValue(tSpin)) {
-            "a $tSpin T-spin cannot clear $linesCleared lines"
-        }
         val levelBefore = level
         if (linesCleared == 0) {
             combo = -1
-            val points = T_SPIN_POINTS[tSpin]?.get(0)?.times(levelBefore) ?: 0
+            val points = baseFor(0, tSpin) * levelBefore
             score += points
             return LockScore(points, 0, -1, false, false)
         }
         val chainLock = linesCleared == 4 || tSpin != TSpinKind.NONE
-        var base = (T_SPIN_POINTS[tSpin]?.get(linesCleared) ?: BASE_POINTS[linesCleared]) * levelBefore
+        var base = baseFor(linesCleared, tSpin) * levelBefore
         val backToBack = chainLock && backToBackActive
         if (backToBack) base = base * 3 / 2
         backToBackActive = chainLock
@@ -87,6 +84,12 @@ class Scoring(val startLevel: Int = 1) {
         lines += linesCleared
         level = startLevel + lines / LINES_PER_LEVEL
         return LockScore(points, linesCleared, combo, backToBack, level > levelBefore)
+    }
+
+    private fun baseFor(linesCleared: Int, tSpin: TSpinKind): Int = when (tSpin) {
+        TSpinKind.NONE -> BASE_POINTS[linesCleared]
+        TSpinKind.FULL -> FULL_T_SPIN_POINTS[minOf(linesCleared, FULL_T_SPIN_POINTS.lastIndex)]
+        TSpinKind.MINI -> MINI_T_SPIN_POINTS[minOf(linesCleared, MINI_T_SPIN_POINTS.lastIndex)]
     }
 
     /**
@@ -109,11 +112,8 @@ class Scoring(val startLevel: Int = 1) {
 
     private companion object {
         val BASE_POINTS = intArrayOf(0, 100, 300, 500, 800)
-        val T_SPIN_POINTS = mapOf(
-            TSpinKind.FULL to intArrayOf(400, 800, 1200, 1600),
-            TSpinKind.MINI to intArrayOf(100, 200, 400),
-        )
-        val MAX_T_SPIN_LINES = mapOf(TSpinKind.FULL to 3, TSpinKind.MINI to 2)
+        val FULL_T_SPIN_POINTS = intArrayOf(400, 800, 1200, 1600)
+        val MINI_T_SPIN_POINTS = intArrayOf(100, 200, 400)
         const val COMBO_POINTS = 50
         const val LINES_PER_LEVEL = 10
     }

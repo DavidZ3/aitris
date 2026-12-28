@@ -226,3 +226,13 @@ When you are asked to address a review:
 5. Post one reply comment listing every finding by number with `fixed in <commit>` or
    `disputed: <reason>`:
    `gh api repos/DavidZ3/stackfall/issues/<pr>/comments -F body=@reply.md`.
+
+## 8. Checkpoints
+
+Work can stop at any moment (usage limits, a restart), so checkpoint as you go:
+
+1. At every milestone, commit and push work in progress to your own branch
+   (`git push origin <branch>`). Do not wait for the end.
+2. Keep `build/HANDOFF.md` in your worktree current (gitignored, because `build/` is). It holds
+   what is done, the next step, the exact commands, and open questions.
+3. After a restart, read `build/HANDOFF.md` and run `git status` before doing anything else.

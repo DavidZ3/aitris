@@ -144,12 +144,13 @@ fun Board.clearRows(rows: List<Int>): Board   // remove those rows; every row ab
 - `fun isLockOut(cells: List<Cell>): Boolean` is true when the list is not empty and **every**
   cell has `y >= Board.VISIBLE_HEIGHT` (an empty list returns false).
 
-Game over happens in exactly two ways:
+A game tops out in exactly two ways (Sprint also ends with `GOAL_REACHED`, a third way, section 17):
 
 - **Block out**: a newly spawned piece (from the queue or from hold) does not fit
   (`!board.canPlace(spawned)`).
 - **Lock out**: a piece locks with every cell above the visible area (`isLockOut`).
-  Checked before clearing lines.
+  Checked before clearing lines. In Sprint, a lock that also reaches the goal is not a lock out
+  (section 17).
 
 ## 7. Randomness
 
@@ -651,6 +652,8 @@ the randomizer and queue).
   pieces or with duplicates are rejected by their own parsers.
   `lastActionWasRotation` needs no rule of its own: the `active` rule already requires a piece.
   A stored game written before T-spins has neither T-spin field and restores with the defaults.
+  A Sprint game with `lines >= sprintGoal`, which `save()` never produces, is accepted: its next lock
+  ends it with `GOAL_REACHED`.
   Not guarded: a `score` or `lines` at its type's maximum overflows in later play (accepted).
 - Not saved: held keys. A restored game has no direction held for auto-shift and soft drop
   released (`pause()` releases them; a resumed player presses again).
@@ -739,7 +742,7 @@ still count every row cleared. A FULL 4 therefore scores 1600 and a MINI 3 or 4 
 ### 16.4 Game
 
 In `lockActive()`, `TSpinDetector.detect` runs with the board before the lock. After `PieceLocked`
-(and not on a lock-out, which ends the game before scoring), if the kind is not `NONE` the game emits
+(and not on a lock-out that ends the game, which returns before scoring), if the kind is not `NONE` the game emits
 `TSpin(kind, rows.size)`, then the usual `LinesCleared` and `LevelUp`. Points from a T-spin are in
 `LinesCleared.points` when lines were cleared and only in the score otherwise.
 

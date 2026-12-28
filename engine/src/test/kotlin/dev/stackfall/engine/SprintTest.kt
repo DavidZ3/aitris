@@ -47,6 +47,7 @@ class SprintTest {
     fun aQuadThatReachesTheGoalEndsTheGameAfterLinesCleared() {
         val game = sprint(goal = 4)
 
+        val before = game.snapshot()
         val result = game.tick(0, quadKeys)
 
         assertEquals(
@@ -59,9 +60,60 @@ class SprintTest {
         )
         assertTrue(result.events.none { it is GameEvent.Spawned })
         assertEnded(game, result.events, GameOverReason.GOAL_REACHED)
-        assertEquals(4, result.snapshot.lines)
-        assertEquals(834L, result.snapshot.score)
-        assertEquals(Board.empty(), result.snapshot.board)
+        // The preview, hold slot, level and time are as before the lock: no piece was taken from the queue.
+        assertEquals(
+            before.copy(
+                status = GameStatus.GAME_OVER,
+                board = Board.empty(),
+                active = null,
+                ghost = null,
+                score = 834,
+                lines = 4,
+                combo = 0,
+                backToBack = true,
+            ),
+            result.snapshot,
+        )
+    }
+
+    @Test
+    fun theGoalLockMakesHoldAvailableAgainAndTakesNoPiece() {
+        val game = sprint(goal = 1, board = Board.fromText("####..####\n####..####"))
+        val held = game.tick(0, listOf(Input.Hold)).snapshot
+        assertFalse(held.holdAvailable)
+
+        val result = game.tick(0, listOf(Input.HardDrop))
+
+        assertEnded(game, result.events, GameOverReason.GOAL_REACHED)
+        assertTrue(result.snapshot.holdAvailable)
+        assertEquals(PieceType.I, result.snapshot.hold)
+        assertEquals(held.next, result.snapshot.next)
+    }
+
+    @Test
+    fun aTSpinThatReachesTheGoalIsReportedBeforeTheGameEnds() {
+        val start = sprint(goal = 2)
+        start.pause()
+        // A full T-spin double: the T points down in its slot under the overhang at (0, 2).
+        val rows = List(37) { ".........." } + "#........." + "...#######" + "#.########"
+        val saved = start.save().copy(
+            boardText = rows.joinToString("\n"),
+            active = ActivePiece(PieceType.T, Rotation.REVERSE, 0, 0),
+            lowestY = 0,
+            lastActionWasRotation = true,
+        )
+        val game = Game.restore(saved).also { it.resume() }
+
+        val events = game.tick(0, listOf(Input.HardDrop)).events
+
+        assertEquals(
+            listOf(
+                GameEvent.TSpin(TSpinKind.FULL, 2),
+                GameEvent.LinesCleared(listOf(0, 1), points = 1200, combo = 0, backToBack = false),
+                GameEvent.GameOver(GameOverReason.GOAL_REACHED),
+            ),
+            events.takeLast(3),
+        )
     }
 
     @Test
@@ -134,20 +186,22 @@ class SprintTest {
     }
 
     @Test
-    fun aLevelUpNeverHappensInSprintEvenAfterTenLines() {
-        val game = sprint(goal = 40, board = doubleThenQuadBoard)
+    fun aLevelUpNeverHappensInSprintEvenAcrossALevelBoundary() {
+        val game = sprint(goal = 40, board = doubleThenQuadBoard, startLevel = 3)
         val saved = game.apply { pause() }.save()
-        val restored = Game.restore(saved.copy(lines = 9))
+        val restored = Game.restore(saved.copy(lines = 19))
         restored.resume()
 
         val events = clearTheDouble(restored)
 
-        assertEquals(11, restored.snapshot().lines)
-        assertEquals(1, restored.snapshot().level)
+        assertEquals(21, restored.snapshot().lines)
+        assertEquals(3, restored.snapshot().level)
+        // The double scores 300 times the start level.
+        assertEquals(listOf(900), events.filterIsInstance<GameEvent.LinesCleared>().map { it.points })
         assertTrue(events.none { it is GameEvent.LevelUp })
-        // Level 1 gravity, one row per 1000 ms; level 2 would take 793 ms.
+        // Level 3 gravity is 617.8 ms per row; level 5, which 21 lines would give, is 355 ms.
         val y = restored.snapshot().active!!.y
-        assertEquals(y, restored.tick(999).snapshot.active?.y)
+        assertEquals(y, restored.tick(617).snapshot.active?.y)
         assertEquals(y - 1, restored.tick(1).snapshot.active?.y)
     }
 

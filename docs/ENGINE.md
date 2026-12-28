@@ -493,7 +493,7 @@ Soft drop is released only if it was held, and then `gravityAccumulator` is rese
 after `resume()`. No events are emitted.
 
 Construction uses `initialBoard` as the board and creates `PieceQueue(BagRandomizer(config.seed), config.previewSize)`,
-`HoldSlot()`, `Scoring(config.startLevel)`, `LockDelay(config.lockDelayMs, config.maxLockResets)`,
+`HoldSlot()`, `Scoring(config.startLevel, levelLocked = config.mode == SPRINT)`, `LockDelay(config.lockDelayMs, config.maxLockResets)`,
 `AutoShift(config.dasMs, config.arrMs)`. Status is READY, nothing is spawned yet.
 
 `start()` when not READY throws `IllegalStateException`. Otherwise status = PLAYING,

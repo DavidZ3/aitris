@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.data.HighScore
@@ -44,10 +47,13 @@ class GameOverScreenTest {
             GameScreen(onQuit = { quits++ }, viewModel = viewModel, createFeedback = { SilentFeedback })
         }
         composeRule.advanceFramesUntil("a playing game") { status() == GameStatus.PLAYING }
+        // The bars hide once the window has focus, which takes real time. That resizes the well, and
+        // the recomposition it causes would show a rank that the screen does not observe.
+        composeRule.waitUntil(FULL_SCREEN_TIMEOUT_MS) { isFullScreen() }
         composeRule.runOnUiThread { repeat(HARD_DROPS) { viewModel.onInput(Input.HardDrop) } }
         composeRule.advanceFramesUntil("game over") { status() == GameStatus.GAME_OVER }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
+        // Nothing may be left to recompose when a test answers the store.
+        advance(AFTER_DOUBLE_TAP_MS)
     }
 
     @Test
@@ -108,8 +114,7 @@ class GameOverScreenTest {
 
     private fun answer(rank: Int?) {
         composeRule.runOnUiThread { store.answer.complete(rank) }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
+        advance(SECOND_TAP_MS)
     }
 
     private fun assertOverlayWithoutRank() {
@@ -134,6 +139,13 @@ class GameOverScreenTest {
 
     private fun status(): GameStatus = composeRule.runOnUiThread { viewModel.state.value.status }
 
+    private fun isFullScreen(): Boolean = composeRule.runOnUiThread {
+        val window = composeRule.activity.window
+        val insets = ViewCompat.getRootWindowInsets(window.decorView)
+        composeRule.activity.hasWindowFocus() &&
+            insets?.getInsets(WindowInsetsCompat.Type.systemBars()) == Insets.NONE
+    }
+
     /** Answers a submit only once [answer] is completed, as a disk write answers late. */
     private class GatedStore : HighScoreStore {
         val answer = CompletableDeferred<Int?>()
@@ -153,6 +165,9 @@ class GameOverScreenTest {
     }
 
     private companion object {
+        /** Real time the window may take to get focus and lose its system bars on a loaded emulator. */
+        const val FULL_SCREEN_TIMEOUT_MS = 10_000L
+
         /** More than enough to stack the spawn columns to the top. */
         const val HARD_DROPS = 60
 

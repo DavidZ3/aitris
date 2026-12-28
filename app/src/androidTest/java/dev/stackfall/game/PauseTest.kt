@@ -50,6 +50,9 @@ import org.junit.runner.RunWith
 /** Long enough for the screen to react to a change of the game: a few frames. */
 private const val SETTLE_MS = 100L
 
+/** Longer than the transition from the menu, after which the game screen is resumed. */
+private const val OPENED_MS = 1_000L
+
 /** Longer than a double tap, after which the board takes touches again. */
 private const val AFTER_DOUBLE_TAP_MS = 500L
 
@@ -74,7 +77,7 @@ class PauseTest {
     fun startGame() {
         composeRule.mainClock.autoAdvance = false
         composeRule.startGameFromMenu()
-        composeRule.settle()
+        composeRule.settle(OPENED_MS)
     }
 
     @Test
@@ -120,6 +123,21 @@ class PauseTest {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         composeRule.settle()
+
+        assertEquals(1, composeRule.count("Resume"))
+    }
+
+    @Test
+    fun leavingTheForegroundWhileTheScreenIsStillOpeningPauses() {
+        pause()
+        composeRule.onNodeWithText("Quit to menu").performClick()
+        composeRule.advanceFramesUntil("the menu") { composeRule.count("Play") == 1 && composeRule.count("Paused") == 0 }
+        composeRule.settle(OPENED_MS)
+        composeRule.startGameFromMenu()
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.settle(OPENED_MS)
 
         assertEquals(1, composeRule.count("Resume"))
     }

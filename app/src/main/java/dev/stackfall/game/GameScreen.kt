@@ -84,6 +84,8 @@ fun GameScreen(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.pause() }
+    // A screen that is still opening has not resumed, so it gets no ON_PAUSE, only ON_STOP.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.pause() }
     BackHandler(enabled = snapshot.status == GameStatus.PLAYING) { viewModel.pause() }
     val boardTakesTouches = rememberBoardTakesTouches(snapshot.status)
 

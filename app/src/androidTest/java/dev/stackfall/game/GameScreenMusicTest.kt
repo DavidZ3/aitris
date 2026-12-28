@@ -1,7 +1,7 @@
 package dev.stackfall.game
 
-import android.content.Context
 import android.media.MediaPlayer
+import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +14,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.stackfall.engine.GameConfig
+import dev.stackfall.feedback.DeviceFeedback
 import dev.stackfall.feedback.FakeAudioFocus
+import dev.stackfall.feedback.GameFeedback
+import dev.stackfall.feedback.Haptics
 import dev.stackfall.feedback.Music
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -125,15 +128,17 @@ class GameScreenMusicTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 if (shown) {
-                    GameScreen(onQuit = {}, viewModel = viewModel, createMusic = ::fakeFocusMusic)
+                    GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = ::fakeFocusFeedback)
                 }
             }
         }
         advanceFrames()
     }
 
-    private fun fakeFocusMusic(context: Context): Music =
-        Music(context, FakeAudioFocus(), { false }, prepare = MediaPlayer::prepare).also { music = it }
+    private fun fakeFocusFeedback(view: View): GameFeedback {
+        music = Music(view.context.applicationContext, FakeAudioFocus(), { false }, prepare = MediaPlayer::prepare)
+        return DeviceFeedback(Haptics(view), music)
+    }
 
     private fun moveTo(state: Lifecycle.State) {
         onMain { owner.registry.currentState = state }

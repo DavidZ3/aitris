@@ -126,6 +126,7 @@ class SprintTest {
 
         repeat(3) { scoring.onLock(4) }
 
+        assertTrue(scoring.levelLocked)
         assertEquals(3, scoring.level)
         // 800 x 3, then twice 1200 x 3 back-to-back with combo bonuses of 150 and 300.
         assertEquals(2400L + 3750L + 3900L, scoring.score)

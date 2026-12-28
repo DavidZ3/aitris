@@ -14,7 +14,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     private var randomizer = BagRandomizer(config.seed)
     private var queue = PieceQueue(randomizer, config.previewSize)
     private val holdSlot = HoldSlot()
-    private val scoring = Scoring(config.startLevel)
+    private val scoring = Scoring(config.startLevel, levelLocked = config.mode == GameMode.SPRINT)
     private val lockDelay = LockDelay(config.lockDelayMs, config.maxLockResets)
     private val autoShift = AutoShift(config.dasMs, config.arrMs)
     private var softDropHeld = false
@@ -254,17 +254,21 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         events += GameEvent.Moved
     }
 
-    /** Locks the active piece, clears full rows, scores, and spawns the next piece (ENGINE.md 14.4). */
+    /**
+     * Locks the active piece, clears full rows, scores, and spawns the next piece (ENGINE.md 14.4). A
+     * lock that reaches the Sprint goal ends the game instead, even if it would also top out.
+     */
     private fun lockActive() {
         val piece = piece()
         val tSpin = TSpinDetector.detect(board, piece, lastActionWasRotation, lastKickIndex)
         board = board.lock(piece)
         events += GameEvent.PieceLocked(piece.type, piece.cells())
-        if (Spawner.isLockOut(piece.cells())) {
+        val rows = board.fullRows()
+        val goalReached = config.mode == GameMode.SPRINT && scoring.lines + rows.size >= config.sprintGoal
+        if (!goalReached && Spawner.isLockOut(piece.cells())) {
             gameOver(GameOverReason.LOCK_OUT)
             return
         }
-        val rows = board.fullRows()
         if (tSpin != TSpinKind.NONE) events += GameEvent.TSpin(tSpin, rows.size)
         if (rows.isNotEmpty()) board = board.clearRows(rows)
         val lockScore = scoring.onLock(rows.size, tSpin)
@@ -273,7 +277,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         }
         if (lockScore.levelUp) events += GameEvent.LevelUp(scoring.level)
         holdSlot.onPieceLocked()
-        spawnNext(queue.take())
+        if (goalReached) gameOver(GameOverReason.GOAL_REACHED) else spawnNext(queue.take())
     }
 
     /** Spawns [type] at its spawn position, or ends the game if it does not fit (ENGINE.md 14.4). */

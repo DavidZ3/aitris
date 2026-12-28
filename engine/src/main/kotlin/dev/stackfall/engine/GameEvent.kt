@@ -7,6 +7,9 @@ enum class GameOverReason {
 
     /** A piece locked with every cell above the visible area. */
     LOCK_OUT,
+
+    /** A [GameMode.SPRINT] game cleared [GameConfig.sprintGoal] lines. */
+    GOAL_REACHED,
 }
 
 /** Something that happened during [Game.start] or [Game.tick]. */

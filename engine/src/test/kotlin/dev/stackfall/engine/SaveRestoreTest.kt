@@ -15,8 +15,6 @@ private const val MAX_LOCK_WAIT_MS = 20_000
 class SaveRestoreTest {
 
     private val releaseAll = listOf(Input.MoveLeftReleased, Input.MoveRightReleased, Input.SoftDropReleased)
-    private val moveLeft = listOf(Input.MoveLeftPressed, Input.MoveLeftReleased)
-    private val moveRight = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
 
     private fun playFor(game: Game, steps: List<Pair<Long, List<Input>>>) {
         for ((dt, inputs) in steps) game.tick(dt, inputs)
@@ -258,8 +256,7 @@ class SaveRestoreTest {
 
     @Test
     fun saveOnGameOverGameThrows() {
-        val rows = listOf(".#########", ".#########") + List(18) { ".........." }
-        val game = Game(GameConfig(seed = 42), Board.fromText(rows.joinToString("\n")))
+        val game = Game(GameConfig(seed = 42), blockedSpawnBoard())
         game.start()
         assertEquals(GameStatus.GAME_OVER, game.status)
         assertFailsWith<IllegalStateException> { game.save() }
@@ -530,7 +527,6 @@ class SaveRestoreTest {
 
         // Quad 1: rotate clockwise (column 5), move right 4 columns to column 9, drop 17 rows (2 points each).
         // Score: 300 + 34 + 800 = 1134, lines 6, back-to-back on, combo 0.
-        val quad1 = listOf(Input.RotateCw) + repeatedMove(moveRight, 4) + listOf(Input.HardDrop)
         assertEquals(
             listOf(
                 GameEvent.Rotated,
@@ -543,13 +539,10 @@ class SaveRestoreTest {
                 GameEvent.LinesCleared(rows = listOf(0, 1, 2, 3), points = 800, combo = 0, backToBack = false),
                 GameEvent.Spawned(PieceType.I),
             ),
-            game.tick(0, quad1).events,
+            game.tick(0, quadKeys).events,
         )
         return game
     }
-
-    /** The quad 2 keys: rotate, move to column 9, hard drop. Used after [playToFirstQuad]. */
-    private val quadKeys = listOf(Input.RotateCw) + repeatedMove(moveRight, 4) + listOf(Input.HardDrop)
 
     /**
      * Plays from the start to just after the second quad: a double, then two back-to-back quads.

@@ -15,18 +15,7 @@ class ZenTest {
         GameConfig(seed = 42, mode = GameMode.SPRINT),
     )
 
-    private val moveLeft = listOf(Input.MoveLeftPressed, Input.MoveLeftReleased)
-    private val moveRight = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
-
-    /** Turns the I piece upright, carries it to column 9 and drops it. */
-    private val quadKeys = listOf(Input.RotateCw) + List(4) { moveRight }.flatten() + Input.HardDrop
-
     private val empty = ".........."
-
-    /** Rows 18 and 19 are full but for column 0, so no piece can spawn (the board of `GameCoreTest`). */
-    private val blockedSpawnBoard = Board.fromText(
-        (List(2) { ".#########" } + List(18) { empty }).joinToString("\n"),
-    )
 
     /**
      * An I at (3, 18) rests above the visible area in the gap of row 20: dropping it locks out, and
@@ -34,11 +23,6 @@ class ZenTest {
      */
     private val lockOutBoard =
         (List(19) { empty } + "###....###" + "###...####" + List(19) { empty }).joinToString("\n")
-
-    /** The bottom four rows lack only column 9; after they are cleared, two blocks sit where the O spawns. */
-    private val quadThenBlockOutBoard = Board.fromText(
-        (List(2) { "....##...." } + List(18) { empty } + List(4) { "#########." }).joinToString("\n"),
-    )
 
     /** One block in column 6 of row 19, where the I spawns and the O does not. */
     private val holdBlockOutBoard = (listOf("......#...") + List(19) { empty }).joinToString("\n")
@@ -100,7 +84,7 @@ class ZenTest {
 
     @Test
     fun aBlockOutAtStartClearsTheBoardAndSpawnsThePiece() {
-        val game = Game(zenConfig, blockedSpawnBoard)
+        val game = Game(zenConfig, blockedSpawnBoard())
 
         val result = game.start()
 
@@ -114,7 +98,7 @@ class ZenTest {
 
     @Test
     fun aBlockOutAfterALineClearKeepsTheClearAndEndsTheCombo() {
-        val game = Game(zenConfig, quadThenBlockOutBoard)
+        val game = Game(zenConfig, quadThenBlockOutBoard())
         val before = game.start().snapshot
         val following = Game(zenConfig).also { it.start() }.tick(0, listOf(Input.HardDrop)).snapshot.next
 
@@ -325,10 +309,10 @@ class ZenTest {
     @Test
     fun theSameBoardsStillEndAMarathonAndASprint() {
         for (config in otherConfigs) {
-            val atStart = Game(config, blockedSpawnBoard)
+            val atStart = Game(config, blockedSpawnBoard())
             assertEquals(listOf<GameEvent>(GameEvent.GameOver(GameOverReason.BLOCK_OUT)), atStart.start().events)
 
-            val afterClear = Game(config, quadThenBlockOutBoard).also { it.start() }
+            val afterClear = Game(config, quadThenBlockOutBoard()).also { it.start() }
             assertEnded(afterClear, afterClear.tick(0, quadKeys).events, GameOverReason.BLOCK_OUT)
 
             val lockOut = aboutToLockOut(config)
@@ -351,7 +335,7 @@ class ZenTest {
         for (startLevel in listOf(1, 3)) {
             val config = zenConfig.copy(startLevel = startLevel, sprintGoal = 40)
             val game = restored(config) {
-                it.copy(boardText = List(4) { "#########." }.joinToString("\n"), lines = 39)
+                it.copy(boardText = rowsOpenOnTheRight(4).joinToString("\n"), lines = 39)
             }
 
             val result = game.tick(0, quadKeys)

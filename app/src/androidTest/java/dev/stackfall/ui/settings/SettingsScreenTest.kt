@@ -321,11 +321,13 @@ class SettingsScreenTest {
 
     @Test
     fun delaySliderWritesTheDelayInStepsOfTen() {
+        // Keeps the speed label apart from every delay label, whose ranges overlap.
+        write { setArrMs(35) }
         showScreen()
 
         listOf(60f to 60, 173f to 170, 300f to 300, 50f to 50, 287f to 290).forEach { (set, ms) ->
             setSlider(DAS_SLIDER_TAG, set)
-            waitForSaved(GameSettings(dasMs = ms))
+            waitForSaved(GameSettings(dasMs = ms, arrMs = 35))
             composeRule.onNodeWithText("$ms ms").assertIsDisplayed()
         }
     }

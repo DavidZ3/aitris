@@ -104,7 +104,11 @@ so it would have accepted 24. At a 34 dp cell every slide-and-flick row below st
 of its 20 dp value. At a 23 dp cell the rows with a slanted flick lose up to 3 points of success,
 with no more wrong-column drops. 32 dp is above the 28 dp a hard drop needs: it lost about 9 points
 of success on short (30 to 50 dp) flicks. The costs of 28: a slow drop after a slide starts 8 dp
-later, and a dip of 20 to 30 dp is still often taken as a drop.
+later, and a dip of 20 to 30 dp is still often taken as a drop. The 200 ms commit time counts from
+that later start, so more of the medium-fast downward movements after a slide end in a hard drop
+instead of a soft drop: 48 to 49% instead of 40% at a 35 dp cell, for movements of 250 to 450 ms
+over 50 to 120 dp in the review of #184. Swipe and hold barely changes (under 1 point). To be judged
+in the owner's playtest.
 
 **No hard drop after a steep step.** The finger often sits part of a cell past the pivot at the
 corner, so a slightly slanted flick completes one more step and, without a guard, hard drops one

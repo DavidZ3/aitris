@@ -1,14 +1,7 @@
 package dev.stackfall.data
 
-/**
- * The user's settings, as persisted by [SettingsRepository].
- *
- * [dasMs] is the delayed auto-shift in milliseconds (50..300) and [arrMs] the auto-repeat rate
- * in milliseconds (0..100).
- */
+/** The user's settings, as persisted by [SettingsRepository]. */
 data class GameSettings(
-    val dasMs: Int = 170,
-    val arrMs: Int = 50,
     val haptics: Boolean = true,
     val sound: Boolean = true,
     val music: Boolean = true,

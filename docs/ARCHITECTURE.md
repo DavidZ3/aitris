@@ -373,7 +373,7 @@ Design positions behind that order:
 | APP.md 6: pause button at the end of the top bar, Back pauses, screen stays on while playing | None of these yet | #33 |
 | APP.md 6: `GameOverOverlay`, `PauseOverlay` | An inline "Game over" box with "Play again" in `GameScreen` | #33, #34 |
 | APP.md 1, 11: menu, scores and settings screens | All five routes exist. Settings is a placeholder, and `GAME_CONTINUE` starts a new game like `GAME` | #187, #57 |
-| APP.md 10: no theme setting; stored values take effect | `GameSettings.theme` still exists (`ThemeChoice.PAPER` is the dropped light theme, #40: do not wire it). Nothing reads `GameSettings` in the UI | #187, #36 |
+| APP.md 10: stored values take effect | Nothing reads `GameSettings` in the game | #36 |
 | APP.md 9: Haptics, SoundEffects and Music wired, each with a setting | `Haptics` and `Music` are wired, without their settings; `SoundEffects` is not wired | #39, #36 |
 | PLAN.md: the player sees "Airis" | `app_name` and the menu title are `Stackfall` | #128 |
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |

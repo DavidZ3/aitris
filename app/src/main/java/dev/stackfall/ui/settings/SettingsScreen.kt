@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -29,8 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,22 +34,13 @@ import dev.stackfall.data.GameSettings
 import dev.stackfall.data.SettingsRepository
 import dev.stackfall.data.dataStore
 import dev.stackfall.ui.theme.DuskPalette
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal const val DAS_SLIDER_TAG = "das_slider"
-internal const val ARR_SLIDER_TAG = "arr_slider"
-
 /** Test tag of the switch in the row labelled [label]. */
 internal fun switchTag(label: String): String = "switch $label"
-
-private val DAS_RANGE = 50..300
-private const val DAS_STEP_MS = 10
-private val ARR_RANGE = 0..100
-private const val ARR_STEP_MS = 5
 
 /**
  * The settings of the game. Each change is saved at once; the game reads them when it starts. Until
@@ -68,7 +55,7 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
     val settingsFlow = remember(actualRepository) { actualRepository.settings }
     val stored by settingsFlow.collectAsStateWithLifecycle(initialValue = null as GameSettings?)
     // What the controls show once the user has changed something. It does not wait for the write,
-    // so a second tap starts from the first one and a dragged thumb is not pulled back.
+    // so a second tap starts from the first one.
     var edited by remember { mutableStateOf<GameSettings?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -114,20 +101,6 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
                 SwitchRow("Ghost piece", shown.ghost) { on ->
                     change({ copy(ghost = on) }) { setGhost(on) }
                 }
-                SliderRow(
-                    "Auto-repeat delay (DAS)",
-                    shown.dasMs,
-                    DAS_RANGE,
-                    DAS_STEP_MS,
-                    DAS_SLIDER_TAG,
-                ) { ms -> change({ copy(dasMs = ms) }) { setDasMs(ms) } }
-                SliderRow(
-                    "Auto-repeat speed (ARR)",
-                    shown.arrMs,
-                    ARR_RANGE,
-                    ARR_STEP_MS,
-                    ARR_SLIDER_TAG,
-                ) { ms -> change({ copy(arrMs = ms) }) { setArrMs(ms) } }
             }
         }
         TextButton(onClick = onBack) { Text("Back") }
@@ -145,7 +118,7 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SettingLabel(label, Modifier.weight(1f))
+        Text(label, Modifier.weight(1f), color = DuskPalette.text, fontSize = 16.sp)
         Switch(
             checked = checked,
             onCheckedChange = null,
@@ -159,51 +132,4 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
             ),
         )
     }
-}
-
-/**
- * A label and its value in milliseconds over a slider that moves in steps of [step]. [onChange] is
- * called during a drag too, each time the thumb reaches another step.
- */
-@Composable
-private fun SliderRow(
-    label: String,
-    value: Int,
-    range: IntRange,
-    step: Int,
-    sliderTag: String,
-    onChange: (Int) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SettingLabel(label, Modifier.weight(1f))
-            Text("$value ms", color = DuskPalette.textMuted, fontSize = 16.sp)
-        }
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { position ->
-                val steps = ((position - range.first) / step).roundToInt()
-                val snapped = (range.first + steps * step).coerceIn(range)
-                if (snapped != value) onChange(snapped)
-            },
-            modifier = Modifier.testTag(sliderTag).semantics { contentDescription = label },
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            steps = (range.last - range.first) / step - 1,
-            colors = SliderDefaults.colors(
-                thumbColor = DuskPalette.accent,
-                activeTrackColor = DuskPalette.accent,
-                activeTickColor = DuskPalette.background,
-                inactiveTrackColor = DuskPalette.wellBorder,
-                inactiveTickColor = DuskPalette.textMuted,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun SettingLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, color = DuskPalette.text, fontSize = 16.sp)
 }

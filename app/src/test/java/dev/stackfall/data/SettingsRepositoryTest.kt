@@ -3,7 +3,6 @@ package dev.stackfall.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.intPreferencesKey
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,14 +41,6 @@ class SettingsRepositoryTest {
         val repository = SettingsRepository(newStore())
         var expected = GameSettings()
 
-        repository.setDasMs(120)
-        expected = expected.copy(dasMs = 120)
-        assertEquals(expected, repository.settings.first())
-
-        repository.setArrMs(30)
-        expected = expected.copy(arrMs = 30)
-        assertEquals(expected, repository.settings.first())
-
         repository.setHaptics(false)
         expected = expected.copy(haptics = false)
         assertEquals(expected, repository.settings.first())
@@ -66,32 +57,6 @@ class SettingsRepositoryTest {
         expected = expected.copy(music = false)
         assertEquals(expected, repository.settings.first())
 
-    }
-
-    @Test
-    fun setDasMsStoresClampedValue() = runTest {
-        val store = newStore()
-        val repository = SettingsRepository(store)
-
-        repository.setDasMs(1000)
-        assertEquals(300, store.data.first()[intPreferencesKey("das_ms")])
-        assertEquals(300, repository.settings.first().dasMs)
-
-        repository.setDasMs(10)
-        assertEquals(50, store.data.first()[intPreferencesKey("das_ms")])
-    }
-
-    @Test
-    fun setArrMsStoresClampedValue() = runTest {
-        val store = newStore()
-        val repository = SettingsRepository(store)
-
-        repository.setArrMs(-1)
-        assertEquals(0, store.data.first()[intPreferencesKey("arr_ms")])
-        assertEquals(0, repository.settings.first().arrMs)
-
-        repository.setArrMs(500)
-        assertEquals(100, store.data.first()[intPreferencesKey("arr_ms")])
     }
 
     @Test
@@ -118,13 +83,13 @@ class SettingsRepositoryTest {
         val writerJob = Job()
         val writerScope = CoroutineScope(StandardTestDispatcher(testScheduler) + writerJob)
         val writer = SettingsRepository(newStore(writerScope))
-        writer.setDasMs(1000)
+        writer.setMusic(false)
         writer.setGhost(false)
         writerJob.cancelAndJoin()
 
         val reader = SettingsRepository(newStore())
         assertEquals(
-            GameSettings(dasMs = 300, ghost = false),
+            GameSettings(music = false, ghost = false),
             reader.settings.first(),
         )
     }

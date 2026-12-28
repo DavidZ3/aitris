@@ -5,28 +5,17 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.intPreferencesKey
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
-private val DAS_MS_KEY = intPreferencesKey("das_ms")
-private val ARR_MS_KEY = intPreferencesKey("arr_ms")
 private val HAPTICS_KEY = booleanPreferencesKey("haptics")
 private val SOUND_KEY = booleanPreferencesKey("sound")
 private val MUSIC_KEY = booleanPreferencesKey("music")
 private val GHOST_KEY = booleanPreferencesKey("ghost")
 
-private val DAS_MS_RANGE = 50..300
-private val ARR_MS_RANGE = 0..100
-
-/**
- * Reads and writes [GameSettings] in a Preferences DataStore.
- *
- * Setters clamp numeric values to their range before storing them, so the stored values are
- * always valid.
- */
+/** Reads and writes [GameSettings] in a Preferences DataStore. */
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     /**
@@ -38,14 +27,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
         .map { it.toGameSettings() }
-
-    suspend fun setDasMs(value: Int) {
-        dataStore.edit { it[DAS_MS_KEY] = value.coerceIn(DAS_MS_RANGE) }
-    }
-
-    suspend fun setArrMs(value: Int) {
-        dataStore.edit { it[ARR_MS_KEY] = value.coerceIn(ARR_MS_RANGE) }
-    }
 
     suspend fun setHaptics(value: Boolean) {
         dataStore.edit { it[HAPTICS_KEY] = value }
@@ -66,24 +47,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
 /**
  * Builds [GameSettings] from stored preferences. Each key is read on its own: a missing key or a
- * value of the wrong type gives that key's default, numeric values are clamped to their range, and
- * the other keys are unaffected. Keys that are no longer used are ignored.
+ * value of the wrong type gives that key's default, and the other keys are unaffected. Keys that
+ * are no longer used are ignored.
  */
 internal fun Preferences.toGameSettings(): GameSettings {
     val defaults = GameSettings()
     return GameSettings(
-        dasMs = intOr(DAS_MS_KEY, defaults.dasMs).coerceIn(DAS_MS_RANGE),
-        arrMs = intOr(ARR_MS_KEY, defaults.arrMs).coerceIn(ARR_MS_RANGE),
         haptics = booleanOr(HAPTICS_KEY, defaults.haptics),
         sound = booleanOr(SOUND_KEY, defaults.sound),
         music = booleanOr(MUSIC_KEY, defaults.music),
         ghost = booleanOr(GHOST_KEY, defaults.ghost),
     )
 }
-
-/** The value stored under [key] if it is an Int, otherwise [default]. */
-private fun Preferences.intOr(key: Preferences.Key<Int>, default: Int): Int =
-    asMap()[key] as? Int ?: default
 
 /** The value stored under [key] if it is a Boolean, otherwise [default]. */
 private fun Preferences.booleanOr(key: Preferences.Key<Boolean>, default: Boolean): Boolean =

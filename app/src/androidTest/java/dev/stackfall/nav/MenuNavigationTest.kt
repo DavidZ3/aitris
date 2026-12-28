@@ -178,9 +178,18 @@ class MenuNavigationTest {
         assertOpenedOnce(Routes.GAME)
     }
 
+    /**
+     * This one passed before the guard too: by the second tap the opening game is drawn over the
+     * menu and takes the tap, so it never reaches Play. It pins that a real double tap on Play
+     * opens one game; [doubleTapPlayOpensOneGame] is the case the guard is needed for.
+     */
     @Test
     fun secondPlayTapDuringTransitionOpensOneGame() {
-        doubleTap("Play", millisBetween = DOUBLE_TAP_GAP_MILLIS)
+        composeRule.onNodeWithText("Play").performClick()
+        composeRule.mainClock.advanceTimeBy(DOUBLE_TAP_GAP_MILLIS)
+        composeRule.waitForIdle()
+        assertTrue("the game should already be opening over the menu", composeRule.isPlayfieldShown())
+        composeRule.onNodeWithText("Play").performClick()
 
         assertOpenedOnce(Routes.GAME)
     }

@@ -134,8 +134,8 @@ source of truth for what is left; this table is the summary.
 | M0 | Scaffold | Gradle project with `:engine` and `:app`, blank Compose screen runs on emulator/phone, one engine test passes, GitHub Actions runs `test` + `assembleDebug` |
 | M1 | Engine core (test-first) | Spawn, move, rotate with kicks, gravity, lock delay, line clear, bag, hold, scoring, game over: all covered by unit tests |
 | M2 | Playable | Canvas renders well, active piece, ghost, next queue, hold, score; a full game is playable on a phone (the early on-screen buttons were removed later, see Controls) |
-| M3 | Feel | Gesture controls, DAS/ARR tuning, line-clear animation, haptics |
-| M4 | Game shell | Main menu, pause/resume, game over screen, high scores, settings (haptics, sound, music, ghost on/off, DAS and ARR sliders; no controls section) |
+| M3 | Feel | Gesture controls, line-clear animation, haptics |
+| M4 | Game shell | Main menu, pause/resume, game over screen, high scores, settings (haptics, sound, music, ghost on/off; no controls section) |
 | M5 | Polish | Sound effects, music, app icon, splash; portrait only (no tablet or landscape layout), dark palette only (no light theme, no accessibility pass) |
 | M6 | Release | Sideloaded debug APK from the rolling "Latest build" prerelease (#122, #124, #125). No Play Store release and no signed release build (dropped) |
 
@@ -145,10 +145,10 @@ Stretch goals after v1 (kept): T-spin detection and scoring (#48), Sprint (#49, 
 ## Risks and how we handle them
 
 - **Game feel** (input lag, sluggish rotation) is what makes or breaks this genre.
-  Mitigation: engine-owned timing, frame-synced loop, tunable DAS/ARR/lock delay in
-  settings, test on a real phone early (end of M2).
+  Mitigation: engine-owned timing, frame-synced loop, test on a real
+  phone early (end of M2).
 - **Gesture ambiguity** (tap vs. drag vs. flick). Mitigation: explicit thresholds in
-  one `GestureController`, unit-tested with synthetic touch sequences, plus DAS/ARR sliders in settings.
+  one `GestureController`, unit-tested with synthetic touch sequences, plus a planned swipe sensitivity setting (#158).
 - **Frame drops from Compose recomposition.** Mitigation: draw the well in a single
   `Canvas` reading the snapshot inside the draw phase, so only drawing reruns each frame.
 - **Trademark trouble if it is ever published.** Mitigation: the identity rules above (this is a personal build, so the risk is low).

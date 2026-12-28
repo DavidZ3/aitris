@@ -139,6 +139,38 @@ class GameStatsTest {
         assertEquals(1, result.snapshot.lines)
     }
 
+    /** A T turned into its slot at the bottom left, under an overhang: dropping it is a full T-spin. */
+    private fun aboutToTSpin(vararg slotRows: String): Game {
+        val start = started()
+        start.pause()
+        val rows = List(37) { ".........." } + "#........." + slotRows
+        val saved = start.save().copy(
+            boardText = rows.joinToString("\n"),
+            active = ActivePiece(PieceType.T, Rotation.REVERSE, 0, 0),
+            lowestY = 0,
+            lastActionWasRotation = true,
+        )
+        return Game.restore(saved).also { it.resume() }
+    }
+
+    @Test
+    fun aTSpinWithLinesCountsLikeAnyOtherClear() {
+        val result = aboutToTSpin("...#######", "#.########").tick(0, drop)
+
+        assertTrue(GameEvent.TSpin(TSpinKind.FULL, 2) in result.events)
+        assertEquals(GameStats(pieces = 1, doubles = 1), result.snapshot.stats)
+        assertEquals(2, result.snapshot.lines)
+    }
+
+    @Test
+    fun aTSpinWithoutLinesCountsOnlyItsPiece() {
+        val result = aboutToTSpin("...######.", "#.#######.").tick(0, drop)
+
+        assertTrue(GameEvent.TSpin(TSpinKind.FULL, 0) in result.events)
+        assertEquals(GameStats(pieces = 1), result.snapshot.stats)
+        assertEquals(0, result.snapshot.lines)
+    }
+
     @Test
     fun aRestoredGameKeepsItsCountersAndCountsOnLikeTheOriginal() {
         val rows = List(2) { "####..####" } + List(4) { "#########." }

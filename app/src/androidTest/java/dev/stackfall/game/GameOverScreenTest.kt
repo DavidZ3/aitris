@@ -1,10 +1,12 @@
 package dev.stackfall.game
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.data.HighScore
@@ -13,9 +15,11 @@ import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
+import dev.stackfall.engine.Rotation
 import dev.stackfall.feedback.GameFeedback
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,6 +76,34 @@ class GameOverScreenTest {
         assertEquals(1, store.submits)
     }
 
+    @Test
+    fun theSecondTapOfADoubleTapOnPlayAgainDoesNotRotateTheNewPiece() {
+        composeRule.onNodeWithText("Play again").performClick()
+        advance(SECOND_TAP_MS)
+        val spawned = rotation()
+
+        tapBoard()
+
+        assertEquals(spawned, rotation())
+        // The same tap does rotate once the double tap time has passed.
+        advance(AFTER_DOUBLE_TAP_MS)
+        tapBoard()
+        assertNotEquals(spawned, rotation())
+    }
+
+    private fun advance(millis: Long) {
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(millis)
+        composeRule.waitForIdle()
+    }
+
+    private fun tapBoard() {
+        composeRule.onNodeWithTag(GESTURE_AREA_TAG).performTouchInput { click() }
+        advance(SECOND_TAP_MS)
+    }
+
+    private fun rotation(): Rotation = composeRule.runOnUiThread { checkNotNull(viewModel.state.value.active).rotation }
+
     private fun status(): GameStatus = composeRule.runOnUiThread { viewModel.state.value.status }
 
     private class RankThreeStore : HighScoreStore {
@@ -93,5 +125,11 @@ class GameOverScreenTest {
     private companion object {
         /** More than enough to stack the spawn columns to the top. */
         const val HARD_DROPS = 60
+
+        /** A few frames, well inside the double tap timeout. */
+        const val SECOND_TAP_MS = 50L
+
+        /** Longer than a double tap, after which the board takes touches again. */
+        const val AFTER_DOUBLE_TAP_MS = 500L
     }
 }

@@ -230,21 +230,21 @@ private fun PauseButton(palette: Palette, onPause: () -> Unit) {
 
 /**
  * Whether the board takes touches: only while the game is PLAYING. Turning this off ends a gesture
- * in progress, so a finger that was down at a pause does nothing after "Resume". After a pause the
- * board stays closed for the time of a double tap, so the second tap on "Resume" or "Restart" does
- * not rotate the piece.
+ * in progress, so a finger that was down at a pause does nothing after "Resume". After a pause or a
+ * game over the board stays closed for the time of a double tap, so the second tap on "Resume",
+ * "Restart" or "Play again" does not rotate the piece.
  */
 @Composable
 private fun rememberBoardTakesTouches(status: GameStatus): Boolean {
     val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
     var open by remember { mutableStateOf(false) }
-    var wasPaused by remember { mutableStateOf(false) }
+    var delayOpening by remember { mutableStateOf(false) }
     LaunchedEffect(status) {
         open = false
-        if (status == GameStatus.PAUSED) wasPaused = true
+        if (status == GameStatus.PAUSED || status == GameStatus.GAME_OVER) delayOpening = true
         if (status == GameStatus.PLAYING) {
-            if (wasPaused) delay(doubleTapMs)
-            wasPaused = false
+            if (delayOpening) delay(doubleTapMs)
+            delayOpening = false
             open = true
         }
     }

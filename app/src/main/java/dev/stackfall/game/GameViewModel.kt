@@ -11,6 +11,7 @@ import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
+import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -126,14 +127,18 @@ class GameViewModel(
     /**
      * Submits the finished game once. "Menu" right after game over cancels viewModelScope, so the
      * submit starts at once and is not cancellable. The rank is dropped if a new game has replaced
-     * the finished one in the meantime.
+     * the finished one in the meantime. A failed write leaves the game without a rank.
      */
     private fun saveScore(snapshot: GameSnapshot) {
         val store = highScores ?: return
         val finished = game
         val score = HighScore(snapshot.score, snapshot.level, snapshot.lines, System.currentTimeMillis())
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val rank = withContext(NonCancellable) { store.submit(score) }
+            val rank = try {
+                withContext(NonCancellable) { store.submit(score) }
+            } catch (e: IOException) {
+                null
+            }
             if (game === finished) _gameOverRank.value = rank
         }
     }

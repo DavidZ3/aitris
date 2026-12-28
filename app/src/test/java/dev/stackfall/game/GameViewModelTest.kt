@@ -11,10 +11,12 @@ import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
+import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
@@ -51,6 +53,7 @@ class GameViewModelTest {
     private class FakeStore(
         private val rank: Int? = 1,
         var gate: CompletableDeferred<Unit>? = null,
+        private val failure: Throwable? = null,
     ) : HighScoreStore {
         val submitted = mutableListOf<HighScore>()
         val saved = mutableListOf<HighScore>()
@@ -59,6 +62,7 @@ class GameViewModelTest {
         override suspend fun submit(score: HighScore): Int? {
             submitted += score
             gate?.await()
+            failure?.let { throw it }
             saved += score
             return rank
         }
@@ -648,6 +652,28 @@ class GameViewModelTest {
         main.scheduler.advanceUntilIdle()
 
         assertEquals(1, store.saved.size)
+    }
+
+    @Test
+    fun aFailedWriteLeavesNoRankAndTheGamePlaysOn() = runTest {
+        // Inside runTest, so an exception that escapes viewModelScope fails the test.
+        val store = FakeStore(failure = IOException("disk full"))
+        val vm = newViewModel(store)
+        vm.playToGameOver()
+
+        assertEquals(1, store.submitted.size)
+        assertNull(vm.gameOverRank.value)
+        vm.restart()
+        assertEquals(GameStatus.PLAYING, vm.state.value.status)
+    }
+
+    @Test
+    fun otherFailuresOfTheSubmitAreNotSwallowed() {
+        val failure = assertFailsWith<IllegalStateException> {
+            runTest { newViewModel(FakeStore(failure = IllegalStateException("bug"))).playToGameOver() }
+        }
+
+        assertEquals("bug", failure.message)
     }
 
     @Test

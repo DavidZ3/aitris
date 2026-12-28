@@ -1,6 +1,7 @@
 package dev.stackfall.game
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +18,7 @@ import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.Rotation
 import dev.stackfall.feedback.GameFeedback
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -31,7 +33,7 @@ class GameOverScreenTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val store = RankThreeStore()
+    private val store = GatedStore()
     private val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) }, highScores = store)
     private var quits = 0
 
@@ -49,9 +51,22 @@ class GameOverScreenTest {
     }
 
     @Test
-    fun showsTheRankOfTheSavedScore() {
-        composeRule.onNodeWithText("New high score! #3").assertExists()
+    fun theOverlayIsUpBeforeTheStoreAnswersAndTheRankAppearsWhenItDoes() {
+        assertOverlayWithoutRank()
         assertEquals(1, store.submits)
+
+        answer(3)
+
+        composeRule.onNodeWithText("New high score! #3").assertIsDisplayed()
+    }
+
+    @Test
+    fun aScoreThatGetsNoRankStillHasTheOverlayAndPlayAgain() {
+        answer(null)
+
+        assertOverlayWithoutRank()
+        composeRule.onNodeWithText("Play again").performClick()
+        composeRule.advanceFramesUntil("a new game") { status() == GameStatus.PLAYING }
     }
 
     @Test
@@ -91,6 +106,19 @@ class GameOverScreenTest {
         assertNotEquals(spawned, rotation())
     }
 
+    private fun answer(rank: Int?) {
+        composeRule.runOnUiThread { store.answer.complete(rank) }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+    }
+
+    private fun assertOverlayWithoutRank() {
+        composeRule.onNodeWithTag("gameOverOverlay").assertIsDisplayed()
+        composeRule.onNodeWithText("Play again").assertIsDisplayed()
+        composeRule.onNodeWithText("Menu").assertIsDisplayed()
+        composeRule.onNodeWithText("New high score", substring = true).assertDoesNotExist()
+    }
+
     private fun advance(millis: Long) {
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(millis)
@@ -106,13 +134,15 @@ class GameOverScreenTest {
 
     private fun status(): GameStatus = composeRule.runOnUiThread { viewModel.state.value.status }
 
-    private class RankThreeStore : HighScoreStore {
+    /** Answers a submit only once [answer] is completed, as a disk write answers late. */
+    private class GatedStore : HighScoreStore {
+        val answer = CompletableDeferred<Int?>()
         var submits = 0
         override val scores = MutableStateFlow(emptyList<HighScore>())
 
-        override suspend fun submit(score: HighScore): Int {
+        override suspend fun submit(score: HighScore): Int? {
             submits++
-            return 3
+            return answer.await()
         }
     }
 

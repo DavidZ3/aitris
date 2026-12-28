@@ -17,24 +17,24 @@ import dev.stackfall.ui.settings.SettingsScreen
 @Composable
 fun StackfallNavHost(navController: NavHostController = rememberNavController()) {
     NavHost(navController = navController, startDestination = Routes.MENU) {
-        composable(Routes.MENU) {
+        composable(Routes.MENU) { entry ->
             MenuScreen(
-                onPlay = { navController.navigate(Routes.GAME) },
-                onScores = { navController.navigate(Routes.SCORES) },
-                onSettings = { navController.navigate(Routes.SETTINGS) },
+                onPlay = entry.whenResumed { navController.navigate(Routes.GAME) },
+                onScores = entry.whenResumed { navController.navigate(Routes.SCORES) },
+                onSettings = entry.whenResumed { navController.navigate(Routes.SETTINGS) },
             )
         }
-        composable(Routes.GAME) {
-            GameScreen(onQuit = { navController.popBackStack() })
+        composable(Routes.GAME) { entry ->
+            GameScreen(onQuit = entry.whenResumed { navController.popBackStack() })
         }
-        composable(Routes.GAME_CONTINUE) {
-            GameScreen(onQuit = { navController.popBackStack() })
+        composable(Routes.GAME_CONTINUE) { entry ->
+            GameScreen(onQuit = entry.whenResumed { navController.popBackStack() })
         }
-        composable(Routes.SCORES) {
-            ScoresScreen(onBack = { navController.popBackStack() })
+        composable(Routes.SCORES) { entry ->
+            ScoresScreen(onBack = entry.whenResumed { navController.popBackStack() })
         }
-        composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+        composable(Routes.SETTINGS) { entry ->
+            SettingsScreen(onBack = entry.whenResumed { navController.popBackStack() })
         }
     }
 }

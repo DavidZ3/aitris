@@ -4,10 +4,8 @@ Status: Accepted
 
 References: owner decision #27, PLAN.md "Controls" and M5.
 
-Implementation: not complete. The button row and the control-scheme setting are removed by #117,
-which also locks portrait.
-On `main` the hard drop and hold swipes still need a fast flick; #156 relaxes that.
-Hiding the system bars during play is decided but not on `main` yet; it is also part of #117.
+Implementation: complete except for `GameSettings.theme`, which #187 removes. #117 removed the button row
+and the control-scheme setting, locked portrait and hid the system bars.
 
 ## Context
 
@@ -22,8 +20,10 @@ methods and orientations multiplies layouts, settings and tests.
 - The layout is portrait only (APP.md section 6), one dark palette (`DuskPalette`), no light theme
   (#40 dropped) and no accessibility pass (#43 dropped).
 - The status and navigation bars are hidden while the game screen is shown, and come back on every
-  other screen (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; not on `main` yet, #117). The board nearly
+  other screen (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; `HideSystemBars.kt`, #117). The board nearly
   reaches the screen edges, where a sideways drag triggered Android's back gesture and left the game.
+  The gesture area also keeps `systemGestureExclusion()` (`GameScreen.kt`), which covers a second
+  swipe made while the bars are showing (APP.md section 6).
 
 ## Alternatives considered
 
@@ -37,12 +37,12 @@ methods and orientations multiplies layouts, settings and tests.
 
 ## Consequences
 
-- The board can take almost the full width (#117 targets at least 85% of the screen width).
-- Fewer settings and tests; `GameSettings.controlScheme` and `theme` are removed (#117, #36).
+- The board can take almost the full width (APP.md section 6).
+- Fewer settings and tests; `GameSettings.controlScheme` is gone (#117) and `theme` follows (#187).
 - The game is not accessible to players who cannot use gestures; accepted for a personal build.
-- Portrait must be enforced in the manifest (`android:screenOrientation="portrait"`, #117). Until then, rotating the phone recreates the activity
-  (the ViewModel survives) and shows the portrait layout in landscape.
+- Portrait is enforced in the manifest (`android:screenOrientation="portrait"`). Lint warns about that, so
+  the activity suppresses the two checks.
 - With the system bars hidden, the clock, battery and notifications are not visible during play, and
   Android shows a "Viewing full screen" notice once.
-- Two quick swipes from the very screen edge still go Back, until #33 makes Back pause the game.
+- Two quick swipes from the very screen edge still leave the game, until #33 makes Back pause the game.
 - The bars must be hidden again after returning from Home or screen off, and after a dialog took focus.

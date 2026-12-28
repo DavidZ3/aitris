@@ -33,6 +33,6 @@ publishes it in a `StateFlow<GameSnapshot>`; the renderer only reads it.
 - One snapshot per frame plus one board copy per lock; at 60 to 120 frames per second this is small.
 - `StateFlow` conflates equal values. When nothing changes (paused, game over), no new snapshot is
   emitted and the `Playfield` is not redrawn, so anything animated must not rely on snapshot changes
-  to advance (the frozen line flash in #141).
+  to advance (the frozen line flash in #114).
 - Snapshot fields read during composition recompose their readers every frame; only reads inside
   the draw lambda avoid it (ARCHITECTURE.md section 7).

@@ -44,5 +44,6 @@ methods and orientations multiplies layouts, settings and tests.
   the activity suppresses the two checks.
 - With the system bars hidden, the clock, battery and notifications are not visible during play, and
   Android shows a "Viewing full screen" notice once.
-- Two quick swipes from the very screen edge still leave the game, until #33 makes Back pause the game.
+- Two quick swipes from the very screen edge still count as a Back press. That pauses a running game,
+  and a second Back leaves it.
 - The bars must be hidden again after returning from Home or screen off, and after a dialog took focus.

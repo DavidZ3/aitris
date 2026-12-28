@@ -2,6 +2,8 @@ package dev.stackfall.nav
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -105,14 +107,14 @@ class MenuNavigationTest {
 
     @Test
     fun systemBackFromGameReturnsToMenu() {
-        composeRule.startGameFromMenu()
+        openAndSettle("Play", Routes.GAME)
         // Checked before back, so a missing menu is reported as such.
         assertEquals(
             "the menu should lie below the game",
             Routes.MENU,
             composeRule.runOnUiThread { navController.previousBackStackEntry?.destination?.route },
         )
-        pressSystemBack()
+        leaveGameWithBack()
 
         awaitRoute(Routes.MENU)
         assertFalse("the game should be gone after back", composeRule.isPlayfieldShown())
@@ -209,6 +211,21 @@ class MenuNavigationTest {
     }
 
     @Test
+    fun doubleTapQuitToMenuKeepsMenuAndOneBackLeavesApp() {
+        openAndSettle("Play", Routes.GAME)
+        composeRule.onNodeWithContentDescription("Pause").performClick()
+        composeRule.advanceFramesUntil("the pause overlay") {
+            composeRule.onAllNodesWithText("Quit to menu").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        doubleTap("Quit to menu")
+
+        assertMenuSurvived()
+        pressSystemBack()
+        composeRule.advanceFramesUntil("the activity to finish") { isActivityFinishing() }
+    }
+
+    @Test
     fun singleTapAsSoonAsEachScreenHasOpenedWorks() {
         openAndSettle("High scores", Routes.SCORES)
         openAndSettle("Back", Routes.MENU)
@@ -292,10 +309,24 @@ class MenuNavigationTest {
             Routes.MENU,
             composeRule.runOnUiThread { navController.previousBackStackEntry?.destination?.route },
         )
-        pressSystemBack()
+        if (route == Routes.GAME) leaveGameWithBack() else pressSystemBack()
         awaitRoute(Routes.MENU)
         assertMenuIsRoot()
         composeRule.onNodeWithText("Play").assertExists()
+    }
+
+    /** Leaves a running game: the first Back pauses it, the second goes back. See APP.md section 6. */
+    private fun leaveGameWithBack() {
+        pressSystemBack()
+        composeRule.advanceFramesUntil("the pause overlay") {
+            composeRule.onAllNodesWithText("Resume").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            "the first back should only pause",
+            Routes.GAME,
+            composeRule.runOnUiThread { navController.currentDestination?.route },
+        )
+        pressSystemBack()
     }
 
     private fun sendToBackgroundAndReturn() {

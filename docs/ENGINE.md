@@ -634,6 +634,7 @@ the randomizer and queue).
   |---|---|
   | `config.previewSize` | 1 to 100 |
   | `config.startLevel` | 1 or more |
+  | `config.sprintGoal` | 1 or more (`GameConfig` itself refuses less) |
   | `boardText` | no full row (a full row is cleared by the lock that fills it) |
   | `active` | not null (a saved game is always PLAYING or PAUSED, which always has a piece), and every cell of it is inside the 10 x 40 board and free |
   | `level` | 1 or more |
@@ -751,7 +752,8 @@ enum class GameMode { MARATHON, SPRINT, ZEN }
 ```
 
 - **MARATHON** (default): the rules of sections 1 to 16. `sprintGoal` is ignored.
-- **SPRINT**: clear `config.sprintGoal` lines (default 40) as fast as possible.
+- **SPRINT**: clear `config.sprintGoal` lines (default 40) as fast as possible. `GameConfig` throws
+  `IllegalArgumentException` for a `sprintGoal` below 1, in every mode.
   - The level never increases (`Scoring(levelLocked = true)`): gravity and point values stay at
     `startLevel`, and there is no `LevelUp` event.
   - When `lines >= sprintGoal` after a lock, the game ends with `GameOver(GOAL_REACHED)`, emitted

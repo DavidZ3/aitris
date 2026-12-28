@@ -679,4 +679,16 @@ class SavedGameRepositoryTest {
         assertDecodeRejects { it.copy(config = it.config.copy(mode = "ZEN")) }
         assertDecodeRejects { it.copy(config = it.config.copy(mode = "BLITZ")) }
     }
+
+    @Test
+    fun aStoredSaveWithASprintGoalOfZeroCountsAsNoSavedGame() = runTest {
+        val stored = goldenJson().replaceFirst("\"seed\": 11,", "\"seed\": 11, \"mode\": \"SPRINT\", \"sprintGoal\": 0,")
+        val store = newStore()
+        store.edit { it[stringPreferencesKey("saved_game")] = stored }
+        val repository = SavedGameRepository(store)
+
+        assertNull(decodeSavedGame(stored))
+        assertFalse(repository.hasSavedGame.first())
+        assertNull(repository.load())
+    }
 }

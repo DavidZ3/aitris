@@ -280,4 +280,26 @@ class SprintTest {
         assertEquals(GameMode.MARATHON, config.mode)
         assertEquals(40, config.sprintGoal)
     }
+
+    @Test
+    fun aGoalBelowOneIsRefused() {
+        for (goal in listOf(0, -3)) {
+            for (mode in listOf(GameMode.MARATHON, GameMode.SPRINT)) {
+                val error = assertFailsWith<IllegalArgumentException> {
+                    GameConfig(seed = 1, mode = mode, sprintGoal = goal)
+                }
+                assertEquals("sprintGoal must be at least 1, was $goal", error.message)
+            }
+        }
+    }
+
+    @Test
+    fun aGoalOfOneIsReachedByTheFirstLine() {
+        val game = sprint(goal = 1, board = Board.fromText("#########."))
+
+        val events = game.tick(0, quadKeys).events
+
+        assertEnded(game, events, GameOverReason.GOAL_REACHED)
+        assertEquals(1, game.snapshot().lines)
+    }
 }

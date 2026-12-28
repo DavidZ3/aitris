@@ -12,7 +12,7 @@ package dev.stackfall.engine
  * @property softDropFactor how many times faster gravity runs while soft drop is held.
  * @property previewSize number of upcoming pieces shown.
  * @property mode the rules the game is played by. [GameMode.ZEN] is refused until it has rules (#50).
- * @property sprintGoal lines that end a [GameMode.SPRINT] game; other modes ignore it.
+ * @property sprintGoal lines that end a [GameMode.SPRINT] game, at least 1; other modes ignore it.
  */
 data class GameConfig(
     val seed: Long,
@@ -28,5 +28,6 @@ data class GameConfig(
 ) {
     init {
         require(mode != GameMode.ZEN) { "GameMode.ZEN is not implemented yet (issue #50)" }
+        require(sprintGoal >= 1) { "sprintGoal must be at least 1, was $sprintGoal" }
     }
 }

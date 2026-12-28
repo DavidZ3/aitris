@@ -1,8 +1,5 @@
 package dev.stackfall.data
 
-/** The colour theme of the app. */
-enum class ThemeChoice { DUSK, PAPER }
-
 /**
  * The user's settings, as persisted by [SettingsRepository].
  *
@@ -16,5 +13,4 @@ data class GameSettings(
     val sound: Boolean = true,
     val music: Boolean = true,
     val ghost: Boolean = true,
-    val theme: ThemeChoice = ThemeChoice.DUSK,
 )

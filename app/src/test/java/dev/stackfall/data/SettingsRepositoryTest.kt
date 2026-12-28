@@ -66,9 +66,6 @@ class SettingsRepositoryTest {
         expected = expected.copy(music = false)
         assertEquals(expected, repository.settings.first())
 
-        repository.setTheme(ThemeChoice.PAPER)
-        expected = expected.copy(theme = ThemeChoice.PAPER)
-        assertEquals(expected, repository.settings.first())
     }
 
     @Test
@@ -121,14 +118,13 @@ class SettingsRepositoryTest {
         val writerJob = Job()
         val writerScope = CoroutineScope(StandardTestDispatcher(testScheduler) + writerJob)
         val writer = SettingsRepository(newStore(writerScope))
-        writer.setTheme(ThemeChoice.PAPER)
         writer.setDasMs(1000)
         writer.setGhost(false)
         writerJob.cancelAndJoin()
 
         val reader = SettingsRepository(newStore())
         assertEquals(
-            GameSettings(theme = ThemeChoice.PAPER, dasMs = 300, ghost = false),
+            GameSettings(dasMs = 300, ghost = false),
             reader.settings.first(),
         )
     }

@@ -33,7 +33,6 @@ class SettingsTest {
         assertEquals(true, settings.sound)
         assertEquals(true, settings.music)
         assertEquals(true, settings.ghost)
-        assertEquals(ThemeChoice.DUSK, settings.theme)
     }
 
     @Test
@@ -96,13 +95,10 @@ class SettingsTest {
     }
 
     @Test
-    fun paperThemeIsRead() {
-        assertEquals(ThemeChoice.PAPER, preferencesOf(theme to "PAPER").toGameSettings().theme)
-    }
-
-    @Test
-    fun unknownThemeFallsBackToDusk() {
-        assertEquals(ThemeChoice.DUSK, preferencesOf(theme to "nonsense").toGameSettings().theme)
+    fun storedThemeOfTheRemovedSettingIsIgnored() {
+        assertEquals(GameSettings(), preferencesOf(theme to "PAPER").toGameSettings())
+        assertEquals(GameSettings(), preferencesOf(theme to "nonsense").toGameSettings())
+        assertEquals(GameSettings(), preferencesOf(intPreferencesKey("theme") to 1).toGameSettings())
     }
 
     @Test
@@ -147,7 +143,7 @@ class SettingsTest {
             dasMs to 120,
             theme to "PAPER",
         ).toGameSettings()
-        assertEquals(GameSettings(dasMs = 120, theme = ThemeChoice.PAPER), settings)
+        assertEquals(GameSettings(dasMs = 120), settings)
     }
 
     @Test

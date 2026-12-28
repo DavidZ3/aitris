@@ -142,6 +142,27 @@ class GameScreenLayoutTest {
     }
 
     @Test
+    fun pauseButtonIsTheRightMostThingInTheTopBar() {
+        val bar = composeRule.rectOf(TOP_BAR_TAG)
+        val button = composeRule.rectOf("pauseButton")
+        val density = composeRule.activity.resources.displayMetrics.density
+        val others = PREVIEW_TAGS.map { composeRule.rectOf(it) } +
+            listOf("HOLD", "NEXT", "SCORE", "LEVEL", "LINES", "0", "1").flatMap { text ->
+                val nodes = composeRule.onAllNodesWithText(text)
+                List(nodes.fetchSemanticsNodes().size) { nodes[it].layoutRect() }
+            }
+
+        assertEquals("width", PAUSE_DP * density, button.width, 1f)
+        assertEquals("height", PAUSE_DP * density, button.height, 1f)
+        assertTrue("$button must lie inside the top bar $bar", bar.holds(button))
+        assertEquals("at the end of the top bar", bar.right, button.right, 1f)
+        for (other in others) {
+            assertTrue("$button overlaps $other", !button.overlaps(other))
+            assertTrue("$other must be left of the pause button $button", other.right <= button.left)
+        }
+    }
+
+    @Test
     fun showsExactlyThreeNextPreviews() {
         for (index in 0..2) {
             assertEquals(1, composeRule.onAllNodesWithTag("next$index").fetchSemanticsNodes().size)
@@ -159,6 +180,7 @@ class GameScreenLayoutTest {
 
     private companion object {
         const val PADDING_DP = 8f
+        const val PAUSE_DP = 40f
         const val SETTLE_MS = 100L
     }
 }

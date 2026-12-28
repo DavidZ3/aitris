@@ -1,7 +1,9 @@
 package dev.stackfall.game
 
 import android.view.View
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,11 +30,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,6 +52,7 @@ import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.input.gameGestures
 import dev.stackfall.ui.theme.DuskPalette
 import dev.stackfall.ui.theme.Palette
+import kotlinx.coroutines.delay
 
 /** The game screen in portrait layout. See APP.md section 6. */
 @Composable
@@ -74,6 +83,10 @@ fun GameScreen(
         onPauseOrDispose { feedback.update(viewModel.state.value.status, resumed = false) }
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.pause() }
+    BackHandler(enabled = snapshot.status == GameStatus.PLAYING) { viewModel.pause() }
+    val boardTakesTouches = rememberBoardTakesTouches(snapshot.status)
+
     HideSystemBars()
 
     LaunchedEffect(viewModel) {
@@ -90,7 +103,8 @@ fun GameScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val screenOn = if (snapshot.status == GameStatus.PLAYING) Modifier.keepScreenOn() else Modifier
+    Box(Modifier.fillMaxSize().then(screenOn)) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -106,6 +120,7 @@ fun GameScreen(
                     .fillMaxWidth()
                     .height(TOP_BAR_HEIGHT)
                     .testTag("topBar"),
+                onPause = viewModel::pause,
             )
             Box(
                 Modifier
@@ -113,7 +128,7 @@ fun GameScreen(
                     .fillMaxWidth()
                     .testTag(GESTURE_AREA_TAG)
                     .systemGestureExclusion()
-                    .gameGestures(cellPx, viewModel::onInput),
+                    .then(if (boardTakesTouches) Modifier.gameGestures(cellPx, viewModel::onInput) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 Playfield(
@@ -125,6 +140,15 @@ fun GameScreen(
                         .onSizeChanged { cellPx = it.width / 10f },
                 )
             }
+        }
+
+        if (snapshot.status == GameStatus.PAUSED) {
+            PauseOverlay(
+                palette = palette,
+                onResume = viewModel::resume,
+                onRestart = viewModel::restart,
+                onQuit = onQuit,
+            )
         }
 
         if (snapshot.status == GameStatus.GAME_OVER) {
@@ -143,9 +167,14 @@ fun GameScreen(
     }
 }
 
-/** HOLD on the left, the HUD in the middle and the next pieces on the right. */
+/** HOLD on the left, the HUD in the middle, then the next pieces and the pause button. */
 @Composable
-internal fun TopBar(snapshot: GameSnapshot, palette: Palette, modifier: Modifier = Modifier) {
+internal fun TopBar(
+    snapshot: GameSnapshot,
+    palette: Palette,
+    modifier: Modifier = Modifier,
+    onPause: () -> Unit = {},
+) {
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -188,7 +217,46 @@ internal fun TopBar(snapshot: GameSnapshot, palette: Palette, modifier: Modifier
                 }
             }
         }
+        PauseButton(palette, onPause)
     }
+}
+
+/** The pause button at the end of the top bar. */
+@Composable
+private fun PauseButton(palette: Palette, onPause: () -> Unit) {
+    Box(
+        Modifier
+            .size(PAUSE_BUTTON_SIZE)
+            .testTag("pauseButton")
+            .clickable { onPause() }
+            .semantics { contentDescription = "Pause" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("II", color = palette.text, fontSize = 18.sp)
+    }
+}
+
+/**
+ * Whether the board takes touches: only while the game is PLAYING. Turning this off ends a gesture
+ * in progress, so a finger that was down at a pause does nothing after "Resume". After a pause the
+ * board stays closed for the time of a double tap, so the second tap on "Resume" or "Restart" does
+ * not rotate the piece.
+ */
+@Composable
+private fun rememberBoardTakesTouches(status: GameStatus): Boolean {
+    val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    var open by remember { mutableStateOf(false) }
+    var wasPaused by remember { mutableStateOf(false) }
+    LaunchedEffect(status) {
+        open = false
+        if (status == GameStatus.PAUSED) wasPaused = true
+        if (status == GameStatus.PLAYING) {
+            if (wasPaused) delay(doubleTapMs)
+            wasPaused = false
+            open = true
+        }
+    }
+    return open && status == GameStatus.PLAYING
 }
 
 /** A 10.sp label with a tight line, so a 44.dp preview still fits under it in the top bar. */
@@ -199,6 +267,7 @@ private fun TopBarLabel(text: String, palette: Palette) {
 
 private val TOP_BAR_HEIGHT = 60.dp
 private val HOLD_WIDTH = 44.dp
+private val PAUSE_BUTTON_SIZE = 40.dp
 
 /** Edge lengths of the next previews: the piece that spawns next is the largest. */
 private val NEXT_PREVIEW_SIZES = listOf(44.dp, 30.dp, 30.dp)

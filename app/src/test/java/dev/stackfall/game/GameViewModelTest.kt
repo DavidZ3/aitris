@@ -634,6 +634,9 @@ class GameViewModelTest {
 
     @Test
     fun leavingTheScreenRightAfterGameOverStillSavesTheScore() {
+        // A main dispatcher that only queues: the submit must not depend on getting a turn before the cancel.
+        val main = StandardTestDispatcher()
+        Dispatchers.setMain(main)
         val gate = CompletableDeferred<Unit>()
         val store = FakeStore(gate = gate)
         val vm = newViewModel(store)
@@ -642,6 +645,7 @@ class GameViewModelTest {
         // What clearing the ViewModel does when "Menu" pops the game.
         vm.viewModelScope.cancel()
         gate.complete(Unit)
+        main.scheduler.advanceUntilIdle()
 
         assertEquals(1, store.saved.size)
     }

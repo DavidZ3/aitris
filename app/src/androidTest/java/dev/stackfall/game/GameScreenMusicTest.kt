@@ -13,12 +13,14 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.feedback.DeviceFeedback
 import dev.stackfall.feedback.FakeAudioFocus
 import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.feedback.Haptics
 import dev.stackfall.feedback.Music
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,6 +43,8 @@ class GameScreenMusicTest {
     private val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) })
     private val owner = TestOwner()
     private var shown by mutableStateOf(true)
+    private var settings = GameSettings()
+    private val focus = FakeAudioFocus()
     private lateinit var music: Music
 
     @Before
@@ -52,6 +56,15 @@ class GameScreenMusicTest {
     fun playingGameOnAResumedScreenPlaysMusic() {
         showScreen(Lifecycle.State.RESUMED)
         assertTrue(onMain { music.isPlaying })
+    }
+
+    @Test
+    fun musicThatIsOffFromTheStartNeverAsksForTheFocus() {
+        settings = GameSettings(music = false)
+        showScreen(Lifecycle.State.RESUMED)
+
+        assertFalse(onMain { music.isPlaying })
+        assertEquals(0, onMain { focus.requests })
     }
 
     @Test
@@ -128,7 +141,12 @@ class GameScreenMusicTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 if (shown) {
-                    GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = ::fakeFocusFeedback)
+                    GameScreen(
+                        onQuit = {},
+                        viewModel = viewModel,
+                        settings = settings,
+                        createFeedback = ::fakeFocusFeedback,
+                    )
                 }
             }
         }
@@ -136,7 +154,7 @@ class GameScreenMusicTest {
     }
 
     private fun fakeFocusFeedback(view: View): GameFeedback {
-        music = Music(view.context.applicationContext, FakeAudioFocus(), { false }, prepare = MediaPlayer::prepare)
+        music = Music(view.context.applicationContext, focus, { false }, prepare = MediaPlayer::prepare)
         return DeviceFeedback(Haptics(view), music)
     }
 

@@ -2,13 +2,18 @@ package dev.stackfall.ui.scores
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +24,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
@@ -32,6 +38,7 @@ import dev.stackfall.ui.theme.DuskPalette
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.TimeZone
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -77,11 +84,11 @@ class ScoresScreenTest {
             .toInstant()
             .toEpochMilli()
 
-    /** Three scores whose values are all different, so a swapped column shows. */
+    /** Three scores whose values all differ, sorted neither by score nor by date. */
     private fun threeScores() = listOf(
-        HighScore(score = 3_000_000_000L, level = 12, lines = 115, epochMillis = epochAt(3, 5, 0)),
         HighScore(score = 4200, level = 4, lines = 31, epochMillis = epochAt(11, 30, 23)),
         HighScore(score = 700, level = 2, lines = 9, epochMillis = epochAt(1, 1, 0)),
+        HighScore(score = 3_000_000_000L, level = 12, lines = 115, epochMillis = epochAt(3, 5, 0)),
     )
 
     private fun tenScores() = (1..10).map {
@@ -93,6 +100,21 @@ class ScoresScreenTest {
         composeRule.onAllNodesWithTag(SCORE_ROW_TAG).fetchSemanticsNodes().map { node ->
             node.config[SemanticsProperties.Text].map { it.text }
         }
+
+    private fun layoutOf(node: SemanticsNode): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        return layouts.first()
+    }
+
+    private fun cell(text: String): SemanticsNode =
+        composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+
+    /** Where the last glyph of [text] ends, which is not the cell's edge unless it is end aligned. */
+    private fun glyphRight(text: String): Float {
+        val node = cell(text)
+        return node.boundsInRoot.left + layoutOf(node).getLineRight(0)
+    }
 
     private fun styleOf(text: String): TextStyle {
         val layouts = mutableListOf<TextLayoutResult>()
@@ -112,14 +134,96 @@ class ScoresScreenTest {
     }
 
     @Test
+    fun showsNeitherListNorEmptyTextUntilTheStoreEmits() {
+        val emissions = MutableSharedFlow<List<HighScore>>(replay = 1, extraBufferCapacity = 2)
+        val store = object : HighScoreStore {
+            override val scores = emissions
+
+            override suspend fun submit(score: HighScore): Int? = error("the screen must not submit")
+        }
+        composeRule.setContent { ScoresScreen(onBack = {}, store = store) }
+        composeRule.runOnIdle { assertEquals(1, emissions.subscriptionCount.value) }
+
+        composeRule.onNodeWithText("No scores yet").assertDoesNotExist()
+        composeRule.onNode(hasScrollAction()).assertDoesNotExist()
+        composeRule.onNodeWithText("High scores").assertIsDisplayed()
+        composeRule.onNodeWithText("Back").assertIsDisplayed()
+
+        composeRule.runOnIdle { assertTrue(emissions.tryEmit(emptyList())) }
+        composeRule.onNodeWithText("No scores yet").assertIsDisplayed()
+
+        composeRule.runOnIdle { assertTrue(emissions.tryEmit(threeScores())) }
+        composeRule.onNodeWithText("No scores yet").assertDoesNotExist()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(3)
+    }
+
+    @Test
+    fun rankTenAndANineDigitScoreStayOnOneLineAt384Dp() {
+        val scores = tenScores().map { it.copy(score = 999_999_000L + it.score / 100, lines = it.lines + 100) }
+        composeRule.setContent {
+            Box(Modifier.size(width = 384.dp, height = 700.dp)) {
+                ScoresScreen(onBack = {}, store = FakeStore(scores))
+            }
+        }
+
+        val cells = composeRule
+            .onAllNodes(hasAnyAncestor(hasTestTag(SCORE_ROW_TAG)), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertEquals("five cells in each of ten rows", 50, cells.size)
+        cells.forEach { node ->
+            val text = node.config[SemanticsProperties.Text].joinToString()
+            assertEquals("lines of $text", 1, layoutOf(node).lineCount)
+        }
+        val last = listOf("10.", "999999001", "L10", "130 lines", "2026-06-10").map { cell(it).boundsInRoot }
+        last.zipWithNext().forEach { (left, right) ->
+            assertTrue("no gap between columns: $last", left.right < right.left)
+        }
+    }
+
+    @Test
+    fun columnsLineUpBetweenRowsOfDifferentDigitCounts() {
+        val scores = listOf(
+            HighScore(score = 900, level = 9, lines = 90, epochMillis = epochAt(6, 1, 12)),
+            HighScore(score = 125000, level = 10, lines = 100, epochMillis = epochAt(6, 2, 12)),
+        )
+        composeRule.setContent {
+            Box(Modifier.size(width = 384.dp, height = 700.dp)) {
+                ScoresScreen(onBack = {}, store = FakeStore(scores))
+            }
+        }
+
+        listOf("900" to "125000", "L9" to "L10", "90 lines" to "100 lines").forEach { (first, second) ->
+            assertEquals("right edge of $first and $second", glyphRight(first), glyphRight(second), 1f)
+        }
+        listOf("1." to "2.", "2026-06-01" to "2026-06-02").forEach { (first, second) ->
+            assertEquals(cell(first).boundsInRoot.left, cell(second).boundsInRoot.left, 1f)
+        }
+    }
+
+    @Test
+    fun doubleFontScaleStillShowsRowsAndBack() {
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                Box(Modifier.size(width = 384.dp, height = 700.dp)) {
+                    ScoresScreen(onBack = {}, store = FakeStore(tenScores()))
+                }
+            }
+        }
+
+        assertTrue(composeRule.onAllNodesWithTag(SCORE_ROW_TAG).fetchSemanticsNodes().isNotEmpty())
+        composeRule.onNodeWithText("Back").assertIsDisplayed()
+    }
+
+    @Test
     fun rowsShowRankScoreLevelLinesAndLocalDateInStoreOrder() {
         composeRule.setContent { ScoresScreen(onBack = {}, store = FakeStore(threeScores())) }
 
         assertEquals(
             listOf(
-                listOf("1.", "3000000000", "L12", "115 lines", "2026-03-05"),
-                listOf("2.", "4200", "L4", "31 lines", "2026-11-30"),
-                listOf("3.", "700", "L2", "9 lines", "2026-01-01"),
+                listOf("1.", "4200", "L4", "31 lines", "2026-11-30"),
+                listOf("2.", "700", "L2", "9 lines", "2026-01-01"),
+                listOf("3.", "3000000000", "L12", "115 lines", "2026-03-05"),
             ),
             rowTexts(),
         )
@@ -134,7 +238,7 @@ class ScoresScreenTest {
         assertTrue(rows[0].boundsInRoot.bottom <= rows[1].boundsInRoot.top)
         assertTrue(rows[1].boundsInRoot.bottom <= rows[2].boundsInRoot.top)
 
-        val cells = listOf("2.", "4200", "L4", "31 lines", "2026-11-30").map {
+        val cells = listOf("1.", "4200", "L4", "31 lines", "2026-11-30").map {
             composeRule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         }
         cells.zipWithNext().forEach { (left, right) ->

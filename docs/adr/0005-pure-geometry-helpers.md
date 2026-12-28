@@ -20,7 +20,7 @@ data, and the composable only loops over the result:
 - `LineFlash.kt`: `flashAlpha`, `flashRows`, `quadBorderAlpha`, `lineFlashFor` (returning `FlashRect`, `LineFlash`).
 
 They are tested on the JVM (`PlayfieldGeometryTest`, `PiecePreviewLayoutTest`, `LineFlashTest`).
-A few pixel tests on the emulator (`LineFlashRenderTest`) check that the composable uses them.
+A few pixel tests on the emulator (`LineFlashRenderTest`, `PlayfieldRenderTest`, #161) check that the composable uses them.
 
 ## Alternatives considered
 

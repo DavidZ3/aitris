@@ -30,13 +30,14 @@ inputs: `tick(dtMs, inputs)` and `GameConfig.seed`. ENGINE.md section 1 forbids 
 
 ## Consequences
 
-- The engine suite (`engine/src/test`, 382 `@Test` methods at `c33f437`) runs on the JVM in seconds,
+- The engine suite (`engine/src/test`, 391 `@Test` methods at `a773162`) runs on the JVM in seconds,
   with golden values from the spec, text fixtures (`Board.fromText`) and replay tests
-  (`GameInputTest.goldenReplayMatchesReferenceModel`, `replayIsDeterministic`).
+  (`replayIsDeterministic`; `GameInputTest.characterizationReplayIsStable` guards one recorded script
+  against behaviour changes).
 - Save/restore can promise an identical continuation (ENGINE.md 15, `SaveRestoreTest`).
 - The module boundary enforces "no Android"; the other bans (coroutines, `kotlin.random`, wall
   clock) are enforced only by review.
 - The app has to supply the nondeterminism (seed from `System.nanoTime()` in `GameViewModel`) and
   translate engine types for persistence (DTOs in `data/SavedGameRepository.kt`), since engine
   types carry no serialization annotations.
-- Every new piece of mutable `Game` state must also be saved, as the T-spin fields were (#48); #140 writes the checklist down.
+- Every new piece of mutable `Game` state must also be saved, as the T-spin fields were (#48); ENGINE.md section 15 has the checklist (#140).

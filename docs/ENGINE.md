@@ -802,13 +802,15 @@ enum class GameMode { MARATHON, SPRINT, ZEN }
     tick apply to it.
   - Score, lines, elapsed time, next queue, held piece and the counters of `stats` are kept. The combo
     ends (-1). Back-to-back is kept.
+  - The reset itself does not touch the hold-used flag. Only a lock frees hold, as described for the
+    two kinds of top-out below.
   - Block-out: the piece that did not fit is the one that spawns on the empty board. When hold caused
-    it, the swap stands: that piece is active, the other is held, and hold is used up until the next
+    it, the swap stands: that piece is active, the other is held, and hold stays used until the next
     lock.
   - Lock-out: the events are `PieceLocked`, `BoardReset`, `Spawned`. The locked piece is counted once
     and leaves with the board. No rows are cleared or counted, and there is no `TSpin` or
-    `LinesCleared`, even if rows were full (hard drop and soft drop points stay). It is a lock like any
-    other for hold, which becomes available again.
+    `LinesCleared`, even if rows were full (hard drop and soft drop points stay). A Zen lock-out is a
+    lock, so hold is available again afterwards, as after every lock.
 
 ## 18. Not in v1
 

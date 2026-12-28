@@ -182,6 +182,35 @@ class ZenTest {
     }
 
     @Test
+    fun aTSpinThatLocksOutInZenIsNotReportedOrScored() {
+        val rows = MutableList(40) { empty }
+        rows[39 - 20] = "...#.#...."
+        rows[39 - 22] = "...#......"
+        val game = restored(zenConfig) {
+            it.copy(
+                boardText = rows.joinToString("\n"),
+                active = ActivePiece(PieceType.T, Rotation.REVERSE, 3, 20),
+                lowestY = 20,
+                lastActionWasRotation = true,
+            )
+        }
+
+        val result = game.tick(0, listOf(Input.HardDrop))
+
+        assertEquals(
+            listOf(
+                GameEvent.HardDropped(0),
+                GameEvent.PieceLocked(PieceType.T, listOf(Cell(4, 20), Cell(3, 21), Cell(4, 21), Cell(5, 21))),
+                GameEvent.BoardReset,
+                GameEvent.Spawned(PieceType.O),
+            ),
+            result.events,
+        )
+        assertEquals(0L, result.snapshot.score)
+        assertEquals(false, result.snapshot.backToBack)
+    }
+
+    @Test
     fun aBlockOutCausedByHoldLeavesTheSwapDone() {
         val game = aboutToBlockOutByHold(zenConfig)
         val before = game.snapshot()

@@ -8,8 +8,6 @@ import kotlin.test.assertTrue
 
 class GameCoreTest {
 
-    private fun newGame(board: Board = Board.empty()): Game = Game(GameConfig(seed = 42), board)
-
     @Test
     fun newGameIsReadyWithNothingSpawned() {
         val game = newGame()
@@ -620,34 +618,5 @@ private fun boardText(vararg rows: Pair<Int, String>): String {
 
 private fun boardOf(vararg rows: Pair<Int, String>): Board = Board.fromText(boardText(*rows))
 
-/** Board with rows 18 and 19 full, so a new piece cannot spawn. */
-private fun blockedSpawnBoard(): Board = boardOf(18 to ".#########", 19 to ".#########")
-
 private fun pressAndRelease(press: Input, release: Input, times: Int): List<Input> =
     List(times) { listOf(press, release) }.flatten()
-
-/**
- * A PLAYING game restored from a fresh seed-42 game with the given board text and state changes. Used where a
- * test needs a particular queue or line count; the piece randomizer state stays the seed-42 state.
- */
-private fun restoredGame(
-    text: String,
-    preview: List<PieceType>? = null,
-    lines: Int = 0,
-    level: Int = 1,
-    combo: Int = -1,
-    backToBack: Boolean = false,
-): Game {
-    val fresh = Game(GameConfig(seed = 42))
-    fresh.start()
-    val base = fresh.save()
-    val saved = base.copy(
-        boardText = text,
-        preview = preview ?: base.preview,
-        lines = lines,
-        level = level,
-        combo = combo,
-        backToBack = backToBack,
-    )
-    return Game.restore(saved).also { it.resume() }
-}

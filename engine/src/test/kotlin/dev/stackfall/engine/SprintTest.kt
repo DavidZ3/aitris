@@ -18,7 +18,7 @@ class SprintTest {
     private val quadKeys = aimAtColumnNine + Input.HardDrop
 
     /** The bottom four rows lack only column 9. */
-    private val quadBoard = Board.fromText(List(4) { "#########." }.joinToString("\n"))
+    private val quadBoard = Board.fromText(rowsOpenOnTheRight(4).joinToString("\n"))
 
     /** Two rows that the O piece completes, on top of the four rows of [quadBoard]. */
     private val doubleThenQuadBoard = Board.fromText(
@@ -220,26 +220,9 @@ class SprintTest {
         assertEnded(game, events, GameOverReason.GOAL_REACHED)
     }
 
-    /**
-     * A Sprint game with a flat I resting above the visible area, in the gap of row 20, so that dropping
-     * it locks out and clears one line.
-     */
-    private fun aboutToLockOut(config: GameConfig): Game {
-        val start = Game(config)
-        start.start()
-        start.pause()
-        val rows = List(19) { ".........." } + "###....###" + "###.#.####" + List(19) { ".........." }
-        val saved = start.save().copy(
-            boardText = rows.joinToString("\n"),
-            active = ActivePiece(PieceType.I, Rotation.SPAWN, 3, 18),
-            lowestY = 18,
-        )
-        return Game.restore(saved).also { it.resume() }
-    }
-
     @Test
     fun theGoalWinsOverALockOutOnTheSameLock() {
-        val game = aboutToLockOut(GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 1))
+        val game = aboutToLockOutOnFullRow(GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 1))
 
         val events = game.tick(0, listOf(Input.HardDrop)).events
 
@@ -262,7 +245,7 @@ class SprintTest {
             GameConfig(seed = 42, sprintGoal = 1),
         )
         for (config in configs) {
-            val game = aboutToLockOut(config)
+            val game = aboutToLockOutOnFullRow(config)
             val events = game.tick(0, listOf(Input.HardDrop)).events
             assertEnded(game, events, GameOverReason.LOCK_OUT)
             assertTrue(events.none { it is GameEvent.LinesCleared })

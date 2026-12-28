@@ -7,14 +7,6 @@ import kotlin.test.assertTrue
 
 class GameInputTest {
 
-    private fun newGame(board: Board = Board.empty()): Game = Game(GameConfig(seed = 42), board)
-
-    private fun startedGame(board: Board = Board.empty()): Game {
-        val game = newGame(board)
-        game.start()
-        return game
-    }
-
     @Test
     fun hardDropLocksPieceAndScores() {
         val game = startedGame()
@@ -615,7 +607,7 @@ class GameInputTest {
     fun levelUpEventReportsNewLevel() {
         // ENGINE.md 12: the tenth line raises the level to startLevel + 10 / 10 = 2. The game has 9 lines already
         // and the I clears row 0 (see the line-clear tests above for the drop).
-        val game = restoredGame(board = "###....###", lines = 9)
+        val game = restoredGame("###....###", lines = 9)
         val levelUp = game.tick(0, listOf(Input.HardDrop)).events
             .filterIsInstance<GameEvent.LevelUp>().single()
         assertEquals(2, levelUp.level)
@@ -724,33 +716,6 @@ class GameInputTest {
     private fun quadWithVerticalI(game: Game): TickResult {
         game.tick(0, listOf(Input.RotateCcw))
         return game.tick(0, List(4) { listOf(Input.MoveLeftPressed, Input.MoveLeftReleased) }.flatten() + Input.HardDrop)
-    }
-
-    /** A PAUSED seed-42 game (resumed) with the given board text, back-to-back flag, or line count. */
-    private fun restoredGame(
-        board: String = quadBoardText(),
-        lines: Int = 0,
-        backToBack: Boolean = false,
-        combo: Int = -1,
-    ): Game {
-        val base = startedGame().save()
-        val saved = base.copy(
-            boardText = board,
-            lines = lines,
-            level = 1,
-            combo = combo,
-            backToBack = backToBack,
-        )
-        return Game.restore(saved).also { it.resume() }
-    }
-
-    /** Runs [ms] single millisecond ticks and returns the milliseconds (1-based) at which a Moved event occurred. */
-    private fun movedAt(game: Game, ms: Int): List<Int> {
-        val at = mutableListOf<Int>()
-        for (t in 1..ms) {
-            if (game.tick(1).events.contains(GameEvent.Moved)) at += t
-        }
-        return at
     }
 
     @Test

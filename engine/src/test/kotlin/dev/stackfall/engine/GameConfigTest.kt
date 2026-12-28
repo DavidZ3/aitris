@@ -13,15 +13,6 @@ class GameConfigTest {
 
     private fun startedGame(config: GameConfig): Game = Game(config).also { it.start() }
 
-    /** Runs [ms] single millisecond ticks and returns the milliseconds (1-based) at which a Moved event occurred. */
-    private fun movedAt(game: Game, ms: Int): List<Int> {
-        val at = mutableListOf<Int>()
-        for (t in 1..ms) {
-            if (game.tick(1).events.contains(GameEvent.Moved)) at += t
-        }
-        return at
-    }
-
     @Test
     fun defaultsMatchSpec() {
         // ENGINE.md section 14, the GameConfig declaration.

@@ -27,29 +27,30 @@ those inlined bodies are reported with line numbers copied from the stdlib, whic
 the file (for example `Collision.kt:26`, but the file has 24 lines). The tables below name the
 inlined function in that case.
 
-## Baseline (measured on #48 T-spins)
+## Baseline (measured on main 081c66c, Zen mode #192)
 
-Measured on PR #150's review-round-1 code commit (e49ea73): main at 02408e1 (with #137) plus the #48
-T-spin changes.
+Measured on main at 081c66c, before the shared test helpers of #155. The mutant set, the score and
+the survivors are the same after #155 (compared mutant by mutant from `engine/build/reports/pitest/mutations.xml`).
+The numbers and line numbers here were updated from the #48 measurement, which had 515 mutations.
 
 | Metric | Value |
 |---|---|
-| Mutations generated | 515 |
-| Killed | 488 |
+| Mutations generated | 563 |
+| Killed | 536 |
 | Timed out (counted as detected) | 2 |
 | Survived | 20 |
 | No coverage | 5 |
-| **Mutation score** | **490/515 = 95.1%** |
-| Test strength (detected / covered) | 96% (490/510) |
-| Line coverage of mutated classes | 100% (656/656) |
-| Run time | 3 min 14 s for `./gradlew :engine:pitest --rerun-tasks` on this shared machine |
+| **Mutation score** | **538/563 = 95.6%** |
+| Test strength (detected / covered) | 96% (538/558) |
+| Line coverage of mutated classes | 100% (705/705) |
+| Run time | 3 min 14 s for `./gradlew :engine:pitest --rerun-tasks` on this shared machine (measured on #48, not re-measured) |
 
 Survivors: 25 non-killed mutants (20 survived, 5 no coverage): 24 equivalent, 1 gap.
 "Equivalent" means no test could fail, with the reason. "Gap" means a test is missing. When in
 doubt a mutant is marked "gap".
 
 Note on the numbers: PIT's console line counts timed-out mutants as killed. This document reports
-them separately: 488 killed plus 2 timed out is the same 490 detected mutations (490/515 = 95.1%).
+them separately: 536 killed plus 2 timed out is the same 538 detected mutations (538/563 = 95.6%).
 The XML and `tools/pit_summary.sh` use the same split.
 
 Previous baseline, main with #137: 447/465 = 96.1%, 15 survived, 3 no coverage. The 7 non-killed
@@ -65,7 +66,7 @@ in that baseline.
 
 | Line | Mutant | Verdict | Reason / missing test |
 |---|---|---|---|
-| 72 | `elapsedMs == dasMs` check removed in `step` | equivalent | When `elapsedMs == dasMs` the next line computes `(0) % arrMs == 0`, which is true, so it returns the same `Shift`. |
+| 73 | `elapsedMs == dasMs` check removed in `step` | equivalent | When `elapsedMs == dasMs` the next line computes `(0) % arrMs == 0`, which is true, so it returns the same `Shift`. |
 
 ### Board.kt
 
@@ -85,11 +86,11 @@ in that baseline.
 
 | Line | Mutant | Verdict | Reason / missing test |
 |---|---|---|---|
-| 92 | `start`: `events.clear()` removed | equivalent | `events` is empty in READY: nothing adds to it before `start()` and `start()` runs only once from READY. |
-| 117 | `tick`: early return when not PLAYING removed | equivalent | The input loop and the millisecond loop both break on the same status check and `events` was just cleared, so the result is the same empty-events snapshot. |
-| 221 | `tryMove` returns true instead of false | equivalent | The only caller (`applyShift`) discards the return value. Cleanup candidate: make `tryMove` return Unit. |
-| 226 | `tryMove` returns false instead of true | equivalent | Same: return value is never read. |
-| 296 | `piece()`: `checkNotNull` check removed | equivalent | `piece()` is only called while PLAYING, when `active` is never null (invariant, see its KDoc). The guard is unreachable. |
+| 95 | `start`: `events.clear()` removed | equivalent | `events` is empty in READY: nothing adds to it before `start()` and `start()` runs only once from READY. |
+| 127 | `tick`: early return when not PLAYING removed | equivalent | The input loop and the millisecond loop both break on the same status check and `events` was just cleared, so the result is the same empty-events snapshot. |
+| 231 | `tryMove` returns true instead of false | equivalent | The only caller (`applyShift`) discards the return value. Cleanup candidate: make `tryMove` return Unit. |
+| 236 | `tryMove` returns false instead of true | equivalent | Same: return value is never read. |
+| 331 | `piece()`: `checkNotNull` check removed | equivalent | `piece()` is only called while PLAYING, when `active` is never null (invariant, see its KDoc). The guard is unreachable. |
 
 ### LineClear.kt
 

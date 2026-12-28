@@ -23,11 +23,6 @@ class ZenTest {
 
     private val empty = ".........."
 
-    /** Rows 18 and 19 are full but for column 0, so no piece can spawn (the board of `GameCoreTest`). */
-    private val blockedSpawnBoard = Board.fromText(
-        (List(2) { ".#########" } + List(18) { empty }).joinToString("\n"),
-    )
-
     /**
      * An I at (3, 18) rests above the visible area in the gap of row 20: dropping it locks out, and
      * completes row 20 too. The next piece, an O, would fit on this board, so only the lock-out clears it.
@@ -37,7 +32,7 @@ class ZenTest {
 
     /** The bottom four rows lack only column 9; after they are cleared, two blocks sit where the O spawns. */
     private val quadThenBlockOutBoard = Board.fromText(
-        (List(2) { "....##...." } + List(18) { empty } + List(4) { "#########." }).joinToString("\n"),
+        (List(2) { "....##...." } + List(18) { empty } + rowsOpenOnTheRight(4)).joinToString("\n"),
     )
 
     /** One block in column 6 of row 19, where the I spawns and the O does not. */
@@ -100,7 +95,7 @@ class ZenTest {
 
     @Test
     fun aBlockOutAtStartClearsTheBoardAndSpawnsThePiece() {
-        val game = Game(zenConfig, blockedSpawnBoard)
+        val game = Game(zenConfig, blockedSpawnBoard())
 
         val result = game.start()
 
@@ -325,7 +320,7 @@ class ZenTest {
     @Test
     fun theSameBoardsStillEndAMarathonAndASprint() {
         for (config in otherConfigs) {
-            val atStart = Game(config, blockedSpawnBoard)
+            val atStart = Game(config, blockedSpawnBoard())
             assertEquals(listOf<GameEvent>(GameEvent.GameOver(GameOverReason.BLOCK_OUT)), atStart.start().events)
 
             val afterClear = Game(config, quadThenBlockOutBoard).also { it.start() }
@@ -351,7 +346,7 @@ class ZenTest {
         for (startLevel in listOf(1, 3)) {
             val config = zenConfig.copy(startLevel = startLevel, sprintGoal = 40)
             val game = restored(config) {
-                it.copy(boardText = List(4) { "#########." }.joinToString("\n"), lines = 39)
+                it.copy(boardText = rowsOpenOnTheRight(4).joinToString("\n"), lines = 39)
             }
 
             val result = game.tick(0, quadKeys)

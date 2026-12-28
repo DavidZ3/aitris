@@ -14,9 +14,6 @@ class GameStatsTest {
 
     private val drop = listOf(Input.HardDrop)
 
-    /** [count] rows that lack only column 9, so the upright I clears exactly that many. */
-    private fun rowsOpenOnTheRight(count: Int): Board = Board.fromText(List(count) { "#########." }.joinToString("\n"))
-
     private fun started(config: GameConfig = GameConfig(seed = 42), board: Board = Board.empty()): Game =
         Game(config, board).also { it.start() }
 
@@ -58,7 +55,7 @@ class GameStatsTest {
             GameStats(pieces = 1, quads = 1),
         )
         for ((index, stats) in expected.withIndex()) {
-            val game = started(board = rowsOpenOnTheRight(index + 1))
+            val game = started(board = Board.fromText(rowsOpenOnTheRight(index + 1).joinToString("\n")))
 
             val snapshot = game.tick(0, dropInColumnNine).snapshot
 
@@ -82,7 +79,10 @@ class GameStatsTest {
 
     @Test
     fun theLockThatReachesTheSprintGoalIsCounted() {
-        val game = started(GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 4), rowsOpenOnTheRight(4))
+        val game = started(
+            GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 4),
+            Board.fromText(rowsOpenOnTheRight(4).joinToString("\n")),
+        )
 
         val result = game.tick(0, dropInColumnNine)
 
@@ -102,19 +102,6 @@ class GameStatsTest {
         assertEquals(GameStats(pieces = 1, quads = 1), result.snapshot.stats)
     }
 
-    /** A flat I resting above the visible area in the gap of row 20: dropping it locks out on a full row. */
-    private fun aboutToLockOut(config: GameConfig): Game {
-        val start = started(config)
-        start.pause()
-        val rows = List(19) { ".........." } + "###....###" + "###.#.####" + List(19) { ".........." }
-        val saved = start.save().copy(
-            boardText = rows.joinToString("\n"),
-            active = ActivePiece(PieceType.I, Rotation.SPAWN, 3, 18),
-            lowestY = 18,
-        )
-        return Game.restore(saved).also { it.resume() }
-    }
-
     @Test
     fun aLockOutOnAFullRowCountsThePieceButNoClear() {
         val configs = listOf(
@@ -122,7 +109,7 @@ class GameStatsTest {
             GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 2),
         )
         for (config in configs) {
-            val result = aboutToLockOut(config).tick(0, drop)
+            val result = aboutToLockOutOnFullRow(config).tick(0, drop)
 
             assertEquals(GameEvent.GameOver(GameOverReason.LOCK_OUT), result.events.last())
             assertEquals(GameStats(pieces = 1), result.snapshot.stats)
@@ -132,7 +119,8 @@ class GameStatsTest {
 
     @Test
     fun aLockOutThatReachesTheGoalCountsItsClear() {
-        val result = aboutToLockOut(GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 1)).tick(0, drop)
+        val config = GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 1)
+        val result = aboutToLockOutOnFullRow(config).tick(0, drop)
 
         assertEquals(GameEvent.GameOver(GameOverReason.GOAL_REACHED), result.events.last())
         assertEquals(GameStats(pieces = 1, singles = 1), result.snapshot.stats)

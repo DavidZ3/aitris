@@ -47,9 +47,13 @@ class GameOverScreenTest {
             GameScreen(onQuit = { quits++ }, viewModel = viewModel, createFeedback = { SilentFeedback })
         }
         composeRule.advanceFramesUntil("a playing game") { status() == GameStatus.PLAYING }
-        // The bars hide once the window has focus, which takes real time. That resizes the well, and
-        // the recomposition it causes would show a rank that the screen does not observe.
-        composeRule.waitUntil(FULL_SCREEN_TIMEOUT_MS) { isFullScreen() }
+        // The bars hide once the window has focus, which takes real time, and only in a frame after
+        // that, hence the clock step. Hiding them later would recompose the screen and so show a rank
+        // that it does not observe.
+        composeRule.waitUntil(FULL_SCREEN_TIMEOUT_MS) {
+            composeRule.mainClock.advanceTimeByFrame()
+            isFullScreen()
+        }
         composeRule.runOnUiThread { repeat(HARD_DROPS) { viewModel.onInput(Input.HardDrop) } }
         composeRule.advanceFramesUntil("game over") { status() == GameStatus.GAME_OVER }
         // Nothing may be left to recompose when a test answers the store.

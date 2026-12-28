@@ -276,6 +276,27 @@ class GameGesturesModifierTest {
         assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
     }
 
+    @Test
+    fun slidingThenSwipingDownMovesAndThenHardDrops() {
+        setHost(width = HOST_WIDTH, density = 1f)
+        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
+            down(center)
+            for (offset in listOf(Offset(60f, 0f), Offset(60f, 25f), Offset(60f, 50f), Offset(60f, 75f))) {
+                moveTo(center + offset, delayMillis = 16)
+            }
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertEquals(
+            rightMoves(count = 2) + listOf(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop),
+            recorded,
+        )
+    }
+
     private fun setHost(width: Dp, density: Float? = null) {
         val host: @Composable () -> Unit = {
             Box(

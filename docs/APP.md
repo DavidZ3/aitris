@@ -238,6 +238,9 @@ Constants (dp values are converted with `px = dp * density`):
 | FLICK_MIN_VELOCITY_DP_PER_S | 300 |
 | VELOCITY_MIN_SPAN_MS | 40 |
 | SOFT_DROP_COMMIT_MS | 200 |
+| AXIS_SWITCH_DP | 20 |
+| AXIS_SWITCH_RATIO | 2.0 |
+| HEADING_DISTANCE_DP | 10 |
 
 Screen coordinates: x grows right, **y grows down** (Android convention).
 
@@ -252,7 +255,8 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
 
 - `onDown`: remember start point and time, `anchorX = x`, `axis = UNDECIDED`, no step taken yet,
   soft drop not started, hold not emitted, slop not left, peak speed 0, clear the samples, add the start point as the
-  first sample. Returns empty.
+  first sample. The **drop origin** (where vertical movement is measured from after a slide) is the
+  start point. Returns empty.
 - `onMove`: do nothing if Hold was emitted in this gesture. Otherwise update the peak speed with
   the point (below), then decide the axis (below); the checks here also
   run on the move that decides it.
@@ -263,9 +267,24 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
     direction, emit one step toward `x` and move `anchorX` by `STEP_CELLS * cellWidthPx` toward `x`.
     A step is `MoveRightPressed, MoveRightReleased` or `MoveLeftPressed, MoveLeftReleased`. So
     reversing needs a full step, and jitter around a threshold cannot make the piece flicker.
-  - VERTICAL, while soft drop has not started:
-    - **Hold:** if `startY - y >= HOLD_DISTANCE`, emit `Hold`. No speed is needed and the lift is
-      not awaited. The gesture is then finished: nothing more is emitted until the next touch.
+  - HORIZONTAL, **pivot and switch** (slide, then drop): each point that fires a step becomes the
+    pivot: it is the drop origin (position and time), and the peak speed and samples restart from it.
+    On a point where no step fires, if `y - pivotY >= AXIS_SWITCH_DP` and
+    `y - pivotY >= AXIS_SWITCH_RATIO * |x - pivotX|`, the axis becomes VERTICAL and soft drop starts
+    on that point. The switch is downward only and one way. Before the first step there is no pivot.
+  - HORIZONTAL, **steep step** (no hard drop after it): the heading at a point is taken from the
+    newest earlier point of the gesture that is at least `HEADING_DISTANCE_DP` away in a straight
+    line (or the earliest point kept; points older than the one used are forgotten). Every point
+    counts, those seen while the axis was undecided too. If a point fires a step (the first one
+    included) and its heading is more than 45 degrees downward (`y - y0 > |x - x0|`), the gesture
+    can no longer hard drop. The step itself and the soft drop happen as usual. Such a step may be
+    a slanted flick drifting into the next column, and a hard drop there would lose the piece.
+  - VERTICAL, while soft drop has not started (after a switch, soft drop has already started, so
+    Hold cannot follow it):
+    - **Hold:** if `startY - y >= HOLD_DISTANCE`, emit `Hold`. After a switch, `startY` means the
+      pivot here too, so a slide that drifted upward and then turns down does not hold: a gesture
+      that slid sideways never emits `Hold`. No speed is needed and the lift is not awaited. The
+      gesture is then finished: nothing more is emitted until the next touch.
     - **Soft drop (slow drop):** if `y - startY >= SOFT_DROP_START`, emit `SoftDropPressed` and
       remember the time. It lasts until the finger is lifted.
 - `onUp`: if Hold was emitted, emit nothing and reset. Otherwise update the peak speed with the
@@ -275,13 +294,16 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
   2. If the finger never left the slop circle (the lift point included) and
      `timeMs - startTime <= TAP_MAX_MS`: emit `RotateCcw` if
      `startX < widthPx / 3`, else `RotateCw`.
-  3. If `axis == HORIZONTAL`: emit the steps the lift point reaches, as in `onMove`.
-  4. If `axis == VERTICAL`: emit `Hold` if soft drop never started and `startY - y >= HOLD_DISTANCE`
+  3. If `axis == HORIZONTAL`: emit the steps the lift point reaches, or switch, as in `onMove`. This
+     happens before point 1, so a lift that switches emits `SoftDropPressed, SoftDropReleased`.
+  4. If `axis == VERTICAL` (after a switch, every `startX`, `startY` and "touch-down" below, and in
+     the peak speed, means the pivot): emit `Hold` if soft drop never started and `startY - y >= HOLD_DISTANCE`
      (the lift can be the first point past the distance). Otherwise emit `HardDrop` if all hold:
      - `y - startY >= FLICK_MIN_DISTANCE`;
      - the gesture's speed (peak speed, below) `>= FLICK_MIN_VELOCITY`;
      - `|x - startX| < SIDEWAYS_PER_DOWN * (y - startY)`: a lift that ended mostly sideways only
        releases the soft drop;
+     - no steep step happened in this gesture (above);
      - soft drop started less than `SOFT_DROP_COMMIT_MS` ago, or never. A drop held longer is a
        slow drop (swipe and hold), and its lift never hard-drops, however fast the gesture was.
   5. Reset state (the gesture is over; a later `onCancel` emits nothing).
@@ -298,7 +320,8 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
     same point.
   - Otherwise still undecided, and nothing is emitted.
 
-  Once decided, the axis stays for the rest of the gesture.
+  Once decided, the axis stays for the rest of the gesture, except for the one switch from
+  HORIZONTAL to VERTICAL above.
 - **Peak speed** (downward, dp/s): the largest mean speed over any stretch of the gesture that lasts
   at least `VELOCITY_MIN_SPAN_MS`, from touch-down to lift. It is computed as points arrive: each new
   point (`t`, `y`) is compared with the newest earlier point (`t0`, `y0`) that is at least 40 ms

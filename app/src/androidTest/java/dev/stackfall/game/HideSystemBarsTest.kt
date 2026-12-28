@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -79,7 +80,13 @@ class HideSystemBarsTest {
         composeRule.startGameFromMenu()
         composeRule.awaitSystemBars(composeRule.activity, visible = false)
 
-        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        // Back pauses a running game, so it takes a second Back to reach the menu.
+        composeRule.mainClock.advanceTimeBy(OPENED_MS)
+        pressBack()
+        composeRule.advanceFramesUntil("the pause overlay") {
+            composeRule.onAllNodesWithText("Resume").fetchSemanticsNodes().isNotEmpty()
+        }
+        pressBack()
         composeRule.advanceFramesUntil("the menu") {
             runCatching { composeRule.onNodeWithText("Play").assertExists() }.isSuccess
         }
@@ -105,6 +112,15 @@ class HideSystemBarsTest {
         composeRule.runOnUiThread { dialog.dismiss() }
 
         composeRule.awaitSystemBars(activity, visible = false)
+    }
+
+    private fun pressBack() {
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+    }
+
+    private companion object {
+        /** Longer than the transition from the menu, after which the game is running. */
+        const val OPENED_MS = 1_000L
     }
 }
 

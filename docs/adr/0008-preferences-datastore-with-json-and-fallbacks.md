@@ -18,7 +18,7 @@ build is updated in place many times; a bad or old stored value must never crash
   declared in `data/DataStore.kt`).
 - Repositories take a `DataStore<Preferences>` in their constructor: `SettingsRepository`,
   `HighScoreRepository` (implements `HighScoreStore`), `SavedGameRepository`.
-- Scalars use typed keys (`das_ms`, `arr_ms`, booleans). Structured values are JSON strings via
+- Scalars use typed keys (one boolean per setting). Structured values are JSON strings via
   `kotlinx.serialization` with `Json { ignoreUnknownKeys = true }`: `high_scores` (list of
   `HighScore`) and `saved_game` (`SavedGameDto`, a serializable mirror of the engine's `SavedGame`).
 - Reading never crashes: a missing key, a wrong type, an unknown enum name or unparseable JSON gives

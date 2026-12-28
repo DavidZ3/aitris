@@ -4,7 +4,7 @@ Status: Accepted
 
 References: owner decision #27, PLAN.md "Controls" and M5.
 
-Implementation: complete except for `GameSettings.theme`, which #187 removes. #117 removed the button row
+Implementation: complete (#187 removed `GameSettings.theme`). #117 removed the button row
 and the control-scheme setting, locked portrait and hid the system bars.
 
 ## Context
@@ -38,7 +38,7 @@ methods and orientations multiplies layouts, settings and tests.
 ## Consequences
 
 - The board can take almost the full width (APP.md section 6).
-- Fewer settings and tests; `GameSettings.controlScheme` is gone (#117) and `theme` follows (#187).
+- Fewer settings and tests; `GameSettings.controlScheme` (#117), `theme`, `dasMs` and `arrMs` (#187) are gone.
 - The game is not accessible to players who cannot use gestures; accepted for a personal build.
 - Portrait is enforced in the manifest (`android:screenOrientation="portrait"`). Lint warns about that, so
   the activity suppresses the two checks.

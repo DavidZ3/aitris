@@ -647,6 +647,37 @@ class SavedGameRepositoryTest {
         assertEquals(expected, actual)
     }
 
+    /** Hard drops without steering until a Zen game has cleared its board [resets] times; returns the drops. */
+    private fun dropUntilReset(game: Game, resets: Int): Int {
+        var drops = 0
+        var seen = 0
+        while (seen < resets) {
+            seen += game.tick(0, listOf(Input.HardDrop)).events.count { it == GameEvent.BoardReset }
+            drops++
+            check(drops < 200) { "no board reset" }
+        }
+        return drops
+    }
+
+    @Test
+    fun zenGameThatHasResetRestoredFromDecodedJsonContinuesLikeTheOriginal() {
+        val config = GameConfig(seed = 42, mode = GameMode.ZEN)
+        val dropsToSecondReset = dropUntilReset(Game(config).also { it.start() }, resets = 2)
+        // Saved after the first reset and one drop short of the second, so the script resets again.
+        val original = Game(config)
+        original.start()
+        repeat(dropsToSecondReset - 1) { original.tick(0, listOf(Input.HardDrop)) }
+        original.pause()
+        val saved = original.save()
+        val decoded = assertNotNull(decodeSavedGame(encode(saved)))
+        assertEquals(saved, decoded)
+
+        val events = assertSameTicks(original, Game.restore(decoded))
+
+        assertTrue(GameEvent.BoardReset in events, "the script should clear the board")
+        assertEquals(GameStatus.PLAYING, original.status)
+    }
+
     @Test
     fun encodedSprintConfigHasTheModeAndGoalKeys() {
         val root = Json.parseToJsonElement(encode(sprintGame().save())).jsonObject
@@ -685,7 +716,6 @@ class SavedGameRepositoryTest {
 
     @Test
     fun decodeRejectsAModeTheEngineRefusesOrDoesNotKnow() {
-        assertDecodeRejects { it.copy(config = it.config.copy(mode = "ZEN")) }
         assertDecodeRejects { it.copy(config = it.config.copy(mode = "BLITZ")) }
     }
 

@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ fun GameScreen(
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
     val view = LocalView.current
     val feedback = remember(view) { createFeedback(view) }
+    val currentFeedback by rememberUpdatedState(feedback)
 
     DisposableEffect(feedback) {
         onDispose { feedback.release() }
@@ -84,7 +86,7 @@ fun GameScreen(
             if (event is GameEvent.LinesCleared) {
                 lineFlash = lineFlashFor(event.rows, System.nanoTime())
             }
-            feedback.onEvent(event)
+            currentFeedback.onEvent(event)
         }
     }
 

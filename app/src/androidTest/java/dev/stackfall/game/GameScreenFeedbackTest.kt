@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -17,6 +18,7 @@ import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.feedback.GameFeedback
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -30,8 +32,8 @@ import org.junit.runner.RunWith
 
 /**
  * Checks what [GameScreen] tells its [GameFeedback], with a recording fake: the events, the game
- * status with the screen's lifecycle state, and the release. The frame clock is manual and the
- * lifecycle is driven by the test.
+ * status with the screen's lifecycle state, the release, and a change of view. The frame clock is
+ * manual and the lifecycle is driven by the test.
  */
 @RunWith(AndroidJUnit4::class)
 class GameScreenFeedbackTest {
@@ -43,6 +45,8 @@ class GameScreenFeedbackTest {
     private val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) })
     private val owner = TestOwner()
     private val feedback = RecordingFeedback()
+    private val replacement = RecordingFeedback()
+    private var replacedView by mutableStateOf<View?>(null)
     private var created = 0
     private var shown by mutableStateOf(true)
     private val testScope = CoroutineScope(Dispatchers.Unconfined)
@@ -52,7 +56,10 @@ class GameScreenFeedbackTest {
         composeRule.mainClock.autoAdvance = false
         moveTo(Lifecycle.State.RESUMED)
         composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides owner,
+                LocalView provides (replacedView ?: LocalView.current),
+            ) {
                 if (shown) {
                     GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = ::createFeedback)
                 }
@@ -68,26 +75,62 @@ class GameScreenFeedbackTest {
 
     @Test
     fun everyEventReachesFeedbackOnceAndInOrder() {
-        // Subscribed after the screen, so both see the same events from here on.
-        val emitted = mutableListOf<GameEvent>()
-        onMain {
-            feedback.events.clear()
-            testScope.launch { viewModel.events.collect { emitted += it } }
-        }
+        val emitted = recordFromHere()
 
-        onMain {
-            viewModel.onInput(Input.MoveLeftPressed)
-            viewModel.onInput(Input.MoveLeftReleased)
-            viewModel.onInput(Input.HardDrop)
-        }
-        advanceFrames()
-        onMain { viewModel.onInput(Input.HardDrop) }
-        advanceFrames()
+        play(Input.MoveLeftPressed, Input.MoveLeftReleased, Input.HardDrop)
+        play(Input.HardDrop)
+        play(Input.RotateCw, Input.Hold)
 
         val kinds = onMain { emitted.map { it.javaClass.simpleName } }
         val drop = listOf("HardDropped", "PieceLocked", "Spawned")
-        assertEquals(listOf("Moved") + drop + drop, kinds)
+        assertEquals(listOf("Moved") + drop + drop + listOf("Rotated", "Held", "Spawned"), kinds)
         assertEquals(onMain { emitted.toList() }, onMain { feedback.events.toList() })
+    }
+
+    @Test
+    fun lineClearAndGameOverReachFeedbackToo() {
+        val emitted = recordFromHere()
+
+        // With seed 1, these columns fill the bottom row with the first five pieces.
+        for (shift in listOf(-5, 0, -1, -1, 3)) {
+            val press = if (shift < 0) Input.MoveLeftPressed else Input.MoveRightPressed
+            val release = if (shift < 0) Input.MoveLeftReleased else Input.MoveRightReleased
+            val moves = List(abs(shift)) { listOf(press, release) }.flatten()
+            play(*(moves + Input.HardDrop).toTypedArray())
+        }
+        var drops = 0
+        while (onMain { viewModel.state.value.status } != GameStatus.GAME_OVER && drops++ < MAX_DROPS) {
+            play(Input.HardDrop)
+        }
+
+        assertEquals(1, onMain { emitted.count { it is GameEvent.LinesCleared } })
+        assertEquals(1, onMain { emitted.count { it is GameEvent.GameOver } })
+        assertEquals(onMain { emitted.toList() }, onMain { feedback.events.toList() })
+    }
+
+    @Test
+    fun aNewViewReleasesTheOldFeedbackAndMovesEverythingToTheNewOne() {
+        onMain { replacedView = View(instrumentation.targetContext) }
+        advanceFrames()
+
+        assertEquals(2, onMain { created })
+        assertEquals(1, onMain { feedback.releases })
+        assertEquals(0, onMain { replacement.releases })
+        assertEquals(GameStatus.PLAYING to true, onMain { replacement.updates.last() })
+
+        onMain {
+            feedback.events.clear()
+            replacement.events.clear()
+        }
+        val emitted = recordFromHere()
+        play(Input.HardDrop)
+        assertEquals(onMain { emitted.toList() }, onMain { replacement.events.toList() })
+        assertEquals(emptyList<GameEvent>(), onMain { feedback.events.toList() })
+
+        onMain { shown = false }
+        advanceFrames()
+        assertEquals(1, onMain { feedback.releases })
+        assertEquals(1, onMain { replacement.releases })
     }
 
     @Test
@@ -106,8 +149,11 @@ class GameScreenFeedbackTest {
     @Test
     fun updateFollowsTheLifecycleWithoutWaitingForAFrame() {
         // No frame is advanced: an app going to the background may not get another one.
-        moveTo(Lifecycle.State.STARTED)
-        assertEquals(GameStatus.PLAYING to false, lastUpdate())
+        val update = onMain {
+            owner.registry.currentState = Lifecycle.State.STARTED
+            feedback.updates.last()
+        }
+        assertEquals(GameStatus.PLAYING to false, update)
 
         moveTo(Lifecycle.State.RESUMED)
         advanceFrames()
@@ -129,9 +175,24 @@ class GameScreenFeedbackTest {
         assertEquals(1, onMain { created })
     }
 
+    /** Records what the view model emits from now on, and forgets what [feedback] saw before. */
+    private fun recordFromHere(): List<GameEvent> {
+        val emitted = mutableListOf<GameEvent>()
+        onMain {
+            feedback.events.clear()
+            testScope.launch { viewModel.events.collect { emitted += it } }
+        }
+        return emitted
+    }
+
+    private fun play(vararg inputs: Input) {
+        onMain { inputs.forEach(viewModel::onInput) }
+        advanceFrames()
+    }
+
     private fun createFeedback(@Suppress("UNUSED_PARAMETER") view: View): GameFeedback {
         created++
-        return feedback
+        return if (created == 1) feedback else replacement
     }
 
     private fun lastUpdate(): Pair<GameStatus, Boolean> = onMain { feedback.updates.last() }
@@ -177,5 +238,6 @@ class GameScreenFeedbackTest {
 
     private companion object {
         const val FRAMES = 3
+        const val MAX_DROPS = 40
     }
 }

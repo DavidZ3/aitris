@@ -1,6 +1,6 @@
 package dev.stackfall.game
 
-import android.content.Context
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -39,8 +38,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
-import dev.stackfall.feedback.Haptics
-import dev.stackfall.feedback.Music
+import dev.stackfall.feedback.DeviceFeedback
+import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.input.gameGestures
 import dev.stackfall.ui.theme.DuskPalette
 import dev.stackfall.ui.theme.Palette
@@ -51,18 +50,16 @@ fun GameScreen(
     onQuit: () -> Unit,
     viewModel: GameViewModel = viewModel(),
     palette: Palette = DuskPalette,
-    createMusic: (Context) -> Music = ::Music,
+    createFeedback: (View) -> GameFeedback = ::DeviceFeedback,
 ) {
     val snapshot by viewModel.state.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
     val view = LocalView.current
-    val haptics = remember(view) { Haptics(view) }
-    val context = LocalContext.current
-    val music = remember { createMusic(context.applicationContext) }
+    val feedback = remember(view) { createFeedback(view) }
 
-    DisposableEffect(music) {
-        onDispose { music.release() }
+    DisposableEffect(feedback) {
+        onDispose { feedback.release() }
     }
 
     // A lifecycle effect, not a composition keyed on the lifecycle state: it pauses the music inside
@@ -70,9 +67,9 @@ fun GameScreen(
     // The status is read from the ViewModel, not from `snapshot`: the collection stops below STARTED,
     // so on the way back that copy can still say PLAYING for a game paused in the meantime, which
     // would start the music and take the audio focus from another app.
-    LifecycleResumeEffect(music, snapshot.status) {
-        music.update(viewModel.state.value.status, resumed = true)
-        onPauseOrDispose { music.update(viewModel.state.value.status, resumed = false) }
+    LifecycleResumeEffect(feedback, snapshot.status) {
+        feedback.update(viewModel.state.value.status, resumed = true)
+        onPauseOrDispose { feedback.update(viewModel.state.value.status, resumed = false) }
     }
 
     HideSystemBars()
@@ -84,10 +81,10 @@ fun GameScreen(
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
-            haptics.onEvent(event)
             if (event is GameEvent.LinesCleared) {
                 lineFlash = lineFlashFor(event.rows, System.nanoTime())
             }
+            feedback.onEvent(event)
         }
     }
 

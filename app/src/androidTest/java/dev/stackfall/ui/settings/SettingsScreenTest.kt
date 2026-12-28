@@ -46,6 +46,7 @@ import dev.stackfall.ui.theme.DuskPalette
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +85,9 @@ class SettingsScreenTest {
         /** The held writes, oldest first. Completing one with false makes it fail. */
         val held = CopyOnWriteArrayList<CompletableDeferred<Boolean>>()
 
+        /** The number of writes that have been stored. */
+        val storedWrites = AtomicInteger()
+
         override val data: Flow<Preferences> = flow {
             readGate.await()
             emitAll(delegate.data)
@@ -98,7 +102,7 @@ class SettingsScreenTest {
                 !failWrites
             }
             if (!succeeds) throw IOException("the write fails")
-            return delegate.updateData(transform)
+            return delegate.updateData(transform).also { storedWrites.incrementAndGet() }
         }
     }
 
@@ -309,6 +313,9 @@ class SettingsScreenTest {
         row("Sound").assertIsOff()
         row("Music").assertIsOff()
         finishWrite(0)
+        composeRule.waitUntil(TIMEOUT_MILLIS) { store.storedWrites.get() == 1 }
+        composeRule.waitForIdle()
+        row("Music").assertIsOff()
         finishWrite(1)
 
         waitForSaved(GameSettings(sound = false, music = false))
@@ -377,7 +384,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun aDamagedSettingsFileIsReplacedByTheNextTap() {
+    fun aTapIsSavedAfterADamagedSettingsFileIsReplacedOnLoad() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val damaged = context.preferencesDataStoreFile(DAMAGED_STORE_NAME)
         damaged.parentFile?.mkdirs()

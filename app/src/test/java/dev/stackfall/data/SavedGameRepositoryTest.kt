@@ -11,6 +11,8 @@ import dev.stackfall.engine.Board
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameMode
+import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
@@ -604,5 +606,77 @@ class SavedGameRepositoryTest {
                 game.tick(2000, listOf(Input.HardDrop))
             }
         }
+    }
+
+    /** A PAUSED Sprint game one quad short of a goal that is not the default, after two earlier lines. */
+    private fun sprintGame(): Game {
+        val rows = List(2) { "####..####" } + List(4) { "#########." }
+        val config = GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 6)
+        val game = Game(config, Board.fromText(rows.joinToString("\n")))
+        game.start()
+        game.tick(300, listOf(Input.Hold, Input.HardDrop, Input.Hold))
+        game.pause()
+        return game
+    }
+
+    @Test
+    fun sprintGameRestoredFromDecodedJsonStillEndsAtItsGoal() {
+        val original = sprintGame()
+        val saved = original.save()
+        val decoded = assertNotNull(decodeSavedGame(encode(saved)))
+        assertEquals(saved, decoded)
+        val restored = Game.restore(decoded)
+        original.resume()
+        restored.resume()
+        val move = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
+        val quad = listOf(Input.RotateCw) + move + move + move + move + Input.HardDrop
+
+        val expected = original.tick(0, quad)
+        val actual = restored.tick(0, quad)
+
+        assertEquals(GameEvent.GameOver(GameOverReason.GOAL_REACHED), actual.events.last())
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun encodedSprintConfigHasTheModeAndGoalKeys() {
+        val root = Json.parseToJsonElement(encode(sprintGame().save())).jsonObject
+        val config = root.getValue("config").jsonObject
+
+        assertEquals(
+            setOf(
+                "seed", "startLevel", "dasMs", "arrMs", "lockDelayMs", "maxLockResets", "softDropFactor",
+                "previewSize", "mode", "sprintGoal",
+            ),
+            config.keys,
+        )
+        assertEquals("SPRINT", config.getValue("mode").jsonPrimitive.content)
+        assertEquals("6", config.getValue("sprintGoal").jsonPrimitive.content)
+    }
+
+    @Test
+    fun goldenJsonWrittenBeforeGameModesDecodesAsAMarathonWithTheDefaultGoal() {
+        assertFalse("\"mode\"" in goldenJson() || "sprintGoal" in goldenJson())
+
+        val decoded = assertNotNull(decodeSavedGame(goldenJson()))
+
+        assertEquals(GameMode.MARATHON, decoded.config.mode)
+        assertEquals(40, decoded.config.sprintGoal)
+    }
+
+    @Test
+    fun goldenJsonWithTheModeKeysDecodesThem() {
+        val withKeys = goldenJson().replaceFirst("\"seed\": 11,", "\"seed\": 11, \"mode\": \"SPRINT\", \"sprintGoal\": 30,")
+
+        val decoded = assertNotNull(decodeSavedGame(withKeys))
+
+        assertEquals(GameMode.SPRINT, decoded.config.mode)
+        assertEquals(30, decoded.config.sprintGoal)
+    }
+
+    @Test
+    fun decodeRejectsAModeTheEngineRefusesOrDoesNotKnow() {
+        assertDecodeRejects { it.copy(config = it.config.copy(mode = "ZEN")) }
+        assertDecodeRejects { it.copy(config = it.config.copy(mode = "BLITZ")) }
     }
 }

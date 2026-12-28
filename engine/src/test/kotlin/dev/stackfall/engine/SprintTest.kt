@@ -133,24 +133,6 @@ class SprintTest {
     }
 
     @Test
-    fun aSprintGameStaysAtItsStartLevelPastTenLines() {
-        val board = Board.fromText(List(12) { "#########." }.joinToString("\n"))
-        val game = sprint(goal = 40, board = board)
-        // I pieces are the first of seed 42 and the eighth; the pieces between go to the left and right walls.
-        val events = mutableListOf<GameEvent>()
-        events += game.tick(0, quadKeys).events
-        val wallMoves = listOf(Input.MoveLeftPressed, Input.MoveLeftReleased)
-        for (side in listOf(wallMoves, moveRight, wallMoves, moveRight, wallMoves, moveRight)) {
-            val keys = List(if (side == moveRight) 3 else 4) { side }.flatten()
-            events += game.tick(0, keys + Input.HardDrop).events
-        }
-        events += game.tick(0, quadKeys).events
-        events += game.tick(0, listOf(Input.Hold)).events
-        assertEquals(8, game.snapshot().lines)
-        assertTrue(events.none { it is GameEvent.GameOver })
-    }
-
-    @Test
     fun aLevelUpNeverHappensInSprintEvenAfterTenLines() {
         val game = sprint(goal = 40, board = doubleThenQuadBoard)
         val saved = game.apply { pause() }.save()

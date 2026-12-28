@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The adaptive icon lives in mipmap-anydpi-v26 as issue #41 specifies. With minSdk 26 lint calls the
-     v26 qualifier redundant, but the folder must keep it (a bare mipmap-anydpi folder does not link). -->
-<lint>
-    <issue id="ObsoleteSdkInt">
-        <ignore path="src/main/res/mipmap-anydpi-v26" />
-    </issue>
-</lint>

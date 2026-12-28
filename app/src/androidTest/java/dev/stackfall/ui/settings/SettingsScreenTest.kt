@@ -1,5 +1,6 @@
 package dev.stackfall.ui.settings
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,12 +37,16 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.stackfall.data.GameSettings
 import dev.stackfall.data.SettingsRepository
+import dev.stackfall.data.appPreferencesDataStore
 import dev.stackfall.data.dataStore
 import dev.stackfall.ui.theme.DuskPalette
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,18 +64,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+/** Declared like the app's DataStore, over a file that a test can damage first. */
+private val Context.damagedStore by appPreferencesDataStore(DAMAGED_STORE_NAME)
+private const val DAMAGED_STORE_NAME = "settings-screen-damaged"
+
 /**
  * The Settings screen on its own, over a DataStore in a temporary file: loading, the four switches,
- * leaving the screen while a write is under way, and the layout.
+ * leaving the screen while a write is under way, failed writes, and the layout.
  */
 class SettingsScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** A DataStore whose reads and writes can be held back. */
+    /** A DataStore whose reads and writes can be held back, and whose writes can fail. */
     private class GatedStore(private val delegate: DataStore<Preferences>) : DataStore<Preferences> {
         var readGate = CompletableDeferred(Unit)
-        var writeGate = CompletableDeferred(Unit)
+        var holdWrites = false
+        var failWrites = false
+
+        /** The held writes, oldest first. Completing one with false makes it fail. */
+        val held = CopyOnWriteArrayList<CompletableDeferred<Boolean>>()
 
         override val data: Flow<Preferences> = flow {
             readGate.await()
@@ -80,7 +93,12 @@ class SettingsScreenTest {
         override suspend fun updateData(
             transform: suspend (t: Preferences) -> Preferences,
         ): Preferences {
-            writeGate.await()
+            val succeeds = if (holdWrites) {
+                CompletableDeferred<Boolean>().also { held.add(it) }.await()
+            } else {
+                !failWrites
+            }
+            if (!succeeds) throw IOException("the write fails")
             return delegate.updateData(transform)
         }
     }
@@ -134,6 +152,12 @@ class SettingsScreenTest {
         composeRule.waitForIdle()
         runCatching { composeRule.waitUntil(TIMEOUT_MILLIS) { saved() == expected } }
         assertEquals(expected, saved())
+    }
+
+    private fun finishWrite(index: Int, succeeds: Boolean = true) {
+        composeRule.waitForIdle()
+        store.held[index].complete(succeeds)
+        composeRule.waitForIdle()
     }
 
     private fun row(label: String): SemanticsNodeInteraction = composeRule.onNodeWithText(label)
@@ -221,14 +245,14 @@ class SettingsScreenTest {
     @Test
     fun twoTapsBeforeTheFirstWriteHasFinishedEndWhereTheyStarted() {
         showScreen()
-        store.writeGate = CompletableDeferred()
+        store.holdWrites = true
 
         row("Sound").performClick()
         row("Sound").assertIsOff()
         row("Sound").performClick()
         row("Sound").assertIsOn()
         row("Music").performClick()
-        store.writeGate.complete(Unit)
+        (0..2).forEach { finishWrite(it) }
 
         waitForSaved(GameSettings(music = false))
         row("Sound").assertIsOn()
@@ -238,15 +262,116 @@ class SettingsScreenTest {
     @Test
     fun aTapIsSavedWhenTheScreenIsLeftBeforeTheWriteHasFinished() {
         showScreen()
-        store.writeGate = CompletableDeferred()
+        store.holdWrites = true
         row("Ghost piece").performClick()
 
         shown = false
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Back").assertDoesNotExist()
-        store.writeGate.complete(Unit)
+        finishWrite(0)
 
         waitForSaved(GameSettings(ghost = false))
+    }
+
+    @Test
+    fun aSecondSwitchTappedBeforeTheFirstWriteHasFinishedKeepsTheFirst() {
+        showScreen()
+        store.holdWrites = true
+
+        row("Sound").performClick()
+        row("Music").performClick()
+        row("Sound").assertIsOff()
+        row("Music").assertIsOff()
+        finishWrite(0)
+        finishWrite(1)
+
+        waitForSaved(GameSettings(sound = false, music = false))
+        row("Sound").assertIsOff()
+        row("Music").assertIsOff()
+    }
+
+    @Test
+    fun aFailedWriteShowsTheStoredValueAgainAndTheNextTapWorks() {
+        showScreen()
+        store.failWrites = true
+
+        row("Sound").performClick()
+        composeRule.waitForIdle()
+        row("Sound").assertIsOn()
+        assertEquals(GameSettings(), saved())
+
+        store.failWrites = false
+        row("Sound").performClick()
+        waitForSaved(GameSettings(sound = false))
+        row("Sound").assertIsOff()
+    }
+
+    @Test
+    fun anOlderFailureLeavesANewerTapOnAnotherSwitchShown() {
+        showScreen()
+        store.holdWrites = true
+        row("Sound").performClick()
+        row("Music").performClick()
+
+        finishWrite(0, succeeds = false)
+        row("Music").assertIsOff()
+        finishWrite(1)
+
+        waitForSaved(GameSettings(music = false))
+        row("Sound").assertIsOn()
+        row("Music").assertIsOff()
+    }
+
+    @Test
+    fun anOlderFailureLeavesANewerTapOnTheSameSwitchShown() {
+        showScreen()
+        store.holdWrites = true
+        repeat(3) { row("Sound").performClick() }
+
+        finishWrite(0, succeeds = false)
+        row("Sound").assertIsOff()
+        finishWrite(1)
+        finishWrite(2)
+
+        waitForSaved(GameSettings(sound = false))
+        row("Sound").assertIsOff()
+    }
+
+    @Test
+    fun aNewerFailureAfterAStoredTapShowsWhatWasStored() {
+        showScreen()
+        store.holdWrites = true
+        row("Sound").performClick()
+        row("Music").performClick()
+
+        finishWrite(0)
+        finishWrite(1, succeeds = false)
+
+        waitForSaved(GameSettings(sound = false))
+        row("Sound").assertIsOff()
+        row("Music").assertIsOn()
+    }
+
+    @Test
+    fun aDamagedSettingsFileIsReplacedByTheNextTap() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val damaged = context.preferencesDataStoreFile(DAMAGED_STORE_NAME)
+        damaged.parentFile?.mkdirs()
+        damaged.writeBytes(byteArrayOf(0x7f, 0x01, 0x02, 0x03))
+        try {
+            val overDamaged = SettingsRepository(context.damagedStore)
+            composeRule.setContent { SettingsScreen(onBack = {}, repository = overDamaged) }
+
+            row("Sound").assertIsOn().performClick()
+
+            composeRule.waitUntil(TIMEOUT_MILLIS) {
+                val read = runBlocking { withTimeout(TIMEOUT_MILLIS) { overDamaged.settings.first() } }
+                read == GameSettings(sound = false)
+            }
+            row("Sound").assertIsOff()
+        } finally {
+            damaged.delete()
+        }
     }
 
     @Test

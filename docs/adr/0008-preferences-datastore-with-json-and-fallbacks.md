@@ -25,6 +25,8 @@ build is updated in place many times; a bad or old stored value must never crash
   that key's default; an `IOException` reading the file counts as empty preferences; other errors
   propagate. `decodeSavedGame` additionally runs `Game.restore` and treats `IllegalArgumentException`
   as "no saved game".
+- A damaged file is replaced by empty preferences (a corruption handler on the store); a write that
+  fails with an `IOException` is caught by its caller (the Settings screen then shows what is stored).
 
 ## Alternatives considered
 

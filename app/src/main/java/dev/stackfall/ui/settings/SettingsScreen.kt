@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +35,7 @@ import dev.stackfall.data.GameSettings
 import dev.stackfall.data.SettingsRepository
 import dev.stackfall.data.dataStore
 import dev.stackfall.ui.theme.DuskPalette
+import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -44,8 +46,9 @@ internal fun switchTag(label: String): String = "switch $label"
 
 /**
  * The settings of the game. Each change is saved at once; the game reads them when it starts. Until
- * the stored settings have loaded, no setting is shown. [repository] defaults to the one over the
- * app's DataStore; tests pass their own. See APP.md sections 9 and 10.
+ * the stored settings have loaded, no setting is shown. A change that cannot be written is dropped.
+ * [repository] defaults to the one over the app's DataStore; tests pass their own. See APP.md
+ * sections 9 and 10.
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
@@ -54,9 +57,11 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
         repository ?: remember { SettingsRepository(context.applicationContext.dataStore) }
     val settingsFlow = remember(actualRepository) { actualRepository.settings }
     val stored by settingsFlow.collectAsStateWithLifecycle(initialValue = null as GameSettings?)
-    // What the controls show once the user has changed something. It does not wait for the write,
-    // so a second tap starts from the first one.
+    // While writes are under way the switches show `edited`, so a second tap starts from the first.
+    // It is dropped when the last write ends, stored or failed: the screen then shows what is
+    // stored, and an older failure never undoes a newer tap that is still being written.
     var edited by remember { mutableStateOf<GameSettings?>(null) }
+    var pendingWrites by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     fun change(
@@ -64,9 +69,16 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
         write: suspend SettingsRepository.() -> Unit,
     ) {
         edited = (edited ?: stored)?.edit()
+        pendingWrites++
         // Started at once and not cancellable: leaving the screen must not drop the write.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) { actualRepository.write() }
+            try {
+                withContext(NonCancellable) { actualRepository.write() }
+            } catch (ignored: IOException) {
+                // Nothing was stored; dropping `edited` below shows the stored value again.
+            }
+            pendingWrites--
+            if (pendingWrites == 0) edited = null
         }
     }
 

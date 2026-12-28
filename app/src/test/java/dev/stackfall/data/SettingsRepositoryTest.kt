@@ -56,7 +56,6 @@ class SettingsRepositoryTest {
         repository.setMusic(false)
         expected = expected.copy(music = false)
         assertEquals(expected, repository.settings.first())
-
     }
 
     @Test
@@ -64,6 +63,26 @@ class SettingsRepositoryTest {
         File(tempFolder.root, "test.preferences_pb").writeBytes(byteArrayOf(0x7f, 0x01, 0x02, 0x03))
         val repository = SettingsRepository(newStore())
         assertEquals(GameSettings(), repository.settings.first())
+    }
+
+    @Test
+    fun theAppsCorruptionHandlerMakesADamagedFileWritableAgain() = runTest {
+        val file = File(tempFolder.root, "test.preferences_pb")
+        file.writeBytes(byteArrayOf(0x7f, 0x01, 0x02, 0x03))
+        val writerJob = Job()
+        val writerStore = PreferenceDataStoreFactory.create(
+            corruptionHandler = replaceCorruptedPreferences,
+            scope = CoroutineScope(StandardTestDispatcher(testScheduler) + writerJob),
+            produceFile = { file },
+        )
+        val writer = SettingsRepository(writerStore)
+
+        assertEquals(GameSettings(), writer.settings.first())
+        writer.setSound(false)
+        writerJob.cancelAndJoin()
+
+        val reader = SettingsRepository(newStore())
+        assertEquals(GameSettings(sound = false), reader.settings.first())
     }
 
     @Test

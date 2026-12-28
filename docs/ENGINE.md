@@ -344,7 +344,7 @@ State: `leftHeld`, `rightHeld`, `active: Direction?`, `elapsedMs: Int`.
 
 ## 12. Scoring and levels
 
-`class Scoring(val startLevel: Int = 1)` (file `Scoring.kt`). Readable state:
+`class Scoring(val startLevel: Int = 1, val levelLocked: Boolean = false)` (file `Scoring.kt`). Readable state:
 `score: Long = 0`, `lines: Int = 0`, `level: Int = startLevel`, `combo: Int = -1`,
 `backToBackActive: Boolean = false`.
 
@@ -374,7 +374,7 @@ data class LockScore(val points: Int, val linesCleared: Int, val combo: Int, val
   val points = base + comboPoints
   score += points
   lines += linesCleared
-  level = startLevel + lines / 10
+  if (!levelLocked) level = startLevel + lines / 10   // levelLocked: Sprint, section 17
   return LockScore(points, linesCleared, combo, b2b, level > levelBefore)
   ```
 
@@ -415,6 +415,8 @@ data class GameConfig(
     val maxLockResets: Int = 15,
     val softDropFactor: Int = 20,
     val previewSize: Int = 5,
+    val mode: GameMode = GameMode.MARATHON,   // section 17
+    val sprintGoal: Int = 40,                 // section 17
 )
 
 enum class GameStatus { READY, PLAYING, PAUSED, GAME_OVER }
@@ -432,7 +434,7 @@ sealed interface Input {
     data object Hold : Input
 }
 
-enum class GameOverReason { BLOCK_OUT, LOCK_OUT }
+enum class GameOverReason { BLOCK_OUT, LOCK_OUT, GOAL_REACHED }   // GOAL_REACHED: section 17
 
 sealed interface GameEvent {
     data class Spawned(val type: PieceType) : GameEvent
@@ -548,15 +550,16 @@ lockActive():
     piece = active
     tSpin = TSpinDetector.detect(board, piece, lastActionWasRotation, lastKickIndex)   // before the lock
     board = board.lock(piece); emit PieceLocked(piece.type, piece.cells())
-    if (Spawner.isLockOut(piece.cells())) { gameOver(LOCK_OUT); return }
     rows = board.fullRows()
+    goalReached = config.mode == SPRINT && scoring.lines + rows.size >= config.sprintGoal   // section 17
+    if (!goalReached && Spawner.isLockOut(piece.cells())) { gameOver(LOCK_OUT); return }
     if (tSpin != NONE) emit TSpin(tSpin, rows.size)
     if (rows.isNotEmpty()) board = board.clearRows(rows)
     ls = scoring.onLock(rows.size, tSpin)
     if (rows.isNotEmpty()) emit LinesCleared(rows, ls.points, ls.combo, ls.backToBack)
     if (ls.levelUp) emit LevelUp(scoring.level)
     holdSlot.onPieceLocked()
-    spawnNext(queue.take())
+    if (goalReached) gameOver(GOAL_REACHED) else spawnNext(queue.take())
 
 spawnNext(type):
     piece = Spawner.spawn(type)
@@ -660,8 +663,8 @@ the randomizer and queue).
   `mode: String = "MARATHON"`) so saves written before the change still decode; and add a test that
   saves in the state the new field describes and checks the restored game continues identically.
   `restoreAtManyCheckpointsContinuesIdentically` (`SaveRestoreTest`) compares the saved state and the
-  private state of both games by reflection, at 683 save points: 340 in each of two scripts, and three
-  fixture states after line clears, a level-2 combo with back-to-back, and a kicked rotation. It finds a
+  private state of both games by reflection, at 684 save points: 340 in each of two scripts, and four
+  fixture states after line clears, a level-2 combo with back-to-back, a kicked rotation and a Sprint game. It finds a
   field that was not saved only when the scripts change that field before a save point. A field that
   only matters in a state the scripts do not reach needs its own test, or new save points.
 
@@ -739,7 +742,28 @@ In `lockActive()`, `TSpinDetector.detect` runs with the board before the lock. A
 `TSpin(kind, rows.size)`, then the usual `LinesCleared` and `LevelUp`. Points from a T-spin are in
 `LinesCleared.points` when lines were cleared and only in the score otherwise.
 
-## 17. Not in v1
+## 17. Game modes
 
-Other game modes and replays are separate issues and are not part of the core engine described
+File: `GameMode.kt`. `GameConfig.mode` picks the rules of a game.
+
+```kotlin
+enum class GameMode { MARATHON, SPRINT, ZEN }
+```
+
+- **MARATHON** (default): the rules of sections 1 to 16. `sprintGoal` is ignored.
+- **SPRINT**: clear `config.sprintGoal` lines (default 40) as fast as possible.
+  - The level never increases (`Scoring(levelLocked = true)`): gravity and point values stay at
+    `startLevel`, and there is no `LevelUp` event.
+  - When `lines >= sprintGoal` after a lock, the game ends with `GameOver(GOAL_REACHED)`, emitted
+    after `PieceLocked` and `LinesCleared` (section 14.4). No new piece spawns. The result is
+    `elapsedMs`, which does not advance after the game ends.
+  - If the lock that reaches the goal would also top out, the goal wins: a lock-out is not
+    reported (the lines are cleared and scored as usual), and no piece is spawned that could block out.
+  - A top-out before the goal ends the game with `BLOCK_OUT` or `LOCK_OUT`, as in Marathon.
+- **ZEN**: reserved for issue #50. Until it has rules, `GameConfig` throws
+  `IllegalArgumentException` for it, so a stored game with mode `ZEN` is refused.
+
+## 18. Not in v1
+
+ZEN rules and replays are separate issues and are not part of the engine described
 above.

@@ -23,8 +23,9 @@ data class LockScore(
  * Rules are defined in docs/ENGINE.md sections 12 and 16.
  *
  * @property startLevel the level the game starts at
+ * @property levelLocked true keeps the level at [startLevel] however many lines are cleared (Sprint)
  */
-class Scoring(val startLevel: Int = 1) {
+class Scoring(val startLevel: Int = 1, val levelLocked: Boolean = false) {
 
     /** Total score so far. */
     var score: Long = 0
@@ -34,7 +35,7 @@ class Scoring(val startLevel: Int = 1) {
     var lines: Int = 0
         private set
 
-    /** Current level, derived from [startLevel] and [lines]. */
+    /** Current level, derived from [startLevel] and [lines]; stays [startLevel] when [levelLocked]. */
     var level: Int = startLevel
         private set
 
@@ -82,7 +83,7 @@ class Scoring(val startLevel: Int = 1) {
         val points = base + comboPoints
         score += points
         lines += linesCleared
-        level = startLevel + lines / LINES_PER_LEVEL
+        if (!levelLocked) level = startLevel + lines / LINES_PER_LEVEL
         return LockScore(points, linesCleared, combo, backToBack, level > levelBefore)
     }
 

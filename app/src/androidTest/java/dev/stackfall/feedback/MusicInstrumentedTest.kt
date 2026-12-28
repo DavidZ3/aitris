@@ -366,6 +366,17 @@ class MusicInstrumentedTest {
     }
 
     @Test
+    fun anUnplugBeforeATemporaryLossKeepsTheMusicOffAfterTheGain() {
+        play()
+        unplug()
+        for (loss in TEMPORARY_LOSSES) {
+            onMain { music.onFocusChange(loss) }
+            onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+            assertFalse("loss $loss", onMain { music.isPlaying })
+        }
+    }
+
+    @Test
     fun anUnplugDuringATemporaryLossIsForgottenAtTheNextStart() {
         val stops = listOf(
             "pause" to { music.update(GameStatus.PAUSED, resumed = true) },
@@ -375,7 +386,6 @@ class MusicInstrumentedTest {
             "music off and on" to {
                 music.enabled = false
                 music.enabled = true
-                music.update(GameStatus.PAUSED, resumed = true)
             },
         )
         for ((name, stop) in stops) {

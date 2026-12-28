@@ -252,6 +252,16 @@ class ZenTest {
     }
 
     @Test
+    fun aHeldDirectionCarriesOverAResetAsOverANormalSpawn() {
+        val game = aboutToBlockOutByHold(zenConfig)
+        game.tick(0, listOf(Input.MoveLeftPressed, Input.Hold))
+
+        // Auto-shift repeats 170 ms after the press.
+        assertEquals(3, game.tick(169).snapshot.active?.x)
+        assertEquals(2, game.tick(1).snapshot.active?.x)
+    }
+
+    @Test
     fun timeLeftInTheTickRunsForThePieceAfterALockOut() {
         fun game() = aboutToLockOut(zenConfig)
 

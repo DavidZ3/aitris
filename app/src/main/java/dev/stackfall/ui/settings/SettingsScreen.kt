@@ -119,14 +119,14 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
                     shown.dasMs,
                     DAS_RANGE,
                     DAS_STEP_MS,
-                    Modifier.testTag(DAS_SLIDER_TAG),
+                    DAS_SLIDER_TAG,
                 ) { ms -> change({ copy(dasMs = ms) }) { setDasMs(ms) } }
                 SliderRow(
                     "Auto-repeat speed (ARR)",
                     shown.arrMs,
                     ARR_RANGE,
                     ARR_STEP_MS,
-                    Modifier.testTag(ARR_SLIDER_TAG),
+                    ARR_SLIDER_TAG,
                 ) { ms -> change({ copy(arrMs = ms) }) { setArrMs(ms) } }
             }
         }
@@ -171,7 +171,7 @@ private fun SliderRow(
     value: Int,
     range: IntRange,
     step: Int,
-    sliderModifier: Modifier = Modifier,
+    sliderTag: String,
     onChange: (Int) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -189,7 +189,7 @@ private fun SliderRow(
                 val snapped = (range.first + steps * step).coerceIn(range)
                 if (snapped != value) onChange(snapped)
             },
-            modifier = sliderModifier.semantics { contentDescription = label },
+            modifier = Modifier.testTag(sliderTag).semantics { contentDescription = label },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = (range.last - range.first) / step - 1,
             colors = SliderDefaults.colors(

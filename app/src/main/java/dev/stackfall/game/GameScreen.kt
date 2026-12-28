@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +62,7 @@ fun GameScreen(
     createFeedback: (View) -> GameFeedback = ::DeviceFeedback,
 ) {
     val snapshot by viewModel.state.collectAsStateWithLifecycle()
+    val rank by viewModel.gameOverRank.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
     val view = LocalView.current
@@ -154,17 +154,7 @@ fun GameScreen(
         }
 
         if (snapshot.status == GameStatus.GAME_OVER) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(palette.background.copy(alpha = 0.85f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Game over", color = palette.text, fontSize = 28.sp)
-                    Button(onClick = { viewModel.restart() }) { Text("Play again") }
-                }
-            }
+            GameOverOverlay(snapshot, rank, palette, onPlayAgain = viewModel::restart, onMenu = onQuit)
         }
     }
 }

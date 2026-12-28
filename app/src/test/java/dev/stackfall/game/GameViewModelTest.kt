@@ -1,6 +1,9 @@
 package dev.stackfall.game
 
 import androidx.compose.runtime.BroadcastFrameClock
+import androidx.lifecycle.viewModelScope
+import dev.stackfall.data.HighScore
+import dev.stackfall.data.HighScoreStore
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
@@ -8,21 +11,72 @@ import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameViewModelTest {
 
-    private fun newViewModel() = GameViewModel { GameConfig(seed = 42) }
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    /**
+     * Records each submit. With a [gate], a submit suspends until the gate completes, and only then
+     * counts as [saved], as a real write would.
+     */
+    private class FakeStore(
+        private val rank: Int? = 1,
+        var gate: CompletableDeferred<Unit>? = null,
+    ) : HighScoreStore {
+        val submitted = mutableListOf<HighScore>()
+        val saved = mutableListOf<HighScore>()
+        override val scores = MutableStateFlow(emptyList<HighScore>())
+
+        override suspend fun submit(score: HighScore): Int? {
+            submitted += score
+            gate?.await()
+            saved += score
+            return rank
+        }
+    }
+
+    private fun newViewModel(store: HighScoreStore) =
+        GameViewModel(configFactory = { GameConfig(seed = 42) }, highScores = store)
+
+    /** Starts a game and plays it to game over. Returns the time of the last frame sent. */
+    private fun GameViewModel.playToGameOver(): Long {
+        start()
+        advanceFrame(0)
+        val nanos = dropUntilGameOver(0L)
+        assertEquals(GameStatus.GAME_OVER, state.value.status)
+        return nanos
+    }
+
+    private fun newViewModel() = GameViewModel(configFactory = { GameConfig(seed = 42) })
 
     /** Collects [GameViewModel.events] into the returned list. Must be called before the events are emitted. */
     private fun TestScope.collectEvents(vm: GameViewModel): MutableList<GameEvent> {
@@ -256,10 +310,12 @@ class GameViewModelTest {
     fun restartUsesAFreshConfigEachTime() {
         val seeds = mutableListOf(42L, 7L)
         var factoryCalls = 0
-        val vm = GameViewModel {
-            factoryCalls += 1
-            GameConfig(seed = seeds.removeAt(0))
-        }
+        val vm = GameViewModel(
+            configFactory = {
+                factoryCalls += 1
+                GameConfig(seed = seeds.removeAt(0))
+            },
+        )
         vm.start()
         assertEquals(PieceType.I, vm.state.value.active?.type)
 
@@ -452,5 +508,149 @@ class GameViewModelTest {
         assertEquals(1016L, vm.state.value.elapsedMs)
         assertEquals(16, vm.state.value.active?.y)
         assertEquals(0L, vm.state.value.score)
+    }
+    @Test
+    fun gameOverSubmitsTheFinishedGameOnceAndPublishesItsRank() {
+        val store = FakeStore(rank = 4)
+        val vm = newViewModel(store)
+        val before = System.currentTimeMillis()
+        var nanos = vm.playToGameOver()
+        val after = System.currentTimeMillis()
+
+        // Whatever can still reach a finished game: more frames, more inputs, another start, pause.
+        repeat(3) {
+            vm.onInput(Input.HardDrop)
+            nanos += 16_000_000L
+            vm.advanceFrame(nanos)
+        }
+        vm.start()
+        vm.pause()
+        vm.resume()
+
+        val submitted = store.submitted.single()
+        assertEquals(vm.state.value.score, submitted.score)
+        assertEquals(vm.state.value.level, submitted.level)
+        assertEquals(vm.state.value.lines, submitted.lines)
+        assertTrue(submitted.epochMillis in before..after)
+        assertEquals(4, vm.gameOverRank.value)
+    }
+
+    @Test
+    fun theSubmittedScoreIsTheOneAfterTheLastFrame() {
+        val store = FakeStore()
+        val vm = newViewModel(store)
+        vm.start()
+        vm.advanceFrame(0)
+        // The whole game in one frame, so the snapshot before it still has score 0.
+        repeat(60) { vm.onInput(Input.HardDrop) }
+        vm.advanceFrame(16_000_000L)
+
+        assertEquals(GameStatus.GAME_OVER, vm.state.value.status)
+        assertTrue(vm.state.value.score > 0)
+        assertEquals(vm.state.value.score, store.submitted.single().score)
+    }
+
+    @Test
+    fun nothingIsSubmittedBeforeGameOver() {
+        val store = FakeStore()
+        val vm = newViewModel(store)
+        vm.start()
+        vm.advanceFrame(0)
+        vm.onInput(Input.HardDrop)
+        vm.advanceFrame(16_000_000L)
+        vm.pause()
+        vm.restart()
+
+        assertTrue(store.submitted.isEmpty())
+        assertNull(vm.gameOverRank.value)
+    }
+
+    @Test
+    fun aGameOutsideTheTableHasNoRank() {
+        val store = FakeStore(rank = null)
+        val vm = newViewModel(store)
+        vm.playToGameOver()
+
+        assertEquals(1, store.submitted.size)
+        assertNull(vm.gameOverRank.value)
+    }
+
+    @Test
+    fun restartClearsTheRankAndSubmitsNothing() {
+        val store = FakeStore()
+        val vm = newViewModel(store)
+        vm.playToGameOver()
+        assertEquals(1, vm.gameOverRank.value)
+
+        vm.restart()
+        vm.restart()
+
+        assertNull(vm.gameOverRank.value)
+        assertEquals(1, store.submitted.size)
+    }
+
+    @Test
+    fun everyFinishedGameIsSubmitted() {
+        val store = FakeStore()
+        val vm = newViewModel(store)
+        var nanos = vm.playToGameOver()
+        vm.restart()
+        nanos = vm.dropUntilGameOver(nanos)
+
+        assertEquals(GameStatus.GAME_OVER, vm.state.value.status)
+        assertEquals(2, store.submitted.size)
+        assertEquals(1, vm.gameOverRank.value)
+    }
+
+    @Test
+    fun aRankThatArrivesAfterPlayAgainIsNotShownInTheNewGame() {
+        val gate = CompletableDeferred<Unit>()
+        val store = FakeStore(gate = gate)
+        val vm = newViewModel(store)
+        vm.playToGameOver()
+
+        vm.restart()
+        gate.complete(Unit)
+
+        assertEquals(1, store.saved.size)
+        assertNull(vm.gameOverRank.value)
+    }
+
+    @Test
+    fun aRankOfTheFirstGameIsNotShownForTheSecond() {
+        val firstGate = CompletableDeferred<Unit>()
+        val store = FakeStore(gate = firstGate)
+        val vm = newViewModel(store)
+        val nanos = vm.playToGameOver()
+        vm.restart()
+        store.gate = CompletableDeferred()
+        vm.dropUntilGameOver(nanos)
+
+        firstGate.complete(Unit)
+
+        assertEquals(GameStatus.GAME_OVER, vm.state.value.status)
+        assertNull(vm.gameOverRank.value)
+    }
+
+    @Test
+    fun leavingTheScreenRightAfterGameOverStillSavesTheScore() {
+        val gate = CompletableDeferred<Unit>()
+        val store = FakeStore(gate = gate)
+        val vm = newViewModel(store)
+        vm.playToGameOver()
+
+        // What clearing the ViewModel does when "Menu" pops the game.
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+
+        assertEquals(1, store.saved.size)
+    }
+
+    @Test
+    fun withoutAStoreGameOverLeavesTheRankNull() {
+        val vm = newViewModel()
+        vm.playToGameOver()
+
+        assertNull(vm.gameOverRank.value)
     }
 }

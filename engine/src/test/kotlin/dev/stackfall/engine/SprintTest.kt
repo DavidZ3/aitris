@@ -71,6 +71,7 @@ class SprintTest {
                 lines = 4,
                 combo = 0,
                 backToBack = true,
+                stats = GameStats(pieces = 1, quads = 1),
             ),
             result.snapshot,
         )

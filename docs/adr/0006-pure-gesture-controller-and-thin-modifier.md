@@ -16,10 +16,13 @@ Compose's pointer APIs are coroutine based and need a device to exercise.
   dp constants converted with the density passed in (step distances are multiples of the cell width).
   It holds per-gesture state (start point, whether the slop was left, axis, anchor for column steps, soft-drop start time,
   whether Hold already fired, the peak speed and the last 40 ms or so of samples).
-- `input/GestureModifier.kt` provides `Modifier.gameGestures(cellWidthPx, onInput)`: `pointerInput`
-  plus `awaitEachGesture`, one fresh controller per gesture, first pointer only, uptime as the clock,
+- `input/GestureModifier.kt` provides `Modifier.gameGestures(cellWidthPx, onInput)`: a modifier node
+  around `awaitEachGesture`, one fresh controller per gesture, first pointer only, uptime as the clock,
   and `onCancel()` in a `finally` so a held soft drop is always released. Batched `historical` points are
   fed to `onMove` (oldest first) before each current point. A cancelled touch ends the gesture at once.
+  `cellWidthPx` is a lambda, read when a finger goes down, and a resize does not end a gesture (#202).
+  Points are fed relative to where the area was on the screen at the down, so a layout that moves under
+  a finger is not read as movement. That needs the layout coordinates, hence a node of its own.
 
 ## Recognition rules (#156)
 
@@ -184,6 +187,7 @@ Rejected:
   `GameGesturesTest`).
 - The controller needs measured sizes, so the modifier ignores gestures until `cellWidthPx >= 1`
   and the area is at least 10 px wide (#81 fixed a hang on zero width).
-- The modifier restarts when `cellWidthPx` changes (`pointerInput(cellWidthPx)`), cancelling a
-  gesture in progress.
+- A gesture ends at a lift, a cancelled touch, or when the modifier is removed (pause, game over,
+  leaving the screen). A new cell width or area width applies from the next gesture on, and a new
+  place of the area is corrected for. None of them ends the running gesture.
 - Thresholds are compile-time constants; making them settings would need a constructor change.

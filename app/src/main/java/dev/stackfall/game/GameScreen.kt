@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +37,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.feedback.Haptics
 import dev.stackfall.feedback.Music
@@ -72,6 +75,8 @@ fun GameScreen(
         onPauseOrDispose { music.update(viewModel.state.value.status, resumed = false) }
     }
 
+    HideSystemBars()
+
     LaunchedEffect(viewModel) {
         viewModel.start()
         viewModel.runFrameLoop()
@@ -92,65 +97,35 @@ fun GameScreen(
                 .fillMaxSize()
                 .background(palette.background)
                 .safeDrawingPadding()
-                .padding(12.dp),
+                .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Hud(
-                score = snapshot.score,
-                level = snapshot.level,
-                lines = snapshot.lines,
+            TopBar(
+                snapshot = snapshot,
                 palette = palette,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TOP_BAR_HEIGHT)
+                    .testTag("topBar"),
             )
-            Row(
+            Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag(GESTURE_AREA_TAG)
+                    .systemGestureExclusion()
                     .gameGestures(cellPx, viewModel::onInput),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(Modifier.width(SIDE_COLUMN_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("HOLD", color = palette.textMuted, fontSize = 12.sp)
-                    PiecePreview(
-                        type = snapshot.hold,
-                        palette = palette,
-                        dimmed = !snapshot.holdAvailable,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f),
-                    )
-                }
                 Playfield(
                     snapshot = { snapshot },
                     palette = palette,
                     flash = { lineFlash },
                     modifier = Modifier
-                        .weight(1f, fill = false)
                         .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
                         .onSizeChanged { cellPx = it.width / 10f },
                 )
-                Column(Modifier.width(SIDE_COLUMN_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("NEXT", color = palette.textMuted, fontSize = 12.sp)
-                    repeat(NEXT_PREVIEW_COUNT) { index ->
-                        PiecePreview(
-                            type = snapshot.next.getOrNull(index),
-                            palette = palette,
-                            dimmed = false,
-                            modifier = Modifier
-                                .fillMaxWidth(if (index == 0) 1f else 0.7f)
-                                .aspectRatio(1f),
-                        )
-                    }
-                }
             }
-            ControlButtons(
-                onInput = viewModel::onInput,
-                palette = palette,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(72.dp),
-            )
         }
 
         if (snapshot.status == GameStatus.GAME_OVER) {
@@ -169,8 +144,65 @@ fun GameScreen(
     }
 }
 
-private const val NEXT_PREVIEW_COUNT = 5
-private val SIDE_COLUMN_WIDTH = 56.dp
+/** HOLD on the left, the HUD in the middle and the next pieces on the right. */
+@Composable
+internal fun TopBar(snapshot: GameSnapshot, palette: Palette, modifier: Modifier = Modifier) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(Modifier.width(HOLD_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+            TopBarLabel("HOLD", palette)
+            PiecePreview(
+                type = snapshot.hold,
+                palette = palette,
+                dimmed = !snapshot.holdAvailable,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .testTag("holdPreview"),
+            )
+        }
+        Hud(
+            score = snapshot.score,
+            level = snapshot.level,
+            lines = snapshot.lines,
+            palette = palette,
+            modifier = Modifier.weight(1f),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            TopBarLabel("NEXT", palette)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                NEXT_PREVIEW_SIZES.forEachIndexed { index, size ->
+                    PiecePreview(
+                        type = snapshot.next.getOrNull(index),
+                        palette = palette,
+                        dimmed = false,
+                        modifier = Modifier
+                            .size(size)
+                            .testTag("next$index"),
+                    )
+                }
+            }
+        }
+    }
+}
 
-/** Test tag of the middle Row, the gesture area (hold column, well, next column). */
+/** A 10.sp label with a tight line, so a 44.dp preview still fits under it in the top bar. */
+@Composable
+private fun TopBarLabel(text: String, palette: Palette) {
+    Text(text, color = palette.textMuted, fontSize = 10.sp, lineHeight = 14.sp)
+}
+
+private val TOP_BAR_HEIGHT = 60.dp
+private val HOLD_WIDTH = 44.dp
+
+/** Edge lengths of the next previews: the piece that spawns next is the largest. */
+private val NEXT_PREVIEW_SIZES = listOf(44.dp, 30.dp, 30.dp)
+
+/** Test tag of the gesture area: everything under the top bar, with the well centered in it. */
 internal const val GESTURE_AREA_TAG = "gestureArea"

@@ -1,8 +1,5 @@
 package dev.stackfall.data
 
-/** How the player moves pieces: swipe gestures on the playfield, or on-screen buttons. */
-enum class ControlScheme { GESTURES, BUTTONS }
-
 /** The colour theme of the app. */
 enum class ThemeChoice { DUSK, PAPER }
 
@@ -13,7 +10,6 @@ enum class ThemeChoice { DUSK, PAPER }
  * in milliseconds (0..100).
  */
 data class GameSettings(
-    val controlScheme: ControlScheme = ControlScheme.GESTURES,
     val dasMs: Int = 170,
     val arrMs: Int = 50,
     val haptics: Boolean = true,

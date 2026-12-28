@@ -42,10 +42,6 @@ class SettingsRepositoryTest {
         val repository = SettingsRepository(newStore())
         var expected = GameSettings()
 
-        repository.setControlScheme(ControlScheme.BUTTONS)
-        expected = expected.copy(controlScheme = ControlScheme.BUTTONS)
-        assertEquals(expected, repository.settings.first())
-
         repository.setDasMs(120)
         expected = expected.copy(dasMs = 120)
         assertEquals(expected, repository.settings.first())

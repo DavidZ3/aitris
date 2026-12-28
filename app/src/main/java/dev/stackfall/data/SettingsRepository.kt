@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
-private val CONTROL_SCHEME_KEY = stringPreferencesKey("control_scheme")
 private val DAS_MS_KEY = intPreferencesKey("das_ms")
 private val ARR_MS_KEY = intPreferencesKey("arr_ms")
 private val HAPTICS_KEY = booleanPreferencesKey("haptics")
@@ -41,10 +40,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
         .map { it.toGameSettings() }
-
-    suspend fun setControlScheme(value: ControlScheme) {
-        dataStore.edit { it[CONTROL_SCHEME_KEY] = value.name }
-    }
 
     suspend fun setDasMs(value: Int) {
         dataStore.edit { it[DAS_MS_KEY] = value.coerceIn(DAS_MS_RANGE) }
@@ -83,7 +78,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 internal fun Preferences.toGameSettings(): GameSettings {
     val defaults = GameSettings()
     return GameSettings(
-        controlScheme = enumOr(CONTROL_SCHEME_KEY, defaults.controlScheme),
         dasMs = intOr(DAS_MS_KEY, defaults.dasMs).coerceIn(DAS_MS_RANGE),
         arrMs = intOr(ARR_MS_KEY, defaults.arrMs).coerceIn(ARR_MS_RANGE),
         haptics = booleanOr(HAPTICS_KEY, defaults.haptics),

@@ -161,20 +161,35 @@ Column(fillMaxSize, background = palette.background, padding 8.dp, verticalArran
  │   │                          3 next pieces: PiecePreview 44.dp, 30.dp, 30.dp (square)
  │   └─ Pause button (#33)      last child, after the NEXT column: Box 40.dp square, glyph "II" (palette.text, 18.sp),
  │                              testTag "pauseButton", contentDescription "Pause", clickable { viewModel.pause() }
- └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).gameGestures(...),
-        contentAlignment = Alignment.Center)                                  the gesture area (#117)
+ └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).systemGestureExclusion()
+        .gameGestures(...), contentAlignment = Alignment.Center)              the gesture area (#117)
      └─ Playfield               aspectRatio(0.5f, matchHeightConstraintsFirst = true), testTag "playfield",
                                 Modifier.onSizeChanged { cellPx = it.width / 10f }
 ```
 
-The outer Column also applies `Modifier.safeDrawingPadding()` so nothing sits under the system bars.
+The game screen is full screen: `HideSystemBars()` (`game/HideSystemBars.kt`, #117) hides the status
+and navigation bars with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`, shows them again when the game
+screen leaves, and hides them again whenever the window regains focus (after Home, screen off or a
+dialog). A swipe from a screen edge then only shows the bars; a second swipe while they show is Back,
+which pauses the game (#33), except where the gesture exclusion below covers it. The other screens keep
+the bars. The app has only a dark theme, so
+`MainActivity` asks for light bar icons (`enableEdgeToEdge` with `SystemBarStyle.dark`).
+
+The outer Column also applies `Modifier.safeDrawingPadding()` so nothing sits under the display cutout.
 The board gets all the space below the top bar: the full height, or the full width when the
 screen is too narrow for a 1:2 rectangle of that height (`aspectRatio` falls back to the width
-constraint). On a Pixel 8 that is about 377 dp wide. Only 3 of the 5 next pieces are shown.
+constraint). On a Pixel 8 that is about 390 dp wide, and on a 384 x 832 dp screen about 350 dp. Only 3 of the 5 next pieces are shown.
 
 The gesture area is the Box that wraps the Playfield, so the whole area under the top bar takes
 swipes and taps, not only the well itself (section 8 says how `widthPx` and `cellPx` are measured).
 `GESTURE_AREA_TAG` is `"gestureArea"` (`internal const val` in `GameScreen.kt`).
+
+The wide board brings sideways swipes close to the screen edges, inside Android's back gesture zone.
+Hiding the bars keeps a single swipe in the game; the gesture area also has
+`Modifier.systemGestureExclusion()`, which covers a second swipe made while the bars are showing
+(measured on the emulator: without it, two quick swipes from the board's edge went Back; with it they
+moved the piece, at every height). The 8 dp of padding at the screen edge is not excluded, so two
+quick swipes that start there still go Back.
 
 Overlays: `PauseOverlay` (#33) and `GameOverOverlay` (#34) are full-screen and drawn over the
 whole screen, consuming all touches. Paused: `PauseOverlay` with three buttons ("Resume",

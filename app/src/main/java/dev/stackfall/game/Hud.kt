@@ -28,11 +28,21 @@ fun Hud(score: Long, level: Int, lines: Int, palette: Palette, modifier: Modifie
 @Composable
 private fun HudValue(label: String, value: String, palette: Palette) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, color = palette.textMuted, fontSize = 12.sp)
+        Text(
+            text = label,
+            color = palette.textMuted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
         Text(
             text = value,
             color = palette.text,
-            fontSize = 20.sp,
+            fontSize = 18.sp,
+            lineHeight = 22.sp,
+            maxLines = 1,
+            softWrap = false,
             style = TextStyle(fontFeatureSettings = "tnum"),
         )
     }

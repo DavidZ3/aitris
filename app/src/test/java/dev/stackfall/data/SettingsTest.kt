@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 
 class SettingsTest {
 
-    private val controlScheme = stringPreferencesKey("control_scheme")
+    private val removedScheme = stringPreferencesKey("control_scheme")
     private val dasMs = intPreferencesKey("das_ms")
     private val arrMs = intPreferencesKey("arr_ms")
     private val haptics = booleanPreferencesKey("haptics")
@@ -27,7 +27,6 @@ class SettingsTest {
     @Test
     fun defaultsMatchSpecSection10() {
         val settings = mutablePreferencesOf().toGameSettings()
-        assertEquals(ControlScheme.GESTURES, settings.controlScheme)
         assertEquals(170, settings.dasMs)
         assertEquals(50, settings.arrMs)
         assertEquals(true, settings.haptics)
@@ -87,19 +86,13 @@ class SettingsTest {
     }
 
     @Test
-    fun buttonsControlSchemeIsRead() {
-        assertEquals(
-            ControlScheme.BUTTONS,
-            preferencesOf(controlScheme to "BUTTONS").toGameSettings().controlScheme,
-        )
-    }
-
-    @Test
-    fun unknownControlSchemeFallsBackToGestures() {
-        assertEquals(
-            ControlScheme.GESTURES,
-            preferencesOf(controlScheme to "nonsense").toGameSettings().controlScheme,
-        )
+    fun storedValueOfTheRemovedSchemeSettingIsIgnored() {
+        for (stored in listOf("BUTTONS", "GESTURES", "nonsense")) {
+            val settings = preferencesOf(removedScheme to stored, arrMs to 30).toGameSettings()
+            assertEquals(GameSettings(arrMs = 30), settings)
+        }
+        val wrongType = preferencesOf(intPreferencesKey("control_scheme") to 1, ghost to false)
+        assertEquals(GameSettings(ghost = false), wrongType.toGameSettings())
     }
 
     @Test
@@ -138,25 +131,13 @@ class SettingsTest {
     }
 
     @Test
-    fun lowercaseControlSchemeFallsBackToGestures() {
-        assertEquals(
-            ControlScheme.GESTURES,
-            preferencesOf(controlScheme to "buttons").toGameSettings().controlScheme,
-        )
-    }
-
-    @Test
     fun stringUnderDasMsGivesDefaultWhileOtherFieldsStillRead() {
         val settings = preferencesOf(
             stringPreferencesKey("das_ms") to "120",
             arrMs to 30,
             sound to false,
-            controlScheme to "BUTTONS",
         ).toGameSettings()
-        assertEquals(
-            GameSettings(controlScheme = ControlScheme.BUTTONS, arrMs = 30, sound = false),
-            settings,
-        )
+        assertEquals(GameSettings(arrMs = 30, sound = false), settings)
     }
 
     @Test
@@ -170,19 +151,8 @@ class SettingsTest {
     }
 
     @Test
-    fun intUnderControlSchemeGivesDefaultWhileOtherFieldsStillRead() {
-        val settings = preferencesOf(
-            intPreferencesKey("control_scheme") to 1,
-            arrMs to 30,
-            ghost to false,
-        ).toGameSettings()
-        assertEquals(GameSettings(arrMs = 30, ghost = false), settings)
-    }
-
-    @Test
     fun wrongTypedValueUnderEveryKeyGivesAllDefaults() {
         val settings = preferencesOf(
-            intPreferencesKey("control_scheme") to 1,
             stringPreferencesKey("das_ms") to "120",
             stringPreferencesKey("arr_ms") to "30",
             intPreferencesKey("haptics") to 0,

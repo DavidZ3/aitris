@@ -322,13 +322,6 @@ class SprintTest {
     }
 
     @Test
-    fun zenCannotBeConfiguredYet() {
-        val error = assertFailsWith<IllegalArgumentException> { GameConfig(seed = 1, mode = GameMode.ZEN) }
-        assertTrue("ZEN" in error.message.orEmpty() && "#50" in error.message.orEmpty())
-        assertFailsWith<IllegalArgumentException> { GameConfig(seed = 1).copy(mode = GameMode.ZEN) }
-    }
-
-    @Test
     fun aDefaultConfigIsAMarathonWithAGoalOfForty() {
         val config = GameConfig(seed = 1)
 

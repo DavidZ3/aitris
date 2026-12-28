@@ -2,9 +2,9 @@
 
 Status: Accepted
 
-References: APP.md section 9, #107, #39, #118.
+References: APP.md section 9, #107, #39, #118, #165, #167.
 
-Implementation: `SoundEffects` exists (#107) but is not wired into the screen (#39); `Music` is #118.
+Implementation: `SoundEffects` exists (#107) but is not wired into the screen (#39). `Music` is wired (#118).
 
 ## Context
 
@@ -19,7 +19,9 @@ Effects are eight short WAVs that must start within a frame of the event, someti
   (tested on the JVM, `SoundEffectsTest`). `release()` when the screen leaves.
 - `feedback/Music.kt` (#118): one looping `MediaPlayer` for `R.raw.music_level1` at volume 0.5,
   playing only while enabled, the game is PLAYING and the screen is RESUMED (pure decision
-  `musicShouldPlay`), resuming from the same position.
+  `musicShouldPlay`), resuming from the same position. It holds the audio focus while it plays and
+  asks for it only when no other app is playing, so the owner's podcast is never stopped (#165). It
+  stops when headphones are unplugged (#167).
 
 ## Alternatives considered
 
@@ -31,11 +33,17 @@ Effects are eight short WAVs that must start within a frame of the event, someti
 - **`SoundPool` for music too.** One audio object and one lifecycle to manage. But `SoundPool`
   decodes each sample fully into memory and is limited to short clips (about 1 MB of decoded audio
   per sample on many devices), and it has no pause-and-resume-at-position for a long track.
+- **Always request the audio focus.** Simple, but stops the owner's podcast when a game starts.
+- **Duck the other app or play over it.** The player hears the game track, mixed into whatever they
+  chose to listen to.
+- **Poll until the other app stops.** The music would return by itself; needs a timer while playing.
 
 ## Consequences
 
 - Two lifecycles to manage on the screen (`release()` on dispose for both), plus the music's
-  dependence on the lifecycle state; #169 adds one `GameFeedback` owner.
+  dependence on the lifecycle state; #169 (planned) will add one `GameFeedback` owner.
 - An effect requested before its sample loads is skipped silently (by design).
+- Accepted cost of the focus rule: after another app stops, the game stays silent until the next
+  moment that would start the track (APP.md section 9).
 - `SoundPool` and `MediaPlayer` cannot run in JVM tests, so tests cover the pure decisions and an
   instrumented test covers the player (#118).

@@ -4,7 +4,8 @@ Status: Accepted
 
 References: APP.md section 10, #104, #105, #106.
 
-Implementation: the repositories exist and are tested; nothing in the UI uses them yet (#33 to #36, #57).
+Implementation: the repositories exist and are tested; only the high
+scores screen reads one so far (#35). Writing and the settings follow (#34, #36, #57).
 
 ## Context
 
@@ -40,8 +41,8 @@ build is updated in place many times; a bad or old stored value must never crash
 - Repositories are tested on the JVM against a real file store (`PreferenceDataStoreFactory` in a
   `TemporaryFolder`); two stores on one file in one test can race, which made a test flaky until #133.
 - The JSON layout is an on-disk schema without a version number. Golden tests pin its keys (#137), and
-  new fields get defaults so old saves still decode, as the T-spin fields do (#48). #140 writes that
-  rule into ENGINE.md.
+  new fields get defaults so old saves still decode, as the T-spin fields do (#48). ENGINE.md
+  section 15 has that rule (#140).
 - `Game.restore` rejects inconsistent saves (#137), so a damaged save reads as "no saved game" and does
   not crash later.
 - The "wrong type falls back" rule is implemented three ways (lookup by key name in

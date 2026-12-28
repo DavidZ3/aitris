@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.stackfall.R
 import dev.stackfall.engine.GameStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -359,6 +360,85 @@ class MusicInstrumentedTest {
         assertEquals(0, receiverContext.receivers.size)
     }
 
+    @Test
+    fun returningToTheAppAfterAnUnplugBringsTheMusicBack() {
+        play()
+        unplug()
+        assertFalse(onMain { music.isPlaying })
+
+        // The app going to the background does not pause the game, only the screen's lifecycle.
+        onMain { music.update(GameStatus.PLAYING, resumed = false) }
+        play()
+        assertTrue(onMain { music.isPlaying })
+    }
+
+    @Test
+    fun theRecheckWaitsOnlyForTheRestOfTheTail() {
+        play()
+        pauseGame()
+        onMain { scheduler.advance(SINCE_STOP_MS) }
+        ownTailUntil = scheduler.now() + 300
+        play()
+
+        onMain { scheduler.advance(OWN_TAIL_MS - SINCE_STOP_MS - 1) }
+        assertFalse("checked again before the tail was over", onMain { music.isPlaying })
+        onMain { scheduler.advance(1) }
+        assertTrue("not checked again when the tail was over", onMain { music.isPlaying })
+    }
+
+    @Test
+    fun aSecondInstanceSharingTheStopTimeWaitsOutTheFirstOnesTail() {
+        val ownStop = OwnStop()
+        fun newMusic() = onMain {
+            Music(receiverContext, focus, ::musicActive, scheduler, ownStop) { it.prepare() }
+        }
+        val first = newMusic()
+        onMain {
+            first.update(GameStatus.PLAYING, resumed = true)
+            first.release()
+        }
+        ownTailUntil = scheduler.now() + 300
+
+        val second = newMusic()
+        try {
+            onMain { second.update(GameStatus.PLAYING, resumed = true) }
+            assertFalse(onMain { second.isPlaying })
+            onMain { scheduler.advance(OWN_TAIL_MS) }
+            assertTrue(onMain { second.isPlaying })
+        } finally {
+            onMain { second.release() }
+        }
+    }
+
+    /** The real check is wired: a second real player stands in for another app's audio. */
+    @Test
+    fun anotherPlayersSoundKeepsTheMusicOffWithTheRealCheck() {
+        val audioManager = context.getSystemService(AudioManager::class.java)
+        awaitQuiet()
+        val other = checkNotNull(MediaPlayer.create(context, R.raw.music_level1))
+        var real: Music? = null
+        try {
+            onMain {
+                other.isLooping = true
+                other.start()
+            }
+            awaitOnMain("the other player should read as active") { audioManager.isMusicActive }
+            val music = onMain { Music(context) }.also { real = it }
+
+            onMain { music.update(GameStatus.PLAYING, resumed = true) }
+            // Long enough for a recheck of an earlier test's stop to have run too.
+            Thread.sleep(OWN_TAIL_MS + PLAY_MS)
+            assertTrue("the other player stopped", onMain { other.isPlaying })
+            assertFalse(onMain { music.isPlaying })
+            assertFalse(onMain { music.holdsFocus })
+        } finally {
+            onMain {
+                real?.release()
+                other.release()
+            }
+        }
+    }
+
     /** With the real check: our own track must not count as another app, also right after it stopped. */
     @Test
     fun quickPauseAndResumeBringsTheMusicBackWithTheRealCheck() {
@@ -476,5 +556,6 @@ class MusicInstrumentedTest {
         const val SEEK_MS = 1_000L
         const val LATENCY_TOLERANCE_MS = 100
         const val PLAY_MS = 500L
+        const val SINCE_STOP_MS = 400L
     }
 }

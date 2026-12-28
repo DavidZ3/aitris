@@ -259,15 +259,17 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
     on that point. The switch is downward only and one way. Before the first step there is no pivot.
   - HORIZONTAL, **steep step** (no hard drop after it): the heading at a point is taken from the
     newest earlier point of the gesture that is at least `HEADING_DISTANCE_DP` away in a straight
-    line (or the earliest point kept; points older than the one used are forgotten). If a point
-    fires a step, an earlier point had already fired one, and the point's heading is more than 45
-    degrees downward (`y - y0 > |x - x0|`), the gesture can no longer hard drop. The step itself
-    and the soft drop happen as usual. Such a step may be a slanted flick drifting into the next
-    column, and a hard drop there would lose the piece.
+    line (or the earliest point kept; points older than the one used are forgotten). Every point
+    counts, those seen while the axis was undecided too. If a point fires a step (the first one
+    included) and its heading is more than 45 degrees downward (`y - y0 > |x - x0|`), the gesture
+    can no longer hard drop. The step itself and the soft drop happen as usual. Such a step may be
+    a slanted flick drifting into the next column, and a hard drop there would lose the piece.
   - VERTICAL, while soft drop has not started (after a switch, soft drop has already started, so
     Hold cannot follow it):
-    - **Hold:** if `startY - y >= HOLD_DISTANCE`, emit `Hold`. No speed is needed and the lift is
-      not awaited. The gesture is then finished: nothing more is emitted until the next touch.
+    - **Hold:** if `startY - y >= HOLD_DISTANCE`, emit `Hold`. After a switch, `startY` means the
+      pivot here too, so a slide that drifted upward and then turns down does not hold: a gesture
+      that slid sideways never emits `Hold`. No speed is needed and the lift is not awaited. The
+      gesture is then finished: nothing more is emitted until the next touch.
     - **Soft drop (slow drop):** if `y - startY >= SOFT_DROP_START`, emit `SoftDropPressed` and
       remember the time. It lasts until the finger is lifted.
 - `onUp`: if Hold was emitted, emit nothing and reset. Otherwise update the peak speed with the

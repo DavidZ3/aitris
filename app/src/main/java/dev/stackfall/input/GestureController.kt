@@ -31,7 +31,7 @@ class GestureController(
     private var startY = 0f
     private var startTime = 0L
 
-    /** Where the drop is measured from: the start, or the pivot (the point of the latest step). */
+    /** Where vertical movement is measured from: the start, or the pivot (the point of the latest step). */
     private var dropOrigin = Point(0f, 0f, 0L)
     private var anchorX = 0f
     private var axis = Axis.UNDECIDED
@@ -67,8 +67,9 @@ class GestureController(
         updatePeakSpeed(timeMs, y)
         val out = mutableListOf<Input>()
         decideAxis(x, y)
+        val steep = headingSteeplyDown(Point(x, y, timeMs))
         when (axis) {
-            Axis.HORIZONTAL -> slideMove(x, y, timeMs, out)
+            Axis.HORIZONTAL -> slideMove(x, y, timeMs, steep, out)
             Axis.VERTICAL -> verticalMove(y, timeMs, out)
             Axis.UNDECIDED -> Unit
         }
@@ -84,7 +85,8 @@ class GestureController(
         if (!holdEmitted) {
             updatePeakSpeed(timeMs, y)
             decideAxis(x, y)
-            if (axis == Axis.HORIZONTAL) slideMove(x, y, timeMs, out)
+            val steep = headingSteeplyDown(Point(x, y, timeMs))
+            if (axis == Axis.HORIZONTAL) slideMove(x, y, timeMs, steep, out)
             if (softDropStartTime != null) out += Input.SoftDropReleased
             when (axis) {
                 Axis.VERTICAL -> liftInput(x, y, timeMs)?.let { out += it }
@@ -130,13 +132,11 @@ class GestureController(
      * gone mostly down from the pivot. The switch is one way, so a slow drop cannot slide the
      * piece, and there is none upward: a sideways gesture never holds.
      */
-    private fun slideMove(x: Float, y: Float, timeMs: Long, out: MutableList<Input>) {
+    private fun slideMove(x: Float, y: Float, timeMs: Long, steep: Boolean, out: MutableList<Input>) {
         val before = out.size
-        val steppedBefore = steppedSideways
-        val steep = headingSteeplyDown(Point(x, y, timeMs))
         horizontalMove(x, out)
         if (out.size > before) {
-            if (steppedBefore && steep) steppedWhileSteep = true
+            if (steep) steppedWhileSteep = true
             movePivot(Point(x, y, timeMs))
             return
         }
@@ -148,9 +148,10 @@ class GestureController(
     }
 
     /**
-     * Whether the finger came to [now] heading more than 45 degrees downward, judged from the newest
-     * earlier point at least [HEADING_DISTANCE_DP] away (or the oldest one). A step taken on such a
-     * heading may be a slanted flick drifting into the next column.
+     * Adds [now] to the trail and returns whether the finger came to it heading more than 45 degrees
+     * downward, judged from the newest earlier point at least [HEADING_DISTANCE_DP] away (or the
+     * oldest one kept). A step taken on such a heading may be a slanted flick drifting into the next
+     * column. Every point goes in, also while the axis is undecided.
      */
     private fun headingSteeplyDown(now: Point): Boolean {
         trail.addLast(now)
@@ -210,7 +211,7 @@ class GestureController(
         }
     }
 
-    private fun isHold(y: Float): Boolean = softDropStartTime == null && startY - y >= HOLD_DISTANCE_DP * density
+    private fun isHold(y: Float): Boolean = softDropStartTime == null && dropOrigin.y - y >= HOLD_DISTANCE_DP * density
 
     private fun liftInput(x: Float, y: Float, timeMs: Long): Input? = when {
         isHold(y) -> Input.Hold

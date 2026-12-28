@@ -77,8 +77,10 @@ All rows but the first use 0.75 for downward swipes.
 ## Slide, then drop (#157)
 
 A sideways drag may turn down into a drop without lifting. The **pivot** is the point of the latest
-column step, and everything vertical (soft drop, hard drop distance, the sideways-end guard, peak
-speed, the rest rule) is measured from it. The switch needs 20 dp down and twice as far down as
+column step, and everything vertical (soft drop, hold distance, hard drop distance, the
+sideways-end guard, peak speed, the rest rule) is measured from it. So a slide that drifted upward
+and then turns down never holds. Measured from the touch-down, it did (in review, up to 28% of
+flicks after an arcing slide at a 34 dp cell). The switch needs 20 dp down and twice as far down as
 sideways, happens at most once, and never goes back, so a slow drop cannot slide the piece.
 
 - **Down only (chosen).** A sideways gesture never becomes a hold.
@@ -87,25 +89,38 @@ sideways, happens at most once, and never goes back, so a slow drop cannot slide
 
 **No hard drop after a steep step.** The finger often sits part of a cell past the pivot at the
 corner, so a slightly slanted flick completes one more step and, without a guard, hard drops one
-column off (19 to 27% of flicks slanted 15 to 30 degrees). So a second or later step fired while the
-last 10 dp of travel headed more than 45 degrees downward forbids the hard drop; the soft drop still
-happens. No step is ever withheld.
+column off (20 to 25% of flicks slanted 15 to 30 degrees). So a step fired while the last 10 dp of
+travel headed more than 45 degrees downward forbids the hard drop; the soft drop still happens. No
+step is ever withheld. The first step is included: a flick with no intended slide that starts off
+vertical and straightens also steps, and it hard dropped in the shifted column (29 to 50% of flicks
+starting 40 to 50 degrees off vertical, in review; at most about 2% with the guard).
 
-Synthetic slide-and-flick traces, slides of 1 to 5 columns (success / hard drop in the wrong column,
-per cent):
+Synthetic slide-and-flick traces, slides of 1 to 5 columns, cell 34 dp (success / hard drop in the
+wrong column, per cent):
 
 | Flick | Without the guard | With it |
 |---|---|---|
 | Rounded corner, or a rest at it | 100 / 0 | 99 to 100 / 0 |
+| Slide drifting upward 0 to 40 degrees, then down | | 100 / 0, never a hold |
 | Slant 0 to 15 degrees | 92 to 95 / 2 to 3 | 92 to 95 / 0 |
-| Slant 15 to 30 degrees | 54 to 58 / 20 to 24 | 54 to 58 / 0 to 0.1 |
-| Very round corner (accepted residual) | 77 to 95 / 0 to 5.5 (1 column) | 49 to 95 / 0 to 5.5 (1 column) |
-| Very round corner, slant 15 to 30 (accepted residual) | 18 to 42 / 26 to 40 | 14 to 42 / 11 to 24 |
+| Slant 15 to 30 degrees | 54 to 58 / 20 to 25 | 54 to 58 / 0 to 0.1 |
+| Very round corner (accepted residual) | 77 to 95 / 0 to 5.5 (1 column) | 49 to 83 / 0 to 5.5 (1 column) |
+| Very round corner, slant 15 to 30 (accepted residual) | 18 to 42 / 26 to 40 | 14 to 39 / 11 to 24 |
 
-The two residuals: a very round one-column swipe never fires a step, so it is a slightly slanted
-straight drop (the same before #157); and on very round slanted swipes the finger itself mostly ends
-in the other column (wrong against both intent and finger: 2 to 6%). Success of about 55% on 15 to
-30 degree slants is to be judged in the owner's playtest.
+At a 23 dp cell the guarded figures are close: slant 15 to 30 gives 52 to 56 / 0 to 0.7, and very
+round slanted corners 11 to 38 / 16 to 27.
+
+Accepted residuals, to be judged in the owner's playtest:
+
+1. A very round one-column swipe mostly fires no step before it heads down, so it is a slightly
+   slanted straight drop (the same before #157).
+2. On very round slanted swipes the finger itself mostly ends in the other column (wrong against
+   both intent and finger: 2 to 6% at a 34 dp cell, 11 to 17% at 23 dp).
+3. A plain flick that starts 50 to 70 degrees off vertical moves the piece one column and may then
+   hard drop it there (17 to 51% in the review's probe, 2.5 to 24% in the author's). At that angle it
+   cannot be told apart from a short slide followed by a drop.
+
+Success of about 55% on 15 to 30 degree slants is also to be judged in the playtest.
 
 Rejected:
 

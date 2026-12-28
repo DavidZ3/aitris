@@ -503,16 +503,113 @@ class GestureControllerTest {
         }
     }
 
+    // The guard covers the first step too (Spec amendment 4). It was exempt before, and a flick
+    // that started off vertical and straightened shifted the piece and hard dropped it there.
     @Test
-    fun aFirstStepHeadingSteeplyDownStillHardDrops() {
+    fun aFirstStepHeadingSteeplyDownOnlySoftDrops() {
         for (side in listOf(1f, -1f)) {
             val c = controller()
             val out = c.onDown(100f, 500f, 0) +
                 c.onMove(100f + side * 20f, 524f, 20) +
                 c.onMove(100f + side * 20f, 564f, 36) +
                 c.onUp(100f + side * 20f, 624f, 52)
-            assertEquals("side $side", steps(side, 1) + hardDropped, out)
+            assertEquals("side $side", steps(side, 1) + softOnly, out)
         }
+    }
+
+    @Test
+    fun aPlainFlickStartingOffVerticalRarelyHardDropsInAShiftedColumn() {
+        val random = Random(SEED)
+        val results = List(RANDOM_SWIPES) {
+            play(
+                arc(
+                    dp = random.between(60f, 110f),
+                    ms = random.nextInt(80, 180),
+                    fromDeg = random.between(40f, 50f),
+                    toDeg = 90f,
+                    side = if (random.nextBoolean()) 1f else -1f,
+                    up = false,
+                ),
+            )
+        }
+        val shifted = results.count { MoveLeftPressed in it || MoveRightPressed in it }
+        val wrong = results.count { HardDrop in it && (MoveLeftPressed in it || MoveRightPressed in it) }
+        println("off-vertical flick: shifted $shifted, hard dropped there $wrong of $RANDOM_SWIPES")
+        assertTrue("shifted $shifted, wrong $wrong", wrong <= RANDOM_SWIPES * 2 / 100)
+    }
+
+    // Points while the axis is undecided count for the heading.
+
+    @Test
+    fun undecidedPointsCanShowThatTheHeadingIsFlat() {
+        for (side in listOf(1f, -1f)) {
+            val c = controller()
+            var out = c.onDown(100f, 500f, 0)
+            val points = listOf(14f to 28f, 20f to 30f, 40f to 32f, 48f to 50f)
+            points.forEachIndexed { i, (dx, dy) -> out = out + c.onMove(100f + side * dx, 500f + dy, 20L * (i + 1)) }
+            out = out + c.onMove(100f + side * 48f, 594f, 96) + c.onUp(100f + side * 48f, 654f, 112)
+            // Judged from the touch-down the second step would look steep.
+            assertEquals("side $side", steps(side, 2) + hardDropped, out)
+        }
+    }
+
+    @Test
+    fun undecidedPointsCanShowThatTheHeadingIsSteep() {
+        for (side in listOf(1f, -1f)) {
+            val c = controller()
+            val out = c.onDown(100f, 500f, 0) +
+                c.onMove(100f + side * 14f, 470f, 20) +
+                c.onMove(100f + side * 40f, 510f, 40) +
+                c.onMove(100f + side * 40f, 554f, 56) +
+                c.onUp(100f + side * 40f, 614f, 72)
+            // Judged from the touch-down the first step would look flat.
+            assertEquals("side $side", steps(side, 1) + softOnly, out)
+        }
+    }
+
+    @Test
+    fun aStepHeadingSteeplyUpStillHardDrops() {
+        for (side in listOf(1f, -1f)) {
+            assertEquals("side $side", steps(side, 2) + hardDropped, slideThenDown(side, 46f to -30f))
+        }
+    }
+
+    // A slide that drifts upward and then turns down never holds: the hold is measured from the
+    // pivot.
+
+    @Test
+    fun aRisingSlideThenDownHardDropsAndNeverHolds() {
+        val c = controller()
+        val out = c.onDown(100f, 500f, 0) + c.onMove(160f, 480f, 40) + c.onMove(250f, 380f, 80) +
+            c.onMove(250f, 420f, 120) + c.onUp(250f, 480f, 140)
+        assertEquals(steps(1f, 5) + hardDropped, out)
+    }
+
+    @Test
+    fun aRisingSlideThatSwitchesAtTheLiftDoesNotHold() {
+        val c = controller()
+        val out = c.onDown(100f, 500f, 0) + c.onMove(160f, 480f, 40) + c.onMove(250f, 380f, 80) +
+            c.onUp(250f, 420f, 120)
+        assertEquals(steps(1f, 5) + softOnly, out)
+    }
+
+    @Test
+    fun randomRisingSlidesThatTurnDownNeverHold() {
+        val random = Random(SEED)
+        val results = List(RANDOM_SWIPES) {
+            play(
+                slideThenFlick(
+                    random,
+                    cells = 1 + it % 5,
+                    sampleMs = if (it % 2 == 0) 8 else 17,
+                    rest = it % 4 < 2,
+                    riseDeg = random.between(0f, 40f),
+                ),
+            )
+        }
+        val held = results.count { Hold in it }
+        assertEquals(0, held)
+        assertTrue(results.count { HardDrop in it } > RANDOM_SWIPES / 2)
     }
 
     @Test
@@ -563,7 +660,7 @@ class GestureControllerTest {
     /**
      * A slide of [cells] columns that turns down into a flick: two minimum-jerk movements, the
      * second starting [overlapMs] before the first ends (a rounded corner), or, when negative,
-     * after a rest there.
+     * after a rest there. With [riseDeg] the slide drifts upward by that angle.
      */
     private fun slideThenFlick(
         random: Random,
@@ -571,6 +668,7 @@ class GestureControllerTest {
         sampleMs: Int,
         rest: Boolean,
         maxSlantDeg: Float = 0f,
+        riseDeg: Float = 0f,
     ): List<Point> {
         val cell = 102f
         val side = if (random.nextBoolean()) 1f else -1f
@@ -578,6 +676,7 @@ class GestureControllerTest {
         val dy = random.between(50f, 90f) * TRACE_DENSITY
         val slant = if (maxSlantDeg == 0f) 0f else random.between(-maxSlantDeg, maxSlantDeg)
         val drift = dy * tan(Math.toRadians(slant.toDouble())).toFloat()
+        val rise = dx * tan(Math.toRadians(riseDeg.toDouble())).toFloat()
         val slideMs = random.nextInt(100, 300)
         val flickMs = random.nextInt(80, 180)
         val overlapMs = if (rest) -random.nextInt(60, 180) else random.nextInt(0, minOf(slideMs, flickMs) / 2)
@@ -593,12 +692,12 @@ class GestureControllerTest {
                 val jitter = JITTER_PX[points.size % JITTER_PX.size]
                 val down = minJerk((t - slideMs + overlapMs).toFloat() / flickMs)
                 val x = START_X + side * (dx * minJerk(t.toFloat() / slideMs) + drift * down) + jitter
-                val y = START_Y + dy * down - jitter
+                val y = START_Y - rise * minJerk(t.toFloat() / slideMs) + dy * down - jitter
                 points += Point(x, y, t.toLong())
             }
             t += sampleMs
         }
-        points += Point(START_X + side * (dx + drift), START_Y + dy, (end + 1).toLong())
+        points += Point(START_X + side * (dx + drift), START_Y - rise + dy, (end + 1).toLong())
         return points
     }
 

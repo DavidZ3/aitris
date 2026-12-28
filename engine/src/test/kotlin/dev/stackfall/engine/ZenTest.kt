@@ -30,10 +30,10 @@ class ZenTest {
 
     /**
      * An I at (3, 18) rests above the visible area in the gap of row 20: dropping it locks out, and
-     * completes row 20 too.
+     * completes row 20 too. The next piece, an O, would fit on this board, so only the lock-out clears it.
      */
     private val lockOutBoard =
-        (List(19) { empty } + "###....###" + "###.#.####" + List(19) { empty }).joinToString("\n")
+        (List(19) { empty } + "###....###" + "###...####" + List(19) { empty }).joinToString("\n")
 
     /** The bottom four rows lack only column 9; after they are cleared, two blocks sit where the O spawns. */
     private val quadThenBlockOutBoard = Board.fromText(

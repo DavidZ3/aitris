@@ -95,7 +95,8 @@ Sources under `app/src/main/java/dev/stackfall/`.
 | `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt` | DataStore repositories. Only the high scores screen uses one so far |
 | `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
 
-APP.md section 1 also lists `PauseOverlay` and `GameOverOverlay`; those arrive with #33 and #34.
+APP.md section 1 also lists `PauseOverlay`, which is in `game`, and `GameOverOverlay`, which arrives
+with #34.
 
 ### 2.3 Dependency rules
 
@@ -177,12 +178,12 @@ flowchart TD
 - DataStore calls are `suspend` functions; DataStore does its file IO on its own dispatcher.
 - The `GameViewModel` is created with `viewModel()` in `GameScreen`, inside a `NavHost` destination, so
   it is scoped to that back-stack entry: each Play starts a fresh game, and leaving the game drops it
-  until #57 saves it. `GameScreen` takes `onQuit`, but nothing calls it before #33.
+  until #57 saves it. "Quit to menu" in `PauseOverlay` calls the `onQuit` that `GameScreen` takes.
 - The frame loop runs inside a composition `LaunchedEffect`, so it is cancelled when `GameScreen`
   leaves composition, and it only advances when Compose produces frames. `runFrameLoop` resets
   `lastNanos` so a re-entered loop does not see a huge gap; `MAX_FRAME_MS` bounds any gap that slips
-  through. While the app is in the background no frames are produced, so simulated time stops; there
-  is no explicit auto-pause until #33 (`LifecycleEventEffect(ON_PAUSE) { viewModel.pause() }`).
+  through. While the app is in the background no frames are produced, so simulated time stops.
+  `GameScreen` also pauses the game on ON_PAUSE and ON_STOP (`LifecycleEventEffect`).
 - `Music` owns a `MediaPlayer` and is released by a `DisposableEffect` when the screen leaves. It asks for
   audio focus only when no other app is playing, and stops when headphones are unplugged (#165, #167).
   The system reports our own track as active for a moment after it stops, so `Music` waits out that tail
@@ -219,8 +220,8 @@ flowchart TD
   (the "State checklist" in ENGINE.md section 15).
 - **Pausing.** `Game.pause()` releases every held input (both auto-shift directions and soft drop),
   so a paused game equals its saved and restored copy (#168). `Game.tick` drops inputs unless
-  PLAYING, and `GameViewModel.resume()` clears the inputs queued around a pause. Nothing in the UI
-  calls `pause()` yet; #33 adds the first pause controls.
+  PLAYING, and `GameViewModel.resume()` clears the inputs queued around a pause. `GameScreen` calls
+  `pause()` from the pause button, from Back while PLAYING, and on ON_PAUSE and ON_STOP.
 - **UI state.** `GameScreen` holds only screen-local state in `remember`: `cellPx` (measured well
   cell width) and `lineFlash`. Everything about the game is in the snapshot.
 

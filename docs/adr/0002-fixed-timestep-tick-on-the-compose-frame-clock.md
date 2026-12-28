@@ -36,7 +36,7 @@ must survive rotation and must stop when the game is not visible.
 
 - Frame-rate independence and exact equivalence: `tick(1000)` equals 1000 x `tick(1)`.
 - The loop stops when the composable leaves or the window stops producing frames; time does not
-  advance in the background (explicit auto-pause arrives with #33).
+  advance in the background (the game screen also pauses explicitly on ON_PAUSE and ON_STOP).
 - Up to 1000 engine steps per second run on the main thread. APP.md section 2 judges this cheap; it
   has not been profiled on the phone.
 - Inputs are quantized to frame boundaries: an input is applied at the start of a frame's simulated

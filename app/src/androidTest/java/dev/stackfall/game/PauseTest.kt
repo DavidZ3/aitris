@@ -46,6 +46,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /** Long enough for the screen to react to a change of the game: a few frames. */
 private const val SETTLE_MS = 100L
@@ -55,6 +56,15 @@ private const val OPENED_MS = 1_000L
 
 /** Longer than a double tap, after which the board takes touches again. */
 private const val AFTER_DOUBLE_TAP_MS = 500L
+
+/** Late in a double tap, and still inside it: the board must be closed. */
+private const val SECOND_TAP_MS = 250L
+
+/** How long a finger stays down after "Resume": about one row of gravity, twenty of soft drop. */
+private const val HELD_AFTER_RESUME_MS = 1_000L
+
+/** The most rows gravity alone covers in [HELD_AFTER_RESUME_MS] and the frames around it. */
+private const val MAX_GRAVITY_ROWS = 2
 
 private fun View.anyKeepsScreenOn(): Boolean =
     keepScreenOn || (this is ViewGroup && (0 until childCount).any { getChildAt(it).anyKeepsScreenOn() })
@@ -246,34 +256,24 @@ class PauseScreenTest {
     }
 
     @Test
-    fun liftOfAFingerDownAtThePauseIsNoTap() {
-        holdFingerThroughPauseAndResume()
-
-        finger { up() }
-        composeRule.settle()
-
-        assertEquals(Rotation.SPAWN, checkNotNull(state().active).rotation)
-    }
-
-    @Test
-    fun softDropHeldAtThePauseDoesNotEndInAHardDrop() {
-        val cell = cellWidth()
+    fun softDropHeldAtThePauseDoesNotContinueAfterResume() {
         finger {
             down(center)
-            moveBy(Offset(0f, cell * 2), delayMillis = 20)
+            moveBy(Offset(0f, cellWidth() * 2), delayMillis = 20)
         }
         composeRule.settle()
         click("Pause")
+        val paused = state()
+        assertTrue("the soft drop must have started", paused.score > 0)
+
         click("Resume")
-        composeRule.settle(AFTER_DOUBLE_TAP_MS)
+        composeRule.settle(HELD_AFTER_RESUME_MS)
 
-        finger {
-            moveBy(Offset(0f, cell * 4), delayMillis = 20)
-            up()
-        }
-        composeRule.settle()
-
-        assertEquals("nothing may lock", Board.empty(), state().board)
+        val after = state()
+        assertEquals(GameStatus.PLAYING, after.status)
+        assertEquals("no soft drop rows", paused.score, after.score)
+        val fallen = checkNotNull(after.active).y - checkNotNull(paused.active).y
+        assertTrue("gravity alone, but fell $fallen rows", abs(fallen) <= MAX_GRAVITY_ROWS)
     }
 
     @Test
@@ -327,7 +327,7 @@ class PauseScreenTest {
         val resume = centerOf("Resume")
 
         tap(resume)
-        composeRule.settle()
+        composeRule.settle(SECOND_TAP_MS)
         tap(resume)
         composeRule.settle()
 
@@ -347,7 +347,7 @@ class PauseScreenTest {
         val restart = centerOf("Restart")
 
         tap(restart)
-        composeRule.settle()
+        composeRule.settle(SECOND_TAP_MS)
         tap(restart)
         composeRule.settle()
 

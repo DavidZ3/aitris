@@ -301,7 +301,7 @@ class GestureController(
         private const val FLICK_MIN_VELOCITY_DP_PER_S = 300f
         private const val VELOCITY_MIN_SPAN_MS = 40L
         private const val SOFT_DROP_COMMIT_MS = 200L
-        private const val AXIS_SWITCH_DP = 20f
+        private const val AXIS_SWITCH_DP = 28f
         private const val AXIS_SWITCH_RATIO = 2f
         private const val HEADING_DISTANCE_DP = 10f
     }

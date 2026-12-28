@@ -448,7 +448,8 @@ the `GameRecords` of the app:
 ## 11. Navigation
 
 `StackfallNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
-LocalContext.current.appGraph())` (tests may pass their own controller and graph). Both game routes
+LocalContext.current.appGraph(), createFeedback: (View) -> GameFeedback = ::DeviceFeedback)` (tests may
+pass their own controller, graph and feedback). Both game routes
 give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`. The routes are strings
 from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`,
 `SCORES = "scores"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored

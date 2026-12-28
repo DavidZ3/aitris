@@ -34,6 +34,9 @@ class MenuNavigationTest {
     private companion object {
         /** Well inside the screen transition, about the gap of a real double tap. */
         const val DOUBLE_TAP_GAP_MILLIS = 100L
+
+        /** Real time for the settings to load on the DataStore's IO thread. */
+        const val LOAD_TIMEOUT_MILLIS = 10_000L
     }
 
     @get:Rule
@@ -189,8 +192,11 @@ class MenuNavigationTest {
     fun secondPlayTapDuringTransitionOpensOneGame() {
         composeRule.onNodeWithText("Play").performClick()
         composeRule.mainClock.advanceTimeBy(DOUBLE_TAP_GAP_MILLIS)
-        composeRule.waitForIdle()
-        assertTrue("the game should already be opening over the menu", composeRule.isPlayfieldShown())
+        // The game appears once its settings have loaded, in real time; the transition still runs.
+        composeRule.waitUntil("the game opening over the menu", LOAD_TIMEOUT_MILLIS) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.isPlayfieldShown()
+        }
         composeRule.onNodeWithText("Play").performClick()
 
         assertOpenedOnce(Routes.GAME)

@@ -238,7 +238,7 @@ Constants (dp values are converted with `px = dp * density`):
 | FLICK_MIN_VELOCITY_DP_PER_S | 300 |
 | VELOCITY_MIN_SPAN_MS | 40 |
 | SOFT_DROP_COMMIT_MS | 200 |
-| AXIS_SWITCH_DP | 20 |
+| AXIS_SWITCH_DP | 28 |
 | AXIS_SWITCH_RATIO | 2.0 |
 | HEADING_DISTANCE_DP | 10 |
 

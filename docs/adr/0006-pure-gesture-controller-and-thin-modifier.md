@@ -80,12 +80,35 @@ A sideways drag may turn down into a drop without lifting. The **pivot** is the 
 column step, and everything vertical (soft drop, hold distance, hard drop distance, the
 sideways-end guard, peak speed, the rest rule) is measured from it. So a slide that drifted upward
 and then turns down never holds. Measured from the touch-down, it did (in review, up to 28% of
-flicks after an arcing slide at a 34 dp cell). The switch needs 20 dp down and twice as far down as
+flicks after an arcing slide at a 34 dp cell). The switch needs 28 dp down and twice as far down as
 sideways, happens at most once, and never goes back, so a slow drop cannot slide the piece.
 
 - **Down only (chosen).** A sideways gesture never becomes a hold.
 - **Switch up to hold as well (rejected).** Holding ignores the piece's column, so sliding first
   gains nothing, and curved sideways swipes holding by mistake is the problem #174 fixed.
+
+**28 dp, so that a dip at a turn does not end the drag (#184).** A thumb may drop nearly straight
+down where a drag turns round. Because the switch is one way, the correction that follows was then
+lost and the piece soft dropped. The distance was 20 dp. Share of corrections lost by dip size, at a
+35 dp cell, from the review of #157 (synthetic traces):
+
+| Dip | 20 dp | 24 dp | 28 dp | 32 dp |
+|---|---|---|---|---|
+| 5 to 10 dp | 2% | 0.3% | 0% | 0% |
+| 10 to 20 dp | 25% | 8% | 2% | 0.5% |
+| 20 to 30 dp | 72% | 60% | 39% | 16% |
+
+28 is the smallest step that keeps 10 to 20 dp dips at or under 5%. The author's probe has a
+shallower dip (2 to 6% lost at 20 dp, under 1% at 24; for 20 to 30 dp about 70, 45, 15 and under 2%),
+so it would have accepted 24. At a 34 dp cell every slide-and-flick row below stays within 1 point
+of its 20 dp value. At a 23 dp cell the rows with a slanted flick lose up to 3 points of success,
+with no more wrong-column drops. 32 dp is above the 28 dp a hard drop needs: it lost about 9 points
+of success on short (30 to 50 dp) flicks. The costs of 28: a slow drop after a slide starts 8 dp
+later, and a dip of 20 to 30 dp is still often taken as a drop. The 200 ms commit time counts from
+that later start, so more of the medium-fast downward movements after a slide end in a hard drop
+instead of a soft drop: 48 to 49% instead of 40% at a 35 dp cell, for movements of 250 to 450 ms
+over 50 to 120 dp in the review of #184. Swipe and hold barely changes (under 1 point). To be judged
+in the owner's playtest.
 
 **No hard drop after a steep step.** The finger often sits part of a cell past the pivot at the
 corner, so a slightly slanted flick completes one more step and, without a guard, hard drops one
@@ -107,8 +130,8 @@ wrong column, per cent):
 | Very round corner (accepted residual) | 77 to 95 / 0 to 5.5 (1 column) | 49 to 83 / 0 to 5.5 (1 column) |
 | Very round corner, slant 15 to 30 (accepted residual) | 18 to 42 / 26 to 40 | 14 to 39 / 11 to 24 |
 
-At a 23 dp cell the guarded figures are close: slant 15 to 30 gives 52 to 56 / 0 to 0.7, and very
-round slanted corners 11 to 38 / 16 to 27.
+At a 23 dp cell the guarded figures are close: slant 15 to 30 gives 50 to 55 / 0 to 0.7, and very
+round slanted corners 10 to 37 / 16 to 27.
 
 Accepted residuals, to be judged in the owner's playtest:
 

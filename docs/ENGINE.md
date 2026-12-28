@@ -403,7 +403,7 @@ takes the next piece from the queue.
 
 ## 14. Game
 
-Files: `GameConfig.kt`, `GameStatus.kt`, `Input.kt`, `GameEvent.kt`, `GameSnapshot.kt`,
+Files: `GameConfig.kt`, `GameStatus.kt`, `Input.kt`, `GameEvent.kt`, `GameSnapshot.kt`, `GameStats.kt`,
 `Game.kt`.
 
 ```kotlin
@@ -464,7 +464,10 @@ data class GameSnapshot(
     val combo: Int,                // scoring.combo
     val backToBack: Boolean,         // scoring.backToBackActive
     val elapsedMs: Long,          // ms of PLAYING time simulated so far
+    val stats: GameStats = GameStats(),  // file GameStats.kt
 )
+
+data class GameStats(val pieces: Int = 0, val singles: Int = 0, val doubles: Int = 0, val triples: Int = 0, val quads: Int = 0)
 
 data class TickResult(val snapshot: GameSnapshot, val events: List<GameEvent>)
 
@@ -477,6 +480,12 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {   // i
     fun tick(dtMs: Long, inputs: List<Input> = emptyList()): TickResult
 }
 ```
+
+`GameStats` counts what the player has done; no rule reads it. `pieces` goes up by one on every lock,
+including a lock that ends the game. A held piece is not counted. The clear counters agree with
+`lines`: a clear is counted exactly when its rows are added to `lines`, so a lock-out counts one
+piece and no clear even if rows were full, while a lock that reaches the Sprint goal is counted even
+if it would also have locked out (section 17).
 
 `pause()` (PLAYING only) releases every held input: both auto-shift directions and soft drop.
 Soft drop is released only if it was held, and then `gravityAccumulator` is reset with it, as for
@@ -551,12 +560,14 @@ lockActive():
     piece = active
     tSpin = TSpinDetector.detect(board, piece, lastActionWasRotation, lastKickIndex)   // before the lock
     board = board.lock(piece); emit PieceLocked(piece.type, piece.cells())
+    stats.pieces += 1                                    // also on a lock that ends the game
     rows = board.fullRows()
     goalReached = config.mode == SPRINT && scoring.lines + rows.size >= config.sprintGoal   // section 17
     if (!goalReached && Spawner.isLockOut(piece.cells())) { gameOver(LOCK_OUT); return }
     if (tSpin != NONE) emit TSpin(tSpin, rows.size)
     if (rows.isNotEmpty()) board = board.clearRows(rows)
     ls = scoring.onLock(rows.size, tSpin)
+    count rows.size (1..4) in stats.singles / doubles / triples / quads   // together with lines
     if (rows.isNotEmpty()) emit LinesCleared(rows, ls.points, ls.combo, ls.backToBack)
     if (ls.levelUp) emit LevelUp(scoring.level)
     holdSlot.onPieceLocked()
@@ -619,6 +630,7 @@ the randomizer and queue).
 | `lowestY` | lowest row the active piece has reached (section 10) |
 | `lockTimerMs`, `lockResets` | `LockDelay.timerMs`, `LockDelay.resets` |
 | `lastActionWasRotation`, `lastKickIndex` | the T-spin state of the active piece (section 16.2); default `false` and `0` |
+| `stats` | the `GameStats` counters; default all zero |
 
 - `Game.save()`: throws `IllegalStateException` unless the status is PLAYING or PAUSED.
 - `Game.restore(saved)` (companion): builds a game from `saved.config` and the board, then
@@ -646,6 +658,7 @@ the randomizer and queue).
   | `lockTimerMs` | 0 to `config.lockDelayMs` |
   | `gravityAccumulator` | finite (not NaN, not infinite) and 0.0 or more |
   | `elapsedMs` | 0 or more |
+  | each counter of `stats` | 0 or more (not checked against `lines`: an older save has lines and no counters) |
   | `lastKickIndex` | 0 to 4 (the kick tests of section 9) |
 
   Board text that does not parse, an empty `preview` and a `bagRemaining` of more than seven
@@ -654,6 +667,7 @@ the randomizer and queue).
   A stored game written before T-spins has neither T-spin field and restores with the defaults.
   A Sprint game with `lines >= sprintGoal`, which `save()` never produces, is accepted: its next lock
   ends it with `GOAL_REACHED`.
+  A stored game written before the counters has no `stats` and restores with all of them zero.
   Not guarded: a `score` or `lines` at its type's maximum overflows in later play (accepted).
 - Not saved: held keys. A restored game has no direction held for auto-shift and soft drop
   released (`pause()` releases them; a resumed player presses again).

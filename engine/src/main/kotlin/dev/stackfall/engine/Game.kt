@@ -23,6 +23,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     private var lastActionWasRotation = false
     private var lastKickIndex = 0
     private var elapsedMs = 0L
+    private var stats = GameStats()
     private val events = mutableListOf<GameEvent>()
 
     /** Current lifecycle state. */
@@ -46,6 +47,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             combo = scoring.combo,
             backToBack = scoring.backToBackActive,
             elapsedMs = elapsedMs,
+            stats = stats,
         )
     }
 
@@ -79,6 +81,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             lockResets = lockDelay.resets,
             lastActionWasRotation = lastActionWasRotation,
             lastKickIndex = lastKickIndex,
+            stats = stats,
         )
     }
 
@@ -263,6 +266,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         val tSpin = TSpinDetector.detect(board, piece, lastActionWasRotation, lastKickIndex)
         board = board.lock(piece)
         events += GameEvent.PieceLocked(piece.type, piece.cells())
+        stats = stats.copy(pieces = stats.pieces + 1)
         val rows = board.fullRows()
         val goalReached = config.mode == GameMode.SPRINT && scoring.lines + rows.size >= config.sprintGoal
         if (!goalReached && Spawner.isLockOut(piece.cells())) {
@@ -272,6 +276,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         if (tSpin != TSpinKind.NONE) events += GameEvent.TSpin(tSpin, rows.size)
         if (rows.isNotEmpty()) board = board.clearRows(rows)
         val lockScore = scoring.onLock(rows.size, tSpin)
+        stats = stats.withClear(rows.size)
         if (rows.isNotEmpty()) {
             events += GameEvent.LinesCleared(rows, lockScore.points, lockScore.combo, lockScore.backToBack)
         }
@@ -331,6 +336,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             game.lastActionWasRotation = saved.lastActionWasRotation
             game.lastKickIndex = saved.lastKickIndex
             game.elapsedMs = saved.elapsedMs
+            game.stats = saved.stats
             game.gameStatus = GameStatus.PAUSED
             return game
         }
@@ -360,6 +366,11 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
                 "gravityAccumulator must be a finite number of at least 0, was ${saved.gravityAccumulator}"
             }
             require(saved.elapsedMs >= 0) { "elapsedMs must not be negative, was ${saved.elapsedMs}" }
+            with(saved.stats) {
+                require(pieces >= 0 && singles >= 0 && doubles >= 0 && triples >= 0 && quads >= 0) {
+                    "stats counters must not be negative, was ${saved.stats}"
+                }
+            }
             require(saved.lastKickIndex in 0..MAX_RESTORED_KICK_INDEX) {
                 "lastKickIndex must be in 0..$MAX_RESTORED_KICK_INDEX, was ${saved.lastKickIndex}"
             }

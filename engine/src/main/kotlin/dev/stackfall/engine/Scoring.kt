@@ -23,7 +23,7 @@ data class LockScore(
  * Rules are defined in docs/ENGINE.md sections 12 and 16.
  *
  * @property startLevel the level the game starts at
- * @property levelLocked true keeps the level at [startLevel] however many lines are cleared (Sprint)
+ * @property levelLocked true keeps the level at [startLevel] however many lines are cleared (Sprint, Zen)
  */
 class Scoring(val startLevel: Int = 1, val levelLocked: Boolean = false) {
 
@@ -46,6 +46,11 @@ class Scoring(val startLevel: Int = 1, val levelLocked: Boolean = false) {
     /** True when the next quad or line-clearing T-spin would be back-to-back. */
     var backToBackActive: Boolean = false
         private set
+
+    /** Ends the combo without a lock. Back-to-back is kept. Used when a Zen game clears its board. */
+    internal fun endCombo() {
+        combo = -1
+    }
 
     /** Records one row of soft drop. */
     fun onSoftDropRow() {

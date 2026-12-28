@@ -349,9 +349,9 @@ class ZenTest {
     fun aGameThatHasResetItsBoardRestoresAndContinuesEqually() {
         val original = Game(zenConfig)
         original.start()
-        var resets = 0
-        while (resets < 1) {
-            resets += original.tick(0, listOf(Input.HardDrop)).events.count { it == GameEvent.BoardReset }
+        var drops = 0
+        while (GameEvent.BoardReset !in original.tick(0, listOf(Input.HardDrop)).events) {
+            assertTrue(++drops < 200, "no board reset after $drops drops")
         }
         original.tick(700, listOf(Input.HardDrop))
         original.pause()

@@ -41,7 +41,10 @@ fun restoredGame(
     return Game.restore(saved).also { it.resume() }
 }
 
-/** Board with rows 18 and 19 full but for column 0, so a new piece cannot spawn. Used by GameCoreTest and ZenTest. */
+/**
+ * Board with rows 18 and 19 full but for column 0, so a new piece cannot spawn. Used by GameCoreTest,
+ * SaveRestoreTest and ZenTest.
+ */
 fun blockedSpawnBoard(): Board =
     Board.fromText((List(2) { ".#########" } + List(18) { ".........." }).joinToString("\n"))
 
@@ -64,3 +67,29 @@ fun aboutToLockOutOnFullRow(config: GameConfig): Game {
     )
     return Game.restore(saved).also { it.resume() }
 }
+
+/** Input pair that presses and releases the right move key (one column right). */
+val moveRight = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
+
+/** Input pair that presses and releases the left move key (one column left). */
+val moveLeft = listOf(Input.MoveLeftPressed, Input.MoveLeftReleased)
+
+/**
+ * Turns the I piece upright, carries it to column 9 and drops it. Used by GameStatsTest, SprintTest,
+ * SaveRestoreTest and ZenTest.
+ */
+val quadKeys = listOf(Input.RotateCw) + List(4) { moveRight }.flatten() + Input.HardDrop
+
+/**
+ * Two rows that the O piece completes, on top of the four rows of [rowsOpenOnTheRight]. Used by GameStatsTest
+ * and SprintTest.
+ */
+fun doubleThenQuadBoard(): Board =
+    Board.fromText((List(2) { "####..####" } + rowsOpenOnTheRight(4)).joinToString("\n"))
+
+/**
+ * The bottom four rows lack only column 9; after they are cleared, two blocks sit where the O spawns.
+ * Used by GameStatsTest, SprintTest and ZenTest.
+ */
+fun quadThenBlockOutBoard(): Board =
+    Board.fromText((List(2) { "....##...." } + List(18) { ".........." } + rowsOpenOnTheRight(4)).joinToString("\n"))

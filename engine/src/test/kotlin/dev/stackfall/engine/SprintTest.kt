@@ -10,20 +10,11 @@ import kotlin.test.assertTrue
 /** Sprint mode (ENGINE.md section 17). Seed 42 deals I, O, J first. */
 class SprintTest {
 
-    private val moveRight = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
-
     /** Turns the I piece upright and carries it to column 9. */
     private val aimAtColumnNine = listOf(Input.RotateCw) + List(4) { moveRight }.flatten()
 
-    private val quadKeys = aimAtColumnNine + Input.HardDrop
-
     /** The bottom four rows lack only column 9. */
     private val quadBoard = Board.fromText(rowsOpenOnTheRight(4).joinToString("\n"))
-
-    /** Two rows that the O piece completes, on top of the four rows of [quadBoard]. */
-    private val doubleThenQuadBoard = Board.fromText(
-        (List(2) { "####..####" } + List(4) { "#########." }).joinToString("\n"),
-    )
 
     private fun sprint(goal: Int, board: Board = quadBoard, startLevel: Int = 1): Game {
         val config = GameConfig(seed = 42, startLevel = startLevel, mode = GameMode.SPRINT, sprintGoal = goal)
@@ -140,7 +131,7 @@ class SprintTest {
 
     @Test
     fun theGoalCountsTheLinesOfEveryLock() {
-        val game = sprint(goal = 6, board = doubleThenQuadBoard)
+        val game = sprint(goal = 6, board = doubleThenQuadBoard())
         val first = clearTheDouble(game)
         assertTrue(first.none { it is GameEvent.GameOver })
         assertEquals(2, game.snapshot().lines)
@@ -188,7 +179,7 @@ class SprintTest {
 
     @Test
     fun aLevelUpNeverHappensInSprintEvenAcrossALevelBoundary() {
-        val game = sprint(goal = 40, board = doubleThenQuadBoard, startLevel = 3)
+        val game = sprint(goal = 40, board = doubleThenQuadBoard(), startLevel = 3)
         val saved = game.apply { pause() }.save()
         val restored = Game.restore(saved.copy(lines = 19))
         restored.resume()
@@ -209,8 +200,7 @@ class SprintTest {
     @Test
     fun theSpawnThatWouldBlockOutDoesNotHappenOnceTheGoalIsReached() {
         // After the quad, the two blocks at rows 22 and 23 sit where the O spawns (rows 18 and 19).
-        val rows = List(2) { "....##...." } + List(18) { ".........." } + List(4) { "#########." }
-        val board = Board.fromText(rows.joinToString("\n"))
+        val board = quadThenBlockOutBoard()
 
         val short = sprint(goal = 5, board = board)
         assertEnded(short, short.tick(0, quadKeys).events, GameOverReason.BLOCK_OUT)
@@ -286,7 +276,7 @@ class SprintTest {
 
     @Test
     fun aRestoredSprintGameStillEndsAtItsGoal() {
-        val original = sprint(goal = 6, board = doubleThenQuadBoard, startLevel = 2)
+        val original = sprint(goal = 6, board = doubleThenQuadBoard(), startLevel = 2)
         clearTheDouble(original)
         original.tick(700)
         original.pause()

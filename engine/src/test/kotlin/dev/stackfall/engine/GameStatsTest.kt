@@ -7,11 +7,6 @@ import kotlin.test.assertTrue
 /** Piece and clear counters (ENGINE.md section 14). Seed 42 deals I, O, J first. */
 class GameStatsTest {
 
-    private val moveRight = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
-
-    /** Turns the I piece upright, carries it to column 9 and drops it. */
-    private val dropInColumnNine = listOf(Input.RotateCw) + List(4) { moveRight }.flatten() + Input.HardDrop
-
     private val drop = listOf(Input.HardDrop)
 
     private fun started(config: GameConfig = GameConfig(seed = 42), board: Board = Board.empty()): Game =
@@ -57,7 +52,7 @@ class GameStatsTest {
         for ((index, stats) in expected.withIndex()) {
             val game = started(board = Board.fromText(rowsOpenOnTheRight(index + 1).joinToString("\n")))
 
-            val snapshot = game.tick(0, dropInColumnNine).snapshot
+            val snapshot = game.tick(0, quadKeys).snapshot
 
             assertEquals(stats, snapshot.stats)
             assertEquals(index + 1, snapshot.lines)
@@ -67,11 +62,10 @@ class GameStatsTest {
     @Test
     fun countersAccumulateOverAGame() {
         // O completes rows 4 and 5 (a double), then the held I clears the four rows below (a quad).
-        val rows = List(2) { "####..####" } + List(4) { "#########." }
-        val game = started(board = Board.fromText(rows.joinToString("\n")))
+        val game = started(board = doubleThenQuadBoard())
 
         game.tick(0, listOf(Input.Hold, Input.HardDrop, Input.Hold))
-        val snapshot = game.tick(0, dropInColumnNine).snapshot
+        val snapshot = game.tick(0, quadKeys).snapshot
 
         assertEquals(GameStats(pieces = 2, doubles = 1, quads = 1), snapshot.stats)
         assertEquals(6, snapshot.lines)
@@ -84,7 +78,7 @@ class GameStatsTest {
             Board.fromText(rowsOpenOnTheRight(4).joinToString("\n")),
         )
 
-        val result = game.tick(0, dropInColumnNine)
+        val result = game.tick(0, quadKeys)
 
         assertEquals(GameEvent.GameOver(GameOverReason.GOAL_REACHED), result.events.last())
         assertEquals(GameStats(pieces = 1, quads = 1), result.snapshot.stats)
@@ -93,10 +87,9 @@ class GameStatsTest {
     @Test
     fun aLockBeforeABlockOutCountsItsPieceAndClear() {
         // After the quad, the two blocks at rows 22 and 23 move down onto the spawn area.
-        val rows = List(2) { "....##...." } + List(18) { ".........." } + List(4) { "#########." }
-        val game = started(board = Board.fromText(rows.joinToString("\n")))
+        val game = started(board = quadThenBlockOutBoard())
 
-        val result = game.tick(0, dropInColumnNine)
+        val result = game.tick(0, quadKeys)
 
         assertEquals(GameEvent.GameOver(GameOverReason.BLOCK_OUT), result.events.last())
         assertEquals(GameStats(pieces = 1, quads = 1), result.snapshot.stats)
@@ -161,8 +154,7 @@ class GameStatsTest {
 
     @Test
     fun aRestoredGameKeepsItsCountersAndCountsOnLikeTheOriginal() {
-        val rows = List(2) { "####..####" } + List(4) { "#########." }
-        val original = started(board = Board.fromText(rows.joinToString("\n")))
+        val original = started(board = doubleThenQuadBoard())
         original.tick(0, listOf(Input.Hold, Input.HardDrop, Input.Hold))
         original.pause()
 
@@ -171,8 +163,8 @@ class GameStatsTest {
         assertEquals(GameStats(pieces = 1, doubles = 1), restored.snapshot().stats)
         original.resume()
         restored.resume()
-        val expected = original.tick(0, dropInColumnNine)
-        val actual = restored.tick(0, dropInColumnNine)
+        val expected = original.tick(0, quadKeys)
+        val actual = restored.tick(0, quadKeys)
         assertEquals(GameStats(pieces = 2, doubles = 1, quads = 1), actual.snapshot.stats)
         assertEquals(expected, actual)
         assertTrue(actual.events.any { it is GameEvent.LinesCleared })

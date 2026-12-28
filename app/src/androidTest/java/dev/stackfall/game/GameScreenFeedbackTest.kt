@@ -157,7 +157,8 @@ class GameScreenFeedbackTest {
 
         moveTo(Lifecycle.State.RESUMED)
         advanceFrames()
-        assertEquals(GameStatus.PLAYING to true, lastUpdate())
+        // Leaving the foreground paused the game (APP.md section 6), so it comes back paused.
+        assertEquals(GameStatus.PAUSED to true, lastUpdate())
     }
 
     @Test

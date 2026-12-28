@@ -236,3 +236,5 @@ Work can stop at any moment (usage limits, a restart), so checkpoint as you go:
 2. Keep `build/HANDOFF.md` in your worktree current (gitignored, because `build/` is). It holds
    what is done, the next step, the exact commands, and open questions.
 3. After a restart, read `build/HANDOFF.md` and run `git status` before doing anything else.
+4. Leave nothing of your own running, but never run `./gradlew --stop`: it stops the Gradle daemons
+   of every agent on this machine and fails their builds. Idle daemons end by themselves.

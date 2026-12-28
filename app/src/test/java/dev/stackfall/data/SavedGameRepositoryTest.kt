@@ -11,6 +11,9 @@ import dev.stackfall.engine.Board
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameMode
+import dev.stackfall.engine.GameOverReason
+import dev.stackfall.engine.GameStats
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
@@ -112,6 +115,7 @@ class SavedGameRepositoryTest {
             lockResets = 1,
             lastActionWasRotation = true,
             lastKickIndex = 3,
+            stats = GameStats(pieces = 5, singles = 4, doubles = 3, triples = 2, quads = 1),
         )
     }
 
@@ -402,7 +406,8 @@ class SavedGameRepositoryTest {
           "gravityAccumulator": 0.625,
           "lowestY": 6,
           "lockTimerMs": 250,
-          "lockResets": 1
+          "lockResets": 1,
+          "stats": {"pieces": 5, "singles": 4, "doubles": 3, "triples": 2, "quads": 1}
         }
     """.trimIndent()
 
@@ -439,6 +444,7 @@ class SavedGameRepositoryTest {
                 "config", "boardText", "active", "hold", "holdAvailable", "preview", "bagRemaining",
                 "rngState", "score", "lines", "level", "combo", "backToBack", "elapsedMs",
                 "gravityAccumulator", "lowestY", "lockTimerMs", "lockResets", "lastActionWasRotation", "lastKickIndex",
+                "stats",
             ),
             root.keys,
         )
@@ -448,6 +454,11 @@ class SavedGameRepositoryTest {
                 "previewSize",
             ),
             root.getValue("config").jsonObject.keys,
+        )
+        val stats = root.getValue("stats").jsonObject
+        assertEquals(
+            mapOf("pieces" to "5", "singles" to "4", "doubles" to "3", "triples" to "2", "quads" to "1"),
+            stats.mapValues { it.value.jsonPrimitive.content },
         )
         val active: JsonObject = root.getValue("active").jsonObject
         assertEquals(setOf("type", "rotation", "x", "y"), active.keys)
@@ -604,5 +615,139 @@ class SavedGameRepositoryTest {
                 game.tick(2000, listOf(Input.HardDrop))
             }
         }
+    }
+
+    /** A PAUSED Sprint game one quad short of a goal that is not the default, after two earlier lines. */
+    private fun sprintGame(): Game {
+        val rows = List(2) { "####..####" } + List(4) { "#########." }
+        val config = GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 6)
+        val game = Game(config, Board.fromText(rows.joinToString("\n")))
+        game.start()
+        game.tick(300, listOf(Input.Hold, Input.HardDrop, Input.Hold))
+        game.pause()
+        return game
+    }
+
+    @Test
+    fun sprintGameRestoredFromDecodedJsonStillEndsAtItsGoal() {
+        val original = sprintGame()
+        val saved = original.save()
+        val decoded = assertNotNull(decodeSavedGame(encode(saved)))
+        assertEquals(saved, decoded)
+        val restored = Game.restore(decoded)
+        original.resume()
+        restored.resume()
+        val move = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
+        val quad = listOf(Input.RotateCw) + move + move + move + move + Input.HardDrop
+
+        val expected = original.tick(0, quad)
+        val actual = restored.tick(0, quad)
+
+        assertEquals(GameEvent.GameOver(GameOverReason.GOAL_REACHED), actual.events.last())
+        assertEquals(expected, actual)
+    }
+
+    /** Hard drops without steering until a Zen game has cleared its board [resets] times; returns the drops. */
+    private fun dropUntilReset(game: Game, resets: Int): Int {
+        var drops = 0
+        var seen = 0
+        while (seen < resets) {
+            seen += game.tick(0, listOf(Input.HardDrop)).events.count { it == GameEvent.BoardReset }
+            drops++
+            check(drops < 200) { "no board reset" }
+        }
+        return drops
+    }
+
+    @Test
+    fun zenGameThatHasResetRestoredFromDecodedJsonContinuesLikeTheOriginal() {
+        val config = GameConfig(seed = 42, mode = GameMode.ZEN)
+        val dropsToSecondReset = dropUntilReset(Game(config).also { it.start() }, resets = 2)
+        // Saved after the first reset and one drop short of the second, so the script resets again.
+        val original = Game(config)
+        original.start()
+        repeat(dropsToSecondReset - 1) { original.tick(0, listOf(Input.HardDrop)) }
+        original.pause()
+        val saved = original.save()
+        val decoded = assertNotNull(decodeSavedGame(encode(saved)))
+        assertEquals(saved, decoded)
+
+        val events = assertSameTicks(original, Game.restore(decoded))
+
+        assertTrue(GameEvent.BoardReset in events, "the script should clear the board")
+        assertEquals(GameStatus.PLAYING, original.status)
+    }
+
+    @Test
+    fun encodedSprintConfigHasTheModeAndGoalKeys() {
+        val root = Json.parseToJsonElement(encode(sprintGame().save())).jsonObject
+        val config = root.getValue("config").jsonObject
+
+        assertEquals(
+            setOf(
+                "seed", "startLevel", "dasMs", "arrMs", "lockDelayMs", "maxLockResets", "softDropFactor",
+                "previewSize", "mode", "sprintGoal",
+            ),
+            config.keys,
+        )
+        assertEquals("SPRINT", config.getValue("mode").jsonPrimitive.content)
+        assertEquals("6", config.getValue("sprintGoal").jsonPrimitive.content)
+    }
+
+    @Test
+    fun goldenJsonWrittenBeforeGameModesDecodesAsAMarathonWithTheDefaultGoal() {
+        assertFalse("\"mode\"" in goldenJson() || "sprintGoal" in goldenJson())
+
+        val decoded = assertNotNull(decodeSavedGame(goldenJson()))
+
+        assertEquals(GameMode.MARATHON, decoded.config.mode)
+        assertEquals(40, decoded.config.sprintGoal)
+    }
+
+    @Test
+    fun goldenJsonWithTheModeKeysDecodesThem() {
+        val withKeys = goldenJson().replaceFirst("\"seed\": 11,", "\"seed\": 11, \"mode\": \"SPRINT\", \"sprintGoal\": 30,")
+
+        val decoded = assertNotNull(decodeSavedGame(withKeys))
+
+        assertEquals(GameMode.SPRINT, decoded.config.mode)
+        assertEquals(30, decoded.config.sprintGoal)
+    }
+
+    @Test
+    fun decodeRejectsAModeTheEngineRefusesOrDoesNotKnow() {
+        assertDecodeRejects { it.copy(config = it.config.copy(mode = "BLITZ")) }
+    }
+
+    @Test
+    fun aStoredSaveWithASprintGoalOfZeroCountsAsNoSavedGame() = runTest {
+        val stored = goldenJson().replaceFirst("\"seed\": 11,", "\"seed\": 11, \"mode\": \"SPRINT\", \"sprintGoal\": 0,")
+        val store = newStore()
+        store.edit { it[stringPreferencesKey("saved_game")] = stored }
+        val repository = SavedGameRepository(store)
+
+        assertNull(decodeSavedGame(stored))
+        assertFalse(repository.hasSavedGame.first())
+        assertNull(repository.load())
+    }
+
+    @Test
+    fun goldenJsonWrittenBeforeStatsDecodesWithEveryCounterZero() {
+        val old = goldenJson().replace(Regex(",\\s*\"stats\": \\{[^}]*\\}"), "")
+        assertFalse("stats" in old)
+
+        val decoded = assertNotNull(decodeSavedGame(old))
+
+        assertEquals(GameStats(0, 0, 0, 0, 0), decoded.stats)
+        assertEquals(23, decoded.lines)
+    }
+
+    @Test
+    fun decodeRejectsEachNegativeStatsCounter() {
+        assertDecodeRejects { it.copy(stats = it.stats.copy(pieces = -1)) }
+        assertDecodeRejects { it.copy(stats = it.stats.copy(singles = -1)) }
+        assertDecodeRejects { it.copy(stats = it.stats.copy(doubles = -1)) }
+        assertDecodeRejects { it.copy(stats = it.stats.copy(triples = -1)) }
+        assertDecodeRejects { it.copy(stats = it.stats.copy(quads = -1)) }
     }
 }

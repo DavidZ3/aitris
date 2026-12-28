@@ -158,6 +158,7 @@ class SaveRestoreTest {
         var comboOfOneOrMore = 0
         var backToBack = 0
         var kick = 0
+        var sprint = 0
 
         fun record(saved: SavedGame) {
             if (saved.lastActionWasRotation) rotationFlag++
@@ -168,6 +169,7 @@ class SaveRestoreTest {
             if (saved.combo >= 1) comboOfOneOrMore++
             if (saved.backToBack) backToBack++
             if (saved.lastKickIndex != 0) kick++
+            if (saved.config.mode == GameMode.SPRINT) sprint++
         }
     }
 
@@ -200,8 +202,8 @@ class SaveRestoreTest {
 
     /**
      * Saves after every entry 1..340 of two scripts (seed 99 and seed 2; each game is rebuilt from the start),
-     * and at three fixture states that the scripts never reach: after the first quad and after the second quad
-     * (lines cleared, level 2, combo, back-to-back), and right after a kicked rotation. Seed 99 saves after many
+     * and at four fixture states that the scripts never reach: after the first quad and after the second quad
+     * (lines cleared, level 2, combo, back-to-back), right after a kicked rotation, and in a sprint. Seed 99 saves after many
      * rotations, holds and moves; seed 2 saves while pieces are lifted above their lowest row. Each checkpoint
      * compares the saved state and the full private state of both games, then runs both for 60 more entries.
      */
@@ -222,6 +224,9 @@ class SaveRestoreTest {
         checkRestoreAt(playToFirstQuad(), scriptedInputs(7, 60), "after the first quad", coverage)
         checkRestoreAt(playToSecondQuad(), scriptedInputs(8, 60), "after the second quad", coverage)
         checkRestoreAt(kickedGame(), scriptedInputs(9, 60), "after a kicked rotation", coverage)
+        val sprintConfig = GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 10)
+        val secondQuad = listOf(0L to quadKeys)
+        checkRestoreAt(playToFirstQuad(sprintConfig), secondQuad, "in a sprint one quad from the goal", coverage)
 
         assertTrue(coverage.compared >= 30, "only ${coverage.compared} checkpoints were compared")
         assertTrue(coverage.rotationFlag > 0, "no compared checkpoint had lastActionWasRotation set")
@@ -232,6 +237,7 @@ class SaveRestoreTest {
         assertTrue(coverage.comboOfOneOrMore > 0, "no compared checkpoint had a combo of at least 1")
         assertTrue(coverage.backToBack > 0, "no compared checkpoint had back-to-back active")
         assertTrue(coverage.kick > 0, "no compared checkpoint had lastKickIndex != 0")
+        assertTrue(coverage.sprint > 0, "no compared checkpoint was a sprint game")
     }
 
     /** The lifted-piece board of [restoredLowestRowBelowALiftedPieceKeepsTheResetCount], after its kicked rotation. */
@@ -481,8 +487,8 @@ class SaveRestoreTest {
      * Plays from the start to just after the first quad: a double, then a quad. The I piece that the
      * queue holds next is active afterwards, and the back-to-back chain is on with combo 0.
      */
-    private fun playToFirstQuad(): Game {
-        val game = Game(GameConfig(seed = 42), scoringBoard)
+    private fun playToFirstQuad(config: GameConfig = GameConfig(seed = 42)): Game {
+        val game = Game(config, scoringBoard)
         // Seed 42 bag: I O J L Z S T | I O J S T L Z | L I T O J S Z. The first I goes to hold.
         assertEquals(listOf<GameEvent>(GameEvent.Spawned(PieceType.I)), game.start().events)
         assertEquals(
@@ -992,5 +998,31 @@ class SaveRestoreTest {
         val restored = Game.restore(game.save())
         restored.resume()
         assertTrue(restored.tick(1).events.any { it is GameEvent.PieceLocked })
+    }
+
+    private val distinctStats = GameStats(pieces = 5, singles = 4, doubles = 3, triples = 2, quads = 1)
+
+    @Test
+    fun saveKeepsEveryStatsCounter() {
+        val restored = Game.restore(validSaved().copy(stats = distinctStats))
+
+        assertEquals(distinctStats, restored.snapshot().stats)
+        assertEquals(distinctStats, restored.save().stats)
+        restored.resume()
+        assertEquals(distinctStats.copy(pieces = 6), restored.tick(0, listOf(Input.HardDrop)).snapshot.stats)
+    }
+
+    @Test
+    fun restoreRejectsEachNegativeStatsCounter() {
+        assertRejected(validSaved().copy(stats = distinctStats.copy(pieces = -1)))
+        assertRejected(validSaved().copy(stats = distinctStats.copy(singles = -1)))
+        assertRejected(validSaved().copy(stats = distinctStats.copy(doubles = -1)))
+        assertRejected(validSaved().copy(stats = distinctStats.copy(triples = -1)))
+        assertRejected(validSaved().copy(stats = distinctStats.copy(quads = -1)))
+    }
+
+    @Test
+    fun restoreAcceptsZeroStatsOnAGameThatHasLines() {
+        assertRestoresAndTicks(validSaved().copy(lines = 12, stats = GameStats()))
     }
 }

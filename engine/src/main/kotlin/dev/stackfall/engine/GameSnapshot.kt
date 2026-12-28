@@ -7,6 +7,7 @@ package dev.stackfall.engine
  * @property ghost where [active] would land, null when [active] is null.
  * @property next upcoming pieces, soonest first.
  * @property elapsedMs milliseconds of PLAYING time simulated so far.
+ * @property stats pieces locked and lines cleared by kind.
  */
 data class GameSnapshot(
     val status: GameStatus,
@@ -22,6 +23,7 @@ data class GameSnapshot(
     val combo: Int,
     val backToBack: Boolean,
     val elapsedMs: Long,
+    val stats: GameStats = GameStats(),
 )
 
 /** The snapshot after a call, with the events that happened during it, in order. */

@@ -7,6 +7,9 @@ enum class GameOverReason {
 
     /** A piece locked with every cell above the visible area. */
     LOCK_OUT,
+
+    /** A [GameMode.SPRINT] game cleared [GameConfig.sprintGoal] lines. */
+    GOAL_REACHED,
 }
 
 /** Something that happened during [Game.start] or [Game.tick]. */
@@ -45,6 +48,12 @@ sealed interface GameEvent {
 
     /** The level rose to [level] on this lock. Emitted after [LinesCleared] and before the next [Spawned]. */
     data class LevelUp(val level: Int) : GameEvent
+
+    /**
+     * A Zen game would have topped out, so the board was emptied instead and play goes on. [Spawned] of the
+     * next active piece follows (ENGINE.md section 17).
+     */
+    data object BoardReset : GameEvent
 
     /** The game ended for [reason]. The status is GAME_OVER from this point. */
     data class GameOver(val reason: GameOverReason) : GameEvent

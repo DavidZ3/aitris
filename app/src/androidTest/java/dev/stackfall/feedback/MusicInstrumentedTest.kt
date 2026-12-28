@@ -321,7 +321,7 @@ class MusicInstrumentedTest {
 
         unplug()
         assertFalse(onMain { music.isPlaying })
-        assertEquals(0, receiverContext.receivers.size)
+        assertEquals(1, receiverContext.receivers.size)
 
         play()
         assertFalse(onMain { music.isPlaying })
@@ -346,18 +346,145 @@ class MusicInstrumentedTest {
     }
 
     @Test
-    fun theReceiverIsGoneAfterAStopAndAfterTwoReleases() {
-        play()
-        play()
-        assertEquals(1, receiverContext.receivers.size)
-        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
-        assertEquals(0, receiverContext.receivers.size)
+    fun anUnplugDuringATemporaryLossKeepsTheMusicOffAfterTheGain() {
+        for (loss in TEMPORARY_LOSSES) {
+            pauseGame()
+            play()
+            onMain { music.onFocusChange(loss) }
+            assertEquals("loss $loss", 1, receiverContext.receivers.size)
 
+            unplug()
+            onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+            assertFalse("loss $loss: started by the focus gain", onMain { music.isPlaying })
+            play()
+            assertFalse("loss $loss: started by an update", onMain { music.isPlaying })
+
+            pauseGame()
+            play()
+            assertTrue("loss $loss: not back after pause and resume", onMain { music.isPlaying })
+        }
+    }
+
+    @Test
+    fun anUnplugBeforeATemporaryLossKeepsTheMusicOffAfterTheGain() {
+        play()
+        unplug()
+        for (loss in TEMPORARY_LOSSES) {
+            onMain { music.onFocusChange(loss) }
+            onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+            assertFalse("loss $loss", onMain { music.isPlaying })
+        }
+    }
+
+    @Test
+    fun anUnplugDuringATemporaryLossIsForgottenAtTheNextStart() {
+        val stops = listOf(
+            "pause" to { music.update(GameStatus.PAUSED, resumed = true) },
+            "game over" to { music.update(GameStatus.GAME_OVER, resumed = true) },
+            "new game" to { music.update(GameStatus.READY, resumed = true) },
+            "leaving the app" to { music.update(GameStatus.PLAYING, resumed = false) },
+            "music off and on" to {
+                music.enabled = false
+                music.enabled = true
+            },
+        )
+        for ((name, stop) in stops) {
+            play()
+            onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+            unplug()
+
+            // The call is still on when the game stops wanting the music.
+            onMain { stop() }
+            play()
+            assertTrue(name, onMain { music.isPlaying })
+            assertEquals(name, 1, receiverContext.receivers.size)
+            pauseGame()
+        }
+    }
+
+    @Test
+    fun theReceiverStaysRegisteredOnceForAsLongAsTheFocusIsHeld() {
+        play()
+        play()
         onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
         assertEquals(1, receiverContext.receivers.size)
-        onMain { music.release() }
-        onMain { music.release() }
+        for (loss in TEMPORARY_LOSSES) {
+            onMain { music.onFocusChange(loss) }
+            onMain { music.onFocusChange(loss) }
+            assertEquals("loss $loss", 1, receiverContext.receivers.size)
+            onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+            assertEquals("gain after $loss", 1, receiverContext.receivers.size)
+        }
+    }
+
+    @Test
+    fun theReceiverIsGoneAfterAPermanentLossUntilTheFocusIsGrantedAgain() {
+        play()
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS) }
         assertEquals(0, receiverContext.receivers.size)
+
+        play()
+        assertEquals(1, receiverContext.receivers.size)
+
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+        onMain { music.onFocusChange(AudioManager.AUDIOFOCUS_LOSS) }
+        assertEquals(0, receiverContext.receivers.size)
+    }
+
+    @Test
+    fun theReceiverIsGoneAfterEveryStop() {
+        val stops = listOf(
+            "pause" to { music.update(GameStatus.PAUSED, resumed = true) },
+            "game over" to { music.update(GameStatus.GAME_OVER, resumed = true) },
+            "new game" to { music.update(GameStatus.READY, resumed = true) },
+            "leaving the app" to { music.update(GameStatus.PLAYING, resumed = false) },
+            "music off" to { music.enabled = false },
+        )
+        for ((name, stop) in stops) {
+            onMain { music.enabled = true }
+            play()
+            assertEquals(name, 1, receiverContext.receivers.size)
+            onMain { stop() }
+            assertEquals(name, 0, receiverContext.receivers.size)
+        }
+    }
+
+    @Test
+    fun theReceiverIsGoneAfterAReleaseDuringATemporaryLossAndAfterAPlayerError() {
+        fun newMusic() = onMain { Music(receiverContext, focus, { false }, scheduler) { it.prepare() } }
+        val released = newMusic()
+        onMain {
+            released.update(GameStatus.PLAYING, resumed = true)
+            released.onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            released.release()
+            released.release()
+        }
+        assertEquals(0, receiverContext.receivers.size)
+
+        val failed = newMusic()
+        try {
+            onMain {
+                failed.update(GameStatus.PLAYING, resumed = true)
+                failed.onPlayerError(MediaPlayer.MEDIA_ERROR_SERVER_DIED, 0)
+            }
+            assertEquals(0, receiverContext.receivers.size)
+        } finally {
+            onMain { failed.release() }
+        }
+    }
+
+    @Test
+    fun aDelayedOrFailedFocusRequestRegistersNothing() {
+        for (result in listOf(AudioManager.AUDIOFOCUS_REQUEST_FAILED, AudioManager.AUDIOFOCUS_REQUEST_DELAYED)) {
+            focus.result = result
+            play()
+            assertEquals("result $result", 0, receiverContext.receivers.size)
+            pauseGame()
+            assertEquals("result $result", 0, receiverContext.receivers.size)
+        }
+        focus.result = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        play()
+        assertEquals(1, receiverContext.receivers.size)
     }
 
     @Test
@@ -557,5 +684,9 @@ class MusicInstrumentedTest {
         const val LATENCY_TOLERANCE_MS = 100
         const val PLAY_MS = 500L
         const val SINCE_STOP_MS = 400L
+        val TEMPORARY_LOSSES = listOf(
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
+        )
     }
 }

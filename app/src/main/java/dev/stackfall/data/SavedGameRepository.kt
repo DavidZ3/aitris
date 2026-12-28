@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
+import dev.stackfall.engine.GameMode
+import dev.stackfall.engine.GameStats
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
 import dev.stackfall.engine.SavedGame
@@ -47,6 +49,7 @@ internal data class SavedGameDto(
     val lockResets: Int,
     val lastActionWasRotation: Boolean = false,
     val lastKickIndex: Int = 0,
+    val stats: GameStatsDto = GameStatsDto(),
 ) {
     /** Mirror of [GameConfig]. */
     @Serializable
@@ -59,6 +62,18 @@ internal data class SavedGameDto(
         val maxLockResets: Int,
         val softDropFactor: Int,
         val previewSize: Int,
+        val mode: String = "MARATHON",
+        val sprintGoal: Int = 40,
+    )
+
+    /** Mirror of [GameStats]. */
+    @Serializable
+    internal data class GameStatsDto(
+        val pieces: Int = 0,
+        val singles: Int = 0,
+        val doubles: Int = 0,
+        val triples: Int = 0,
+        val quads: Int = 0,
     )
 
     /** Mirror of [ActivePiece]: [type] and [rotation] are enum names. */
@@ -82,6 +97,8 @@ internal fun SavedGame.toDto(): SavedGameDto = SavedGameDto(
         maxLockResets = config.maxLockResets,
         softDropFactor = config.softDropFactor,
         previewSize = config.previewSize,
+        mode = config.mode.name,
+        sprintGoal = config.sprintGoal,
     ),
     boardText = boardText,
     active = active?.let { SavedGameDto.ActivePieceDto(it.type.name, it.rotation.name, it.x, it.y) },
@@ -102,6 +119,13 @@ internal fun SavedGame.toDto(): SavedGameDto = SavedGameDto(
     lockResets = lockResets,
     lastActionWasRotation = lastActionWasRotation,
     lastKickIndex = lastKickIndex,
+    stats = SavedGameDto.GameStatsDto(
+        pieces = stats.pieces,
+        singles = stats.singles,
+        doubles = stats.doubles,
+        triples = stats.triples,
+        quads = stats.quads,
+    ),
 )
 
 /**
@@ -119,6 +143,8 @@ internal fun SavedGameDto.toSavedGame(): SavedGame = SavedGame(
         maxLockResets = config.maxLockResets,
         softDropFactor = config.softDropFactor,
         previewSize = config.previewSize,
+        mode = GameMode.valueOf(config.mode),
+        sprintGoal = config.sprintGoal,
     ),
     boardText = boardText,
     active = active?.let { ActivePiece(PieceType.valueOf(it.type), Rotation.valueOf(it.rotation), it.x, it.y) },
@@ -139,6 +165,13 @@ internal fun SavedGameDto.toSavedGame(): SavedGame = SavedGame(
     lockResets = lockResets,
     lastActionWasRotation = lastActionWasRotation,
     lastKickIndex = lastKickIndex,
+    stats = GameStats(
+        pieces = stats.pieces,
+        singles = stats.singles,
+        doubles = stats.doubles,
+        triples = stats.triples,
+        quads = stats.quads,
+    ),
 )
 
 /**

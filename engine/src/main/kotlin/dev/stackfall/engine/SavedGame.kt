@@ -13,6 +13,7 @@ package dev.stackfall.engine
  * @property lockResets move or rotate resets used by the active piece.
  * @property lastActionWasRotation true when the active piece's last successful action was a rotation (T-spins).
  * @property lastKickIndex kick test index (0..4) of the active piece's last rotation (T-spins).
+ * @property stats the piece and clear counters; all zero for a game saved before they existed.
  */
 data class SavedGame(
     val config: GameConfig,
@@ -35,4 +36,5 @@ data class SavedGame(
     val lockResets: Int,
     val lastActionWasRotation: Boolean = false,
     val lastKickIndex: Int = 0,
+    val stats: GameStats = GameStats(),
 )

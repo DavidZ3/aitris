@@ -72,7 +72,7 @@ The APK is signed with the committed `app/debug.keystore`, so every build has th
 
 The easiest route is the phone itself:
 
-1. On the phone, open the Releases page above in the browser, signed in to GitHub (the repo is private), and tap **Latest build**.
+1. On the phone, open the Releases page above in the browser and tap **Latest build**.
 2. Tap `stackfall.apk`. The first time, Android asks you to allow installs from that browser or file manager; allow it.
 3. Install. If an older build signed with a different key is installed (the first install after #124), uninstall it first. This erases saved games once.
 

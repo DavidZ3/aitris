@@ -1,0 +1,161 @@
+package dev.stackfall.data
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import dev.stackfall.engine.Game
+import dev.stackfall.engine.GameConfig
+import dev.stackfall.engine.GameMode
+import dev.stackfall.engine.GameOverReason
+import java.io.File
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class StoredGameRecordsTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    /** Notes each submit, then waits for [gate] and throws [failure] if they are set. */
+    private class FakeStore(
+        var rank: Int? = 1,
+        var gate: CompletableDeferred<Unit>? = null,
+        var failure: Throwable? = null,
+    ) : HighScoreStore {
+        val submitted = mutableListOf<HighScore>()
+        override val scores = MutableStateFlow(emptyList<HighScore>())
+
+        override suspend fun submit(score: HighScore): Int? {
+            submitted += score
+            gate?.await()
+            failure?.let { throw it }
+            return rank
+        }
+    }
+
+    private val marathon = GameConfig(seed = 1L)
+    private val sprint = GameConfig(seed = 1L, mode = GameMode.SPRINT)
+
+    private fun final(score: Long = 1234L) =
+        Game(marathon).snapshot().copy(score = score, level = 4, lines = 31)
+
+    private suspend fun GameRecords.marathonOver(score: Long = 1234L) =
+        onGameOver(marathon, final(score), GameOverReason.BLOCK_OUT)
+
+    @Test
+    fun aMarathonGameSubmitsItsResultAtTheTimeOfNowAndReturnsTheRank() = runTest {
+        val store = FakeStore(rank = 4)
+        val records = StoredGameRecords(store, now = { 987_654L })
+
+        val summary = records.marathonOver()
+
+        assertEquals(listOf(HighScore(score = 1234L, level = 4, lines = 31, epochMillis = 987_654L)), store.submitted)
+        assertEquals(GameOverSummary.Score(4), summary)
+    }
+
+    @Test
+    fun aMarathonGameOutsideTheTableHasAScoreWithoutARank() = runTest {
+        val records = StoredGameRecords(FakeStore(rank = null))
+
+        assertEquals(GameOverSummary.Score(null), records.marathonOver())
+    }
+
+    @Test
+    fun byDefaultARecordIsStampedWithTheSystemClock() = runTest {
+        val store = FakeStore()
+        val records = StoredGameRecords(store)
+        val before = System.currentTimeMillis()
+
+        records.marathonOver()
+
+        assertTrue(store.submitted.single().epochMillis in before..System.currentTimeMillis())
+    }
+
+    @Test
+    fun aSprintThatReachesItsGoalSubmitsNothing() = runTest {
+        val store = FakeStore()
+
+        val summary = StoredGameRecords(store).onGameOver(sprint, final(), GameOverReason.GOAL_REACHED)
+
+        assertEquals(GameOverSummary.None, summary)
+        assertEquals(emptyList(), store.submitted)
+    }
+
+    @Test
+    fun aSprintThatTopsOutSubmitsNothing() = runTest {
+        val store = FakeStore()
+
+        val summary = StoredGameRecords(store).onGameOver(sprint, final(), GameOverReason.BLOCK_OUT)
+
+        assertEquals(GameOverSummary.None, summary)
+        assertEquals(emptyList(), store.submitted)
+    }
+
+    @Test
+    fun callsWaitForTheWriteBeforeThemAndTakeEffectInOrder() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val store = FakeStore(gate = gate)
+        val records = StoredGameRecords(store)
+
+        val first = async { records.marathonOver(score = 1L) }
+        val second = async { records.marathonOver(score = 2L) }
+        val third = async { records.onGameOver(sprint, final(), GameOverReason.BLOCK_OUT) }
+        runCurrent()
+
+        assertEquals(listOf(1L), store.submitted.map { it.score })
+        assertTrue(!second.isCompleted && !third.isCompleted)
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(1L, 2L), store.submitted.map { it.score })
+        assertTrue(first.isCompleted && second.isCompleted && third.isCompleted)
+    }
+
+    @Test
+    fun aFailedWriteGivesNoSummaryAndTheNextCallStillWorks() = runTest {
+        val store = FakeStore(rank = 2, failure = IOException("disk full"))
+        val records = StoredGameRecords(store)
+
+        assertEquals(GameOverSummary.None, records.marathonOver())
+
+        store.failure = null
+        assertEquals(GameOverSummary.Score(2), records.marathonOver())
+    }
+
+    @Test
+    fun otherFailuresPropagateAndTheNextCallStillWorks() = runTest {
+        val store = FakeStore(rank = 2, failure = IllegalStateException("bug"))
+        val records = StoredGameRecords(store)
+
+        val failure = assertFailsWith<IllegalStateException> { records.marathonOver() }
+        assertEquals("bug", failure.message)
+
+        store.failure = null
+        assertEquals(GameOverSummary.Score(2), records.marathonOver())
+    }
+
+    @Test
+    fun theRecordsOfAnAppGraphWriteIntoItsOwnTableWithItsClock() = runTest {
+        val file = File(tempFolder.root, "graph.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
+        val graph = AppGraph(dataStore, now = { 555L })
+
+        val summary = graph.records.marathonOver()
+
+        assertEquals(GameOverSummary.Score(1), summary)
+        assertEquals(listOf(HighScore(1234L, 4, 31, 555L)), graph.highScores.scores.first())
+        assertEquals(listOf(HighScore(1234L, 4, 31, 555L)), HighScoreRepository(dataStore).scores.first())
+    }
+}

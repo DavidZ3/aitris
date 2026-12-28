@@ -15,6 +15,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.data.GameOverSummary
 import dev.stackfall.data.dataStore
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
@@ -75,7 +76,7 @@ class HighScoreWiringTest {
         composeRule.advanceFramesUntil("game over") {
             composeRule.runOnUiThread { viewModel.state.value.status } == GameStatus.GAME_OVER
         }
-        composeRule.waitUntil(SAVE_TIMEOUT_MS) { viewModel.gameOverRank.value != null }
+        composeRule.waitUntil(SAVE_TIMEOUT_MS) { viewModel.gameOverSummary.value != GameOverSummary.None }
         settle()
 
         composeRule.onNodeWithText("Menu").performClick()

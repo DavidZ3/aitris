@@ -1,0 +1,26 @@
+package dev.stackfall.data
+
+import dev.stackfall.engine.GameConfig
+import dev.stackfall.engine.GameOverReason
+import dev.stackfall.engine.GameSnapshot
+
+/** What a game leaves behind. The ViewModel reports; the implementation decides per mode. */
+interface GameRecords {
+    /** Records a finished game. [final] is its last snapshot. Returns what the game over screen shows. */
+    suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary
+}
+
+/** What the game over screen says about the result, beyond the snapshot. */
+sealed interface GameOverSummary {
+    /** Nothing to add, or not known yet. */
+    data object None : GameOverSummary
+
+    /** A Marathon score; [rank] is its place in the high score table, or null when it did not make it. */
+    data class Score(val rank: Int?) : GameOverSummary
+}
+
+/** Records nothing. */
+object NoGameRecords : GameRecords {
+    override suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary =
+        GameOverSummary.None
+}

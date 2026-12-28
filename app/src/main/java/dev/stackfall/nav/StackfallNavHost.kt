@@ -7,8 +7,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import dev.stackfall.data.HighScoreRepository
-import dev.stackfall.data.dataStore
+import dev.stackfall.data.AppGraph
+import dev.stackfall.data.appGraph
 import dev.stackfall.game.GameScreen
 import dev.stackfall.game.GameViewModel
 import dev.stackfall.ui.menu.MenuScreen
@@ -17,10 +17,14 @@ import dev.stackfall.ui.settings.SettingsScreen
 
 /**
  * The app's navigation graph. It starts on the menu. [navController] defaults to a new controller;
- * tests pass their own to reach the game's back-stack entry. See APP.md section 11.
+ * tests pass their own to reach the game's back-stack entry. The screens get their repositories from
+ * [graph], by default the one of this process. See APP.md section 11.
  */
 @Composable
-fun StackfallNavHost(navController: NavHostController = rememberNavController()) {
+fun StackfallNavHost(
+    navController: NavHostController = rememberNavController(),
+    graph: AppGraph = LocalContext.current.appGraph(),
+) {
     NavHost(navController = navController, startDestination = Routes.MENU) {
         composable(Routes.MENU) { entry ->
             MenuScreen(
@@ -30,20 +34,19 @@ fun StackfallNavHost(navController: NavHostController = rememberNavController())
             )
         }
         composable(Routes.GAME) { entry ->
-            val context = LocalContext.current
-            val gameViewModel = viewModel {
-                GameViewModel(highScores = HighScoreRepository(context.applicationContext.dataStore))
-            }
             GameScreen(
                 onQuit = entry.whenResumed { navController.popBackStack() },
-                viewModel = gameViewModel,
+                viewModel = viewModel { GameViewModel(records = graph.records) },
             )
         }
         composable(Routes.GAME_CONTINUE) { entry ->
-            GameScreen(onQuit = entry.whenResumed { navController.popBackStack() })
+            GameScreen(
+                onQuit = entry.whenResumed { navController.popBackStack() },
+                viewModel = viewModel { GameViewModel(records = graph.records) },
+            )
         }
         composable(Routes.SCORES) { entry ->
-            ScoresScreen(onBack = entry.whenResumed { navController.popBackStack() })
+            ScoresScreen(onBack = entry.whenResumed { navController.popBackStack() }, store = graph.highScores)
         }
         composable(Routes.SETTINGS) { entry ->
             SettingsScreen(onBack = entry.whenResumed { navController.popBackStack() })

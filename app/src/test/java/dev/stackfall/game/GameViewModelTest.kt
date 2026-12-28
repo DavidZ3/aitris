@@ -2,22 +2,27 @@ package dev.stackfall.game
 
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.lifecycle.viewModelScope
+import dev.stackfall.MainDispatcherRule
+import dev.stackfall.data.GameOverSummary
+import dev.stackfall.data.GameRecords
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.StoredGameRecords
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameMode
+import dev.stackfall.engine.GameOverReason
+import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
 import java.io.IOException
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -30,48 +35,47 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.junit.Rule
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameViewModelTest {
 
-    @BeforeTest
-    fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-    }
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
 
-    @AfterTest
-    fun tearDown() {
-        Dispatchers.resetMain()
-    }
+    /** What a [FakeRecords] was told about one finished game. */
+    private data class Record(val config: GameConfig, val final: GameSnapshot, val reason: GameOverReason)
 
     /**
-     * Records each submit. With a [gate], a submit suspends until the gate completes, and only then
-     * counts as [saved], as a real write would.
+     * Notes each call. With a [gate], a call suspends until the gate completes, and only then counts
+     * as [completed], as a real write would.
      */
-    private class FakeStore(
-        private val rank: Int? = 1,
+    private class FakeRecords(
+        private val summary: GameOverSummary = GameOverSummary.Score(1),
         var gate: CompletableDeferred<Unit>? = null,
         private val failure: Throwable? = null,
-    ) : HighScoreStore {
-        val submitted = mutableListOf<HighScore>()
-        val saved = mutableListOf<HighScore>()
-        override val scores = MutableStateFlow(emptyList<HighScore>())
+    ) : GameRecords {
+        val calls = mutableListOf<Record>()
+        var completed = 0
 
-        override suspend fun submit(score: HighScore): Int? {
-            submitted += score
+        override suspend fun onGameOver(
+            config: GameConfig,
+            final: GameSnapshot,
+            reason: GameOverReason,
+        ): GameOverSummary {
+            calls += Record(config, final, reason)
             gate?.await()
             failure?.let { throw it }
-            saved += score
-            return rank
+            completed++
+            return summary
         }
     }
 
-    private fun newViewModel(store: HighScoreStore) =
-        GameViewModel(configFactory = { GameConfig(seed = 42) }, highScores = store)
+    private fun newViewModel(records: GameRecords) =
+        GameViewModel(configFactory = { GameConfig(seed = 42) }, records = records)
 
     /** Starts a game and plays it to game over. Returns the time of the last frame sent. */
     private fun GameViewModel.playToGameOver(): Long {
@@ -516,12 +520,10 @@ class GameViewModelTest {
         assertEquals(0L, vm.state.value.score)
     }
     @Test
-    fun gameOverSubmitsTheFinishedGameOnceAndPublishesItsRank() {
-        val store = FakeStore(rank = 4)
-        val vm = newViewModel(store)
-        val before = System.currentTimeMillis()
+    fun gameOverIsRecordedOnceAndItsSummaryIsPublished() {
+        val records = FakeRecords(summary = GameOverSummary.Score(4))
+        val vm = newViewModel(records)
         var nanos = vm.playToGameOver()
-        val after = System.currentTimeMillis()
 
         // Whatever can still reach a finished game: more frames, more inputs, another start, pause.
         repeat(3) {
@@ -533,18 +535,29 @@ class GameViewModelTest {
         vm.pause()
         vm.resume()
 
-        val submitted = store.submitted.single()
-        assertEquals(vm.state.value.score, submitted.score)
-        assertEquals(vm.state.value.level, submitted.level)
-        assertEquals(vm.state.value.lines, submitted.lines)
-        assertTrue(submitted.epochMillis in before..after)
-        assertEquals(4, vm.gameOverRank.value)
+        assertEquals(1, records.calls.size)
+        assertEquals(GameOverSummary.Score(4), vm.gameOverSummary.value)
     }
 
     @Test
-    fun theSubmittedScoreIsTheOneAfterTheLastFrame() {
-        val store = FakeStore()
-        val vm = newViewModel(store)
+    fun theRecordGetsTheConfigAndTheFinalSnapshotOfTheFinishedGame() {
+        val configs = mutableListOf(GameConfig(seed = 42), GameConfig(seed = 7, startLevel = 2))
+        val records = FakeRecords()
+        val vm = GameViewModel(configFactory = { configs.removeAt(0) }, records = records)
+        val nanos = vm.playToGameOver()
+        assertEquals(Record(GameConfig(seed = 42), vm.state.value, GameOverReason.BLOCK_OUT), records.calls.single())
+
+        vm.restart()
+        vm.dropUntilGameOver(nanos)
+
+        assertEquals(GameConfig(seed = 7, startLevel = 2), records.calls[1].config)
+        assertEquals(vm.state.value, records.calls[1].final)
+    }
+
+    @Test
+    fun theRecordedSnapshotIsTheOneAfterTheLastFrame() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
         vm.start()
         vm.advanceFrame(0)
         // The whole game in one frame, so the snapshot before it still has score 0.
@@ -553,13 +566,71 @@ class GameViewModelTest {
 
         assertEquals(GameStatus.GAME_OVER, vm.state.value.status)
         assertTrue(vm.state.value.score > 0)
-        assertEquals(vm.state.value.score, store.submitted.single().score)
+        assertEquals(vm.state.value, records.calls.single().final)
+    }
+
+    /**
+     * Plays [script] on a game of [config], one piece per frame: the moves of an entry (`l`, `r` one
+     * column; `c`, `w` rotate clockwise or counterclockwise), then a hard drop. Returns the reason of
+     * the game's [GameEvent.GameOver] event and the reason that was recorded.
+     */
+    private fun TestScope.reasonsOf(config: GameConfig, script: List<String>): Pair<GameOverReason, GameOverReason> {
+        val records = FakeRecords()
+        val vm = GameViewModel(configFactory = { config }, records = records)
+        val events = collectEvents(vm)
+        vm.start()
+        vm.advanceFrame(0)
+        script.forEachIndexed { index, moves ->
+            assertEquals(GameStatus.PLAYING, vm.state.value.status, "over before piece $index")
+            moves.forEach { move -> inputsFor(move).forEach(vm::onInput) }
+            vm.onInput(Input.HardDrop)
+            vm.advanceFrame((index + 1) * 16_000_000L)
+        }
+        assertEquals(GameStatus.GAME_OVER, vm.state.value.status)
+        return events.filterIsInstance<GameEvent.GameOver>().single().reason to records.calls.single().reason
+    }
+
+    private fun inputsFor(move: Char): List<Input> = when (move) {
+        'l' -> listOf(Input.MoveLeftPressed, Input.MoveLeftReleased)
+        'r' -> listOf(Input.MoveRightPressed, Input.MoveRightReleased)
+        'c' -> listOf(Input.RotateCw)
+        'w' -> listOf(Input.RotateCcw)
+        else -> error("unknown move $move")
     }
 
     @Test
-    fun nothingIsSubmittedBeforeGameOver() {
-        val store = FakeStore()
-        val vm = newViewModel(store)
+    fun aBlockOutIsRecordedAsABlockOut() = runTest {
+        val (event, recorded) = reasonsOf(GameConfig(seed = 42), List(11) { "" })
+
+        assertEquals(GameOverReason.BLOCK_OUT, event)
+        assertEquals(event, recorded)
+    }
+
+    @Test
+    fun aLockOutIsRecordedAsALockOut() = runTest {
+        val script = ",wr,l,wr,w,rrcc,l,ccwr,cll,wrr,ll,cc,wl,wrr,rr,cc".split(",")
+
+        val (event, recorded) = reasonsOf(GameConfig(seed = 42), script)
+
+        assertEquals(GameOverReason.LOCK_OUT, event)
+        assertEquals(event, recorded)
+    }
+
+    @Test
+    fun aSprintThatReachesItsGoalIsRecordedAsGoalReached() = runTest {
+        // Four pieces that fill the bottom row.
+        val config = GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 1)
+
+        val (event, recorded) = reasonsOf(config, listOf("lllll", "", "rrr", "cccrrrrr"))
+
+        assertEquals(GameOverReason.GOAL_REACHED, event)
+        assertEquals(event, recorded)
+    }
+
+    @Test
+    fun nothingIsRecordedBeforeGameOver() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
         vm.start()
         vm.advanceFrame(0)
         vm.onInput(Input.HardDrop)
@@ -567,85 +638,88 @@ class GameViewModelTest {
         vm.pause()
         vm.restart()
 
-        assertTrue(store.submitted.isEmpty())
-        assertNull(vm.gameOverRank.value)
+        assertTrue(records.calls.isEmpty())
+        assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
     }
 
     @Test
-    fun aGameOutsideTheTableHasNoRank() {
-        val store = FakeStore(rank = null)
-        val vm = newViewModel(store)
+    fun theSummaryIsNoneUntilTheRecordAnswers() {
+        val gate = CompletableDeferred<Unit>()
+        val vm = newViewModel(FakeRecords(gate = gate))
         vm.playToGameOver()
+        assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
 
-        assertEquals(1, store.submitted.size)
-        assertNull(vm.gameOverRank.value)
+        gate.complete(Unit)
+
+        assertEquals(GameOverSummary.Score(1), vm.gameOverSummary.value)
     }
 
     @Test
-    fun restartClearsTheRankAndSubmitsNothing() {
-        val store = FakeStore()
-        val vm = newViewModel(store)
+    fun restartClearsTheSummaryAndRecordsNothing() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
         vm.playToGameOver()
-        assertEquals(1, vm.gameOverRank.value)
+        assertEquals(GameOverSummary.Score(1), vm.gameOverSummary.value)
 
         vm.restart()
+        assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
         vm.restart()
 
-        assertNull(vm.gameOverRank.value)
-        assertEquals(1, store.submitted.size)
+        assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
+        assertEquals(1, records.calls.size)
     }
 
     @Test
-    fun everyFinishedGameIsSubmitted() {
-        val store = FakeStore()
-        val vm = newViewModel(store)
+    fun everyFinishedGameIsRecorded() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
         var nanos = vm.playToGameOver()
         vm.restart()
         nanos = vm.dropUntilGameOver(nanos)
 
         assertEquals(GameStatus.GAME_OVER, vm.state.value.status)
-        assertEquals(2, store.submitted.size)
-        assertEquals(1, vm.gameOverRank.value)
+        assertEquals(2, records.calls.size)
+        assertEquals(GameOverSummary.Score(1), vm.gameOverSummary.value)
     }
 
     @Test
-    fun aRankThatArrivesAfterPlayAgainIsNotShownInTheNewGame() {
+    fun aSummaryThatArrivesAfterPlayAgainIsNotShownInTheNewGame() {
         val gate = CompletableDeferred<Unit>()
-        val store = FakeStore(gate = gate)
-        val vm = newViewModel(store)
+        val records = FakeRecords(gate = gate)
+        val vm = newViewModel(records)
         vm.playToGameOver()
 
         vm.restart()
         gate.complete(Unit)
 
-        assertEquals(1, store.saved.size)
-        assertNull(vm.gameOverRank.value)
+        assertEquals(1, records.completed)
+        assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
     }
 
     @Test
-    fun aRankOfTheFirstGameIsNotShownForTheSecond() {
+    fun aSummaryOfTheFirstGameIsNotShownForTheSecond() {
         val firstGate = CompletableDeferred<Unit>()
-        val store = FakeStore(gate = firstGate)
-        val vm = newViewModel(store)
+        val records = FakeRecords(gate = firstGate)
+        val vm = newViewModel(records)
         val nanos = vm.playToGameOver()
         vm.restart()
-        store.gate = CompletableDeferred()
+        records.gate = CompletableDeferred()
         vm.dropUntilGameOver(nanos)
 
         firstGate.complete(Unit)
 
         assertEquals(GameStatus.GAME_OVER, vm.state.value.status)
-        assertNull(vm.gameOverRank.value)
+        assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
     }
 
     @Test
-    fun leavingTheScreenRightAfterGameOverStillSavesTheScore() {
-        // A main dispatcher that only queues: the submit must not depend on getting a turn before the cancel.
+    fun leavingTheScreenRightAfterGameOverStillRecordsTheGame() {
+        // A main dispatcher that only queues: the record must not depend on getting a turn before the cancel.
         val main = StandardTestDispatcher()
         Dispatchers.setMain(main)
         val gate = CompletableDeferred<Unit>()
-        val store = FakeStore(gate = gate)
-        val vm = newViewModel(store)
+        val records = FakeRecords(gate = gate)
+        val vm = newViewModel(records)
         vm.playToGameOver()
 
         // What clearing the ViewModel does when "Menu" pops the game.
@@ -653,35 +727,38 @@ class GameViewModelTest {
         gate.complete(Unit)
         main.scheduler.advanceUntilIdle()
 
-        assertEquals(1, store.saved.size)
+        assertEquals(1, records.completed)
     }
 
     @Test
-    fun aFailedWriteLeavesNoRankAndTheGamePlaysOn() = runTest {
+    fun aFailedWriteLeavesNoSummaryAndTheGamePlaysOn() = runTest {
         // Inside runTest, so an exception that escapes viewModelScope fails the test.
-        val store = FakeStore(failure = IOException("disk full"))
-        val vm = newViewModel(store)
+        val store = object : HighScoreStore {
+            override val scores = MutableStateFlow(emptyList<HighScore>())
+
+            override suspend fun submit(score: HighScore): Int = throw IOException("disk full")
+        }
+        val vm = newViewModel(StoredGameRecords(store))
         vm.playToGameOver()
 
-        assertEquals(1, store.submitted.size)
-        assertNull(vm.gameOverRank.value)
+        assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
         vm.restart()
         assertEquals(GameStatus.PLAYING, vm.state.value.status)
     }
 
     @Test
-    fun otherFailuresOfTheSubmitAreNotSwallowed() {
+    fun otherFailuresOfTheRecordAreNotSwallowed() {
         val failure = assertFailsWith<IllegalStateException> {
-            runTest { newViewModel(FakeStore(failure = IllegalStateException("bug"))).playToGameOver() }
+            runTest { newViewModel(FakeRecords(failure = IllegalStateException("bug"))).playToGameOver() }
         }
 
         assertEquals("bug", failure.message)
     }
 
     @Test
-    fun aCancelledSubmitIsNotSwallowed() {
+    fun aCancelledRecordIsNotSwallowed() {
         val gate = CompletableDeferred<Unit>()
-        val vm = newViewModel(FakeStore(gate = gate, failure = CancellationException("stopped")))
+        val vm = newViewModel(FakeRecords(gate = gate, failure = CancellationException("stopped")))
         vm.playToGameOver()
         val save = vm.viewModelScope.coroutineContext.job.children.single()
 
@@ -692,10 +769,31 @@ class GameViewModelTest {
     }
 
     @Test
-    fun withoutAStoreGameOverLeavesTheRankNull() {
+    fun withoutRecordsGameOverHasNoSummary() {
         val vm = newViewModel()
         vm.playToGameOver()
 
-        assertNull(vm.gameOverRank.value)
+        assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
+    }
+
+    @Test
+    fun theConfigFactoryGetsNullFirstAndThenTheConfigOfTheReplacedGame() {
+        val previous = mutableListOf<GameConfig?>()
+        val built = mutableListOf<GameConfig>()
+        val vm = GameViewModel(
+            configFactory = {
+                previous += it
+                GameConfig(seed = built.size + 1L).also(built::add)
+            },
+        )
+        assertEquals(listOf<GameConfig?>(null), previous)
+
+        vm.start()
+        vm.restart()
+        vm.restart()
+
+        assertEquals(3, previous.size)
+        assertSame(built[0], previous[1])
+        assertSame(built[1], previous[2])
     }
 }

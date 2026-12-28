@@ -2,9 +2,9 @@
 
 Status: Accepted
 
-References: APP.md section 9, #107, #39, #118.
+References: APP.md section 9, #107, #39, #118, #165, #167.
 
-Implementation: `SoundEffects` exists (#107) but is not wired into the screen (#39); `Music` is #118.
+Implementation: `SoundEffects` exists (#107) but is not wired into the screen (#39). `Music` is wired (#118).
 
 ## Context
 
@@ -19,7 +19,9 @@ Effects are eight short WAVs that must start within a frame of the event, someti
   (tested on the JVM, `SoundEffectsTest`). `release()` when the screen leaves.
 - `feedback/Music.kt` (#118): one looping `MediaPlayer` for `R.raw.music_level1` at volume 0.5,
   playing only while enabled, the game is PLAYING and the screen is RESUMED (pure decision
-  `musicShouldPlay`), resuming from the same position.
+  `musicShouldPlay`), resuming from the same position. It holds the audio focus while it plays and
+  asks for it only when no other app is playing, so the owner's podcast is never stopped (#165). It
+  stops when headphones are unplugged (#167).
 
 ## Alternatives considered
 

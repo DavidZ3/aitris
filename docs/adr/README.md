@@ -25,6 +25,7 @@ the same PR (or before it) that supersedes the old one; the reviewer checks for 
 | [0012](0012-gestures-only-portrait-only.md) | Gestures only and portrait only (personal build) | Accepted |
 | [0013](0013-testing-and-review-process.md) | Testing and review process: spec-first issues, separate reviewers, mutation passes | Accepted |
 | [0014](0014-sideloaded-debug-apk-with-committed-debug-key.md) | Distribution: sideloaded debug APK signed with a committed debug key | Accepted |
+| [0015](0015-game-records-seam-and-app-graph.md) | One seam for what a game leaves behind (`GameRecords`) and one app graph | Accepted |
 
 ## Adding an ADR
 

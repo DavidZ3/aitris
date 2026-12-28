@@ -17,8 +17,8 @@ import dev.stackfall.ui.settings.SettingsScreen
 
 /**
  * The app's navigation graph. It starts on the menu. [navController] defaults to a new controller;
- * tests pass their own to reach the game's back-stack entry. The screens get their repositories from
- * [graph], by default the one of this process. See APP.md section 11.
+ * tests pass their own to reach the game's back-stack entry. The game and high scores screens
+ * get their repositories from [graph], by default the one of this process. See APP.md section 11.
  */
 @Composable
 fun StackfallNavHost(

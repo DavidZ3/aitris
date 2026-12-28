@@ -87,12 +87,12 @@ Sources under `app/src/main/java/dev/stackfall/`.
 | `dev.stackfall` | `MainActivity.kt` | Single activity; `setContent { StackfallTheme { StackfallNavHost() } }` |
 | `dev.stackfall.nav` | `StackfallNavHost.kt`, `Routes.kt`, `ResumedOnly.kt` | Navigation graph with five string routes, starting on the menu. `whenResumed` ignores the second tap of a double tap (#172) |
 | `dev.stackfall.ui.menu` | `MenuScreen.kt` | Play, High scores, Settings |
-| `dev.stackfall.ui.scores` | `ScoresScreen.kt` | The top 10 from a `HighScoreStore`. Nothing submits scores yet (#34) |
+| `dev.stackfall.ui.scores` | `ScoresScreen.kt` | The top 10 from a `HighScoreStore`. Finished Marathon games are submitted through `GameRecords` (#34, #142) |
 | `dev.stackfall.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music and ghost piece switches, saved at once; the game does not read them yet (#36) |
 | `dev.stackfall.game` | `GameViewModel.kt`, `GameScreen.kt`, `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt`, `Hud.kt`, `HideSystemBars.kt` | Frame loop, screen layout, drawing, full screen during play |
 | `dev.stackfall.input` | `GestureController.kt` (pure), `GestureModifier.kt` | Touch to `Input` |
 | `dev.stackfall.feedback` | `Haptics.kt`, `Music.kt`, `SoundEffects.kt` | Event to haptic, music for the game status and the lifecycle, and event to sound (not wired yet, #39) |
-| `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt` | DataStore repositories. The high scores and settings screens use them so far |
+| `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt`, `GameRecords.kt`, `StoredGameRecords.kt`, `AppGraph.kt` | DataStore repositories, what a finished game writes (ADR 0015), and the one place that builds them (the settings screen still builds its own until #36) |
 | `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
 
 APP.md section 1 also lists `PauseOverlay`, which is in `game`, and `GameOverOverlay`, which arrives
@@ -166,9 +166,10 @@ flowchart TD
    #31). Sounds (#39) will join this collector. Music does not use events: a `LifecycleResumeEffect` keyed
    on the status calls `Music.update(status, resumed)`, so that it also stops inside ON_PAUSE, when no
    further frame may come.
-7. **Persistence.** The high scores screen reads the table; nothing writes it yet. The plan: high
-   scores are submitted by the ViewModel on `GameOver` (#34), a paused game is saved by the
-   ViewModel (#57), settings are read in the navigation destination and passed down (#36).
+7. **Persistence.** On `GameOver` the ViewModel calls `GameRecords.onGameOver`; `StoredGameRecords`
+   writes what the game's mode leaves behind, and the high scores screen reads it. Both get their
+   repositories from `AppGraph` (ADR 0015). The plan: a paused game is saved through the same seam
+   (#57), and settings are read in the navigation destination and passed down (#36).
 
 ## 4. Threading and lifecycle
 
@@ -325,7 +326,7 @@ Notes:
 |---|---|---|
 | `GameScreen` collects every responsibility: layout, frame loop launch, event collector, flash, haptics, music, pause, back handling, keep-screen-on, overlays, settings wiring, and test hooks | `game/GameScreen.kt` and #33, #34, #36, #114, #158, #159 | #169 (planned) takes the feedback out. The top bar is a separate composable; #33 and #34 add the overlays as separate ones. No further split planned |
 | `GameScreen` recomposes on every frame (section 7). Not measured; the owner plays a debug build | `game/GameScreen.kt` | #141 |
-| `GameViewModel`'s constructor, which has only `configFactory` today, will grow one nullable dependency per feature (`highScores`, `savedGames`, `initialGame`, then mode and stats), each with a "never touch `viewModelScope` when null" rule, and mode-specific end-of-game recording | `game/GameViewModel.kt`, #34, #57, #49, #50, #53, #160 | #142 |
+| Every new feature adds to what a finished or abandoned game writes, and writes can depend on their order. `GameRecords` is the one seam for this, so `GameViewModel` gets no repository parameters (ADR 0015) | `data/GameRecords.kt`, `data/StoredGameRecords.kt`, #57, #49, #50, #53, #160 | #142 |
 | Counts for lifetime statistics must survive Continue, and Zen games never end | #53, #57, #50 | #189 (the engine counts), #142, #53 |
 | Save/restore is kept complete by hand: new `Game` state and new `GameConfig` fields must be added in several places (ENGINE.md section 15, "State checklist"). `restoreAtManyCheckpointsContinuesIdentically` compares private state by reflection at 684 save points, so a forgotten field fails if the scripts change it | `engine/Game.kt`, `data/SavedGameRepository.kt` | Accepted (#140) |
 | A crash on the phone leaves no trace, and the APK carries no build identity | `MainActivity.kt`, `app/build.gradle.kts` | #143 |

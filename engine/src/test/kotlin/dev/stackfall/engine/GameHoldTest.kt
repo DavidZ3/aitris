@@ -12,9 +12,6 @@ import kotlin.test.assertTrue
  */
 class GameHoldTest {
 
-    private fun startedGame(board: Board = Board.empty()): Game =
-        Game(GameConfig(seed = 42), board).also { it.start() }
-
     /**
      * A PAUSED game restored from a seed-42 game, with the given board text, active piece and hold slot,
      * and the hold available. Used where the spawn position of a held piece must be blocked, which a

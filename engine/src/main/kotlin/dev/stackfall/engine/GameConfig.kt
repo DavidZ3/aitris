@@ -11,7 +11,7 @@ package dev.stackfall.engine
  * @property maxLockResets number of move or rotate resets allowed per piece.
  * @property softDropFactor how many times faster gravity runs while soft drop is held.
  * @property previewSize number of upcoming pieces shown.
- * @property mode the rules the game is played by. [GameMode.ZEN] is refused until it has rules (#50).
+ * @property mode the rules the game is played by.
  * @property sprintGoal lines that end a [GameMode.SPRINT] game, at least 1; other modes ignore it.
  */
 data class GameConfig(
@@ -27,7 +27,6 @@ data class GameConfig(
     val sprintGoal: Int = 40,
 ) {
     init {
-        require(mode != GameMode.ZEN) { "GameMode.ZEN is not implemented yet (issue #50)" }
         require(sprintGoal >= 1) { "sprintGoal must be at least 1, was $sprintGoal" }
     }
 }

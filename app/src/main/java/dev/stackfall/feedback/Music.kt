@@ -91,7 +91,8 @@ private val processOwnStop = OwnStop()
 
 /**
  * Plays the level 1 track on a looping [MediaPlayer], and only while this app holds the audio focus.
- * It never takes the focus while another app is playing, and it pauses when headphones are unplugged.
+ * It never takes the focus while another app is playing. It pauses when headphones are unplugged, and
+ * listens for that for as long as it holds the focus request, also while a temporary loss has it paused.
  * Call [update] whenever the game phase or the screen's lifecycle changes, and [release] when the
  * game screen leaves.
  *
@@ -129,7 +130,6 @@ class Music internal constructor(
 
     /** Set when the headphones are unplugged, until the game would start the music anew. */
     private var unplugged = false
-    private var listeningForUnplug = false
 
     private val recheck = Runnable { refresh() }
     private val unplugReceiver = object : BroadcastReceiver() {
@@ -218,7 +218,7 @@ class Music internal constructor(
         if (!wanted) unplugged = false
         if (wanted && !unplugged) requestFocus()
         if (!unplugged && musicShouldPlay(enabled, phase, resumed, hasFocus)) {
-            if (!current.isPlaying) start(current)
+            if (!current.isPlaying) current.start()
         } else {
             pauseIfPlaying()
         }
@@ -226,19 +226,7 @@ class Music internal constructor(
         if (!wanted) releaseFocus()
     }
 
-    private fun start(current: MediaPlayer) {
-        current.start()
-        if (!listeningForUnplug) {
-            context.registerReceiver(unplugReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
-            listeningForUnplug = true
-        }
-    }
-
     private fun pauseIfPlaying() {
-        if (listeningForUnplug) {
-            context.unregisterReceiver(unplugReceiver)
-            listeningForUnplug = false
-        }
         val current = player ?: return
         if (!current.isPlaying) return
         current.pause()
@@ -258,10 +246,12 @@ class Music internal constructor(
         }
         hasFocus = audioFocus.request(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         focusRequested = hasFocus
+        if (hasFocus) context.registerReceiver(unplugReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     }
 
     private fun releaseFocus() {
         if (!focusRequested) return
+        context.unregisterReceiver(unplugReceiver)
         audioFocus.abandon(focusRequest)
         focusRequested = false
         hasFocus = false

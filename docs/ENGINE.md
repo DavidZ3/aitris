@@ -144,7 +144,8 @@ fun Board.clearRows(rows: List<Int>): Board   // remove those rows; every row ab
 - `fun isLockOut(cells: List<Cell>): Boolean` is true when the list is not empty and **every**
   cell has `y >= Board.VISIBLE_HEIGHT` (an empty list returns false).
 
-A game tops out in exactly two ways (Sprint also ends with `GOAL_REACHED`, a third way, section 17):
+A game tops out in exactly two ways (Sprint also ends with `GOAL_REACHED`, a third way, section 17;
+Zen never tops out, it clears the board instead, section 17):
 
 - **Block out**: a newly spawned piece (from the queue or from hold) does not fit
   (`!board.canPlace(spawned)`).
@@ -447,6 +448,7 @@ sealed interface GameEvent {
     data class TSpin(val kind: TSpinKind, val lines: Int) : GameEvent  // section 16
     data class LinesCleared(val rows: List<Int>, val points: Int, val combo: Int, val backToBack: Boolean) : GameEvent
     data class LevelUp(val level: Int) : GameEvent
+    data object BoardReset : GameEvent                                  // section 17
     data class GameOver(val reason: GameOverReason) : GameEvent
 }
 
@@ -482,9 +484,10 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {   // i
 ```
 
 `GameStats` counts what the player has done; no rule reads it. `pieces` goes up by one on every lock,
-including a lock that ends the game. A held piece is not counted. The clear counters agree with
-`lines`: a clear is counted exactly when its rows are added to `lines`, so a lock-out counts one
-piece and no clear even if rows were full, while a lock that reaches the Sprint goal is counted even
+including a lock that ends the game or resets a Zen board. A held piece is not counted. The clear
+counters agree with `lines`: a clear is counted exactly when its rows are added to `lines`, so a
+lock-out (also one that resets a Zen board) counts one piece and no clear even if rows were full,
+while a lock that reaches the Sprint goal is counted even
 if it would also have locked out (section 17).
 
 `pause()` (PLAYING only) releases every held input: both auto-shift directions and soft drop.
@@ -493,7 +496,8 @@ Soft drop is released only if it was held, and then `gravityAccumulator` is rese
 after `resume()`. No events are emitted.
 
 Construction uses `initialBoard` as the board and creates `PieceQueue(BagRandomizer(config.seed), config.previewSize)`,
-`HoldSlot()`, `Scoring(config.startLevel, levelLocked = config.mode == SPRINT)`, `LockDelay(config.lockDelayMs, config.maxLockResets)`,
+`HoldSlot()`, `Scoring(config.startLevel, levelLocked = config.mode != MARATHON)` (section 17),
+`LockDelay(config.lockDelayMs, config.maxLockResets)`,
 `AutoShift(config.dasMs, config.arrMs)`. Status is READY, nothing is spawned yet.
 
 `start()` when not READY throws `IllegalStateException`. Otherwise status = PLAYING,
@@ -563,7 +567,10 @@ lockActive():
     stats.pieces += 1                                    // also on a lock that ends the game
     rows = board.fullRows()
     goalReached = config.mode == SPRINT && scoring.lines + rows.size >= config.sprintGoal   // section 17
-    if (!goalReached && Spawner.isLockOut(piece.cells())) { gameOver(LOCK_OUT); return }
+    if (!goalReached && Spawner.isLockOut(piece.cells())) {
+        if (config.mode != ZEN) { gameOver(LOCK_OUT); return }
+        resetBoard(); holdSlot.onPieceLocked(); spawnNext(queue.take()); return
+    }
     if (tSpin != NONE) emit TSpin(tSpin, rows.size)
     if (rows.isNotEmpty()) board = board.clearRows(rows)
     ls = scoring.onLock(rows.size, tSpin)
@@ -575,10 +582,15 @@ lockActive():
 
 spawnNext(type):
     piece = Spawner.spawn(type)
-    if (!board.canPlace(piece)) { active = null; gameOver(BLOCK_OUT); return }
+    if (!board.canPlace(piece)) {
+        if (config.mode != ZEN) { gameOver(BLOCK_OUT); return }
+        resetBoard()                                    // the piece always fits an empty board
+    }
     active = piece; lowestY = piece.y; lastActionWasRotation = false; lastKickIndex = 0
     gravityAccumulator = 0.0; lockDelay.onNewPiece()
     emit Spawned(type)
+
+resetBoard(): board = Board.empty(); scoring.combo = -1; emit BoardReset
 
 gameOver(reason): status = GAME_OVER; active = null; emit GameOver(reason)
 ```
@@ -756,7 +768,7 @@ still count every row cleared. A FULL 4 therefore scores 1600 and a MINI 3 or 4 
 ### 16.4 Game
 
 In `lockActive()`, `TSpinDetector.detect` runs with the board before the lock. After `PieceLocked`
-(and not on a lock-out that ends the game, which returns before scoring), if the kind is not `NONE` the game emits
+(and not on a lock-out, which returns before scoring), if the kind is not `NONE` the game emits
 `TSpin(kind, rows.size)`, then the usual `LinesCleared` and `LevelUp`. Points from a T-spin are in
 `LinesCleared.points` when lines were cleared and only in the score otherwise.
 
@@ -779,10 +791,27 @@ enum class GameMode { MARATHON, SPRINT, ZEN }
   - If the lock that reaches the goal would also top out, the goal wins: a lock-out is not
     reported (the lines are cleared and scored as usual), and no piece is spawned that could block out.
   - A top-out before the goal ends the game with `BLOCK_OUT` or `LOCK_OUT`, as in Marathon.
-- **ZEN**: reserved for issue #50. Until it has rules, `GameConfig` throws
-  `IllegalArgumentException` for it, so a stored game with mode `ZEN` is refused.
+- **ZEN**: no goal and no game over. `sprintGoal` is ignored.
+  - The level never increases, as in Sprint.
+  - A Zen game never tops out. Wherever Marathon would end with `BLOCK_OUT` or `LOCK_OUT` (a normal
+    spawn, a spawn caused by hold, a lock), the board becomes `Board.empty()`, `BoardReset` is emitted
+    where `GameOver` would have been, and play continues in the same tick with a piece spawned at its
+    normal position. The status stays PLAYING.
+  - The new piece starts like any spawned piece (gravity accumulator, lock delay, lock resets,
+    `lowestY` and T-spin state are fresh). Held keys stay held, and the remaining inputs and time of the
+    tick apply to it.
+  - Score, lines, elapsed time, next queue, held piece and the counters of `stats` are kept. The combo
+    ends (-1). Back-to-back is kept.
+  - The reset itself does not touch the hold-used flag. Only a lock frees hold, as described for the
+    two kinds of top-out below.
+  - Block-out: the piece that did not fit is the one that spawns on the empty board. When hold caused
+    it, the swap stands: that piece is active, the other is held, and hold stays used until the next
+    lock.
+  - Lock-out: the events are `PieceLocked`, `BoardReset`, `Spawned`. The locked piece is counted once
+    and leaves with the board. No rows are cleared or counted, and there is no `TSpin` or
+    `LinesCleared`, even if rows were full (hard drop and soft drop points stay). A Zen lock-out is a
+    lock, so hold is available again afterwards, as after every lock.
 
 ## 18. Not in v1
 
-ZEN rules and replays are separate issues and are not part of the engine described
-above.
+Replays are a separate issue and are not part of the engine described above.

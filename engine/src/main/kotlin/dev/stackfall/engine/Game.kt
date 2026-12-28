@@ -14,7 +14,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     private var randomizer = BagRandomizer(config.seed)
     private var queue = PieceQueue(randomizer, config.previewSize)
     private val holdSlot = HoldSlot()
-    private val scoring = Scoring(config.startLevel, levelLocked = config.mode == GameMode.SPRINT)
+    private val scoring = Scoring(config.startLevel, levelLocked = config.mode != GameMode.MARATHON)
     private val lockDelay = LockDelay(config.lockDelayMs, config.maxLockResets)
     private val autoShift = AutoShift(config.dasMs, config.arrMs)
     private var softDropHeld = false
@@ -259,7 +259,8 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
 
     /**
      * Locks the active piece, clears full rows, scores, and spawns the next piece (ENGINE.md 14.4). A
-     * lock that reaches the Sprint goal ends the game instead, even if it would also top out.
+     * lock that reaches the Sprint goal ends the game instead, even if it would also top out. A Zen lock-out
+     * clears the board, with the locked piece on it, and no line is cleared or scored.
      */
     private fun lockActive() {
         val piece = piece()
@@ -270,7 +271,13 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         val rows = board.fullRows()
         val goalReached = config.mode == GameMode.SPRINT && scoring.lines + rows.size >= config.sprintGoal
         if (!goalReached && Spawner.isLockOut(piece.cells())) {
-            gameOver(GameOverReason.LOCK_OUT)
+            if (config.mode != GameMode.ZEN) {
+                gameOver(GameOverReason.LOCK_OUT)
+                return
+            }
+            resetBoard()
+            holdSlot.onPieceLocked()
+            spawnNext(queue.take())
             return
         }
         if (tSpin != TSpinKind.NONE) events += GameEvent.TSpin(tSpin, rows.size)
@@ -285,13 +292,18 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         if (goalReached) gameOver(GameOverReason.GOAL_REACHED) else spawnNext(queue.take())
     }
 
-    /** Spawns [type] at its spawn position, or ends the game if it does not fit (ENGINE.md 14.4). */
+    /**
+     * Spawns [type] at its spawn position (ENGINE.md 14.4). If it does not fit, the game ends, except a
+     * Zen game, which clears the board and spawns it there.
+     */
     private fun spawnNext(type: PieceType) {
         val piece = Spawner.spawn(type)
         if (!board.canPlace(piece)) {
-            active = null
-            gameOver(GameOverReason.BLOCK_OUT)
-            return
+            if (config.mode != GameMode.ZEN) {
+                gameOver(GameOverReason.BLOCK_OUT)
+                return
+            }
+            resetBoard()
         }
         active = piece
         lowestY = piece.y
@@ -300,6 +312,13 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         gravityAccumulator = 0.0
         lockDelay.onNewPiece()
         events += GameEvent.Spawned(type)
+    }
+
+    /** Empties the well of a Zen game that would have topped out (ENGINE.md section 17). */
+    private fun resetBoard() {
+        board = Board.empty()
+        scoring.endCombo()
+        events += GameEvent.BoardReset
     }
 
     private fun gameOver(reason: GameOverReason) {

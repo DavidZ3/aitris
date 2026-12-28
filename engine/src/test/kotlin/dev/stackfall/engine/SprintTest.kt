@@ -10,20 +10,11 @@ import kotlin.test.assertTrue
 /** Sprint mode (ENGINE.md section 17). Seed 42 deals I, O, J first. */
 class SprintTest {
 
-    private val moveRight = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
-
     /** Turns the I piece upright and carries it to column 9. */
     private val aimAtColumnNine = listOf(Input.RotateCw) + List(4) { moveRight }.flatten()
 
-    private val quadKeys = aimAtColumnNine + Input.HardDrop
-
     /** The bottom four rows lack only column 9. */
-    private val quadBoard = Board.fromText(List(4) { "#########." }.joinToString("\n"))
-
-    /** Two rows that the O piece completes, on top of the four rows of [quadBoard]. */
-    private val doubleThenQuadBoard = Board.fromText(
-        (List(2) { "####..####" } + List(4) { "#########." }).joinToString("\n"),
-    )
+    private val quadBoard = Board.fromText(rowsOpenOnTheRight(4).joinToString("\n"))
 
     private fun sprint(goal: Int, board: Board = quadBoard, startLevel: Int = 1): Game {
         val config = GameConfig(seed = 42, startLevel = startLevel, mode = GameMode.SPRINT, sprintGoal = goal)
@@ -140,7 +131,7 @@ class SprintTest {
 
     @Test
     fun theGoalCountsTheLinesOfEveryLock() {
-        val game = sprint(goal = 6, board = doubleThenQuadBoard)
+        val game = sprint(goal = 6, board = doubleThenQuadBoard())
         val first = clearTheDouble(game)
         assertTrue(first.none { it is GameEvent.GameOver })
         assertEquals(2, game.snapshot().lines)
@@ -188,7 +179,7 @@ class SprintTest {
 
     @Test
     fun aLevelUpNeverHappensInSprintEvenAcrossALevelBoundary() {
-        val game = sprint(goal = 40, board = doubleThenQuadBoard, startLevel = 3)
+        val game = sprint(goal = 40, board = doubleThenQuadBoard(), startLevel = 3)
         val saved = game.apply { pause() }.save()
         val restored = Game.restore(saved.copy(lines = 19))
         restored.resume()
@@ -209,8 +200,7 @@ class SprintTest {
     @Test
     fun theSpawnThatWouldBlockOutDoesNotHappenOnceTheGoalIsReached() {
         // After the quad, the two blocks at rows 22 and 23 sit where the O spawns (rows 18 and 19).
-        val rows = List(2) { "....##...." } + List(18) { ".........." } + List(4) { "#########." }
-        val board = Board.fromText(rows.joinToString("\n"))
+        val board = quadThenBlockOutBoard()
 
         val short = sprint(goal = 5, board = board)
         assertEnded(short, short.tick(0, quadKeys).events, GameOverReason.BLOCK_OUT)
@@ -220,26 +210,9 @@ class SprintTest {
         assertEnded(game, events, GameOverReason.GOAL_REACHED)
     }
 
-    /**
-     * A Sprint game with a flat I resting above the visible area, in the gap of row 20, so that dropping
-     * it locks out and clears one line.
-     */
-    private fun aboutToLockOut(config: GameConfig): Game {
-        val start = Game(config)
-        start.start()
-        start.pause()
-        val rows = List(19) { ".........." } + "###....###" + "###.#.####" + List(19) { ".........." }
-        val saved = start.save().copy(
-            boardText = rows.joinToString("\n"),
-            active = ActivePiece(PieceType.I, Rotation.SPAWN, 3, 18),
-            lowestY = 18,
-        )
-        return Game.restore(saved).also { it.resume() }
-    }
-
     @Test
     fun theGoalWinsOverALockOutOnTheSameLock() {
-        val game = aboutToLockOut(GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 1))
+        val game = aboutToLockOutOnFullRow(GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 1))
 
         val events = game.tick(0, listOf(Input.HardDrop)).events
 
@@ -262,7 +235,7 @@ class SprintTest {
             GameConfig(seed = 42, sprintGoal = 1),
         )
         for (config in configs) {
-            val game = aboutToLockOut(config)
+            val game = aboutToLockOutOnFullRow(config)
             val events = game.tick(0, listOf(Input.HardDrop)).events
             assertEnded(game, events, GameOverReason.LOCK_OUT)
             assertTrue(events.none { it is GameEvent.LinesCleared })
@@ -303,7 +276,7 @@ class SprintTest {
 
     @Test
     fun aRestoredSprintGameStillEndsAtItsGoal() {
-        val original = sprint(goal = 6, board = doubleThenQuadBoard, startLevel = 2)
+        val original = sprint(goal = 6, board = doubleThenQuadBoard(), startLevel = 2)
         clearTheDouble(original)
         original.tick(700)
         original.pause()
@@ -319,13 +292,6 @@ class SprintTest {
 
         assertEnded(restored, actual.events, GameOverReason.GOAL_REACHED)
         assertEquals(expected, actual)
-    }
-
-    @Test
-    fun zenCannotBeConfiguredYet() {
-        val error = assertFailsWith<IllegalArgumentException> { GameConfig(seed = 1, mode = GameMode.ZEN) }
-        assertTrue("ZEN" in error.message.orEmpty() && "#50" in error.message.orEmpty())
-        assertFailsWith<IllegalArgumentException> { GameConfig(seed = 1).copy(mode = GameMode.ZEN) }
     }
 
     @Test

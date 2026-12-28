@@ -24,7 +24,8 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
 
 - **Play Store (internal testing track).** Automatic updates and crash reports in Play Console;
   needs a developer account, an upload key, policy compliance and review time (#47 dropped).
-- **Signed release APKs with a private upload key** (#44 implemented the config, #46 and #56 dropped).
+- **Signed release APKs with a private upload key** (#44 implemented the config, #46 and #56 dropped,
+  #145 removed it).
   Smaller, R8-optimized builds; a secret to manage in CI and no benefit for one user.
 - **Firebase App Distribution.** Update notifications and tester management; adds Google services
   and an account.
@@ -46,5 +47,4 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
 - The shipped build is a debug build: not minified, debuggable, slower than a release build.
 - `versionCode` stays 1, so the phone cannot show which commit is installed; #143 proposes a build SHA
   and a run-number version code.
-- The release build type with R8 and optional upload-key signing remains in `app/build.gradle.kts`
-  and README.md although nothing uses it; CI does not build it, so it can rot unnoticed.
+- The release build type is at the Android defaults (unsigned, no R8). Nothing builds it.

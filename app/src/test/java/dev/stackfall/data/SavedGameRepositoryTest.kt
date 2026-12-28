@@ -13,6 +13,7 @@ import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameOverReason
+import dev.stackfall.engine.GameStats
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
@@ -114,6 +115,7 @@ class SavedGameRepositoryTest {
             lockResets = 1,
             lastActionWasRotation = true,
             lastKickIndex = 3,
+            stats = GameStats(pieces = 5, singles = 4, doubles = 3, triples = 2, quads = 1),
         )
     }
 
@@ -404,7 +406,8 @@ class SavedGameRepositoryTest {
           "gravityAccumulator": 0.625,
           "lowestY": 6,
           "lockTimerMs": 250,
-          "lockResets": 1
+          "lockResets": 1,
+          "stats": {"pieces": 5, "singles": 4, "doubles": 3, "triples": 2, "quads": 1}
         }
     """.trimIndent()
 
@@ -441,6 +444,7 @@ class SavedGameRepositoryTest {
                 "config", "boardText", "active", "hold", "holdAvailable", "preview", "bagRemaining",
                 "rngState", "score", "lines", "level", "combo", "backToBack", "elapsedMs",
                 "gravityAccumulator", "lowestY", "lockTimerMs", "lockResets", "lastActionWasRotation", "lastKickIndex",
+                "stats",
             ),
             root.keys,
         )
@@ -450,6 +454,11 @@ class SavedGameRepositoryTest {
                 "previewSize",
             ),
             root.getValue("config").jsonObject.keys,
+        )
+        val stats = root.getValue("stats").jsonObject
+        assertEquals(
+            mapOf("pieces" to "5", "singles" to "4", "doubles" to "3", "triples" to "2", "quads" to "1"),
+            stats.mapValues { it.value.jsonPrimitive.content },
         )
         val active: JsonObject = root.getValue("active").jsonObject
         assertEquals(setOf("type", "rotation", "x", "y"), active.keys)
@@ -690,5 +699,25 @@ class SavedGameRepositoryTest {
         assertNull(decodeSavedGame(stored))
         assertFalse(repository.hasSavedGame.first())
         assertNull(repository.load())
+    }
+
+    @Test
+    fun goldenJsonWrittenBeforeStatsDecodesWithEveryCounterZero() {
+        val old = goldenJson().replace(Regex(",\\s*\"stats\": \\{[^}]*\\}"), "")
+        assertFalse("stats" in old)
+
+        val decoded = assertNotNull(decodeSavedGame(old))
+
+        assertEquals(GameStats(0, 0, 0, 0, 0), decoded.stats)
+        assertEquals(23, decoded.lines)
+    }
+
+    @Test
+    fun decodeRejectsEachNegativeStatsCounter() {
+        assertDecodeRejects { it.copy(stats = it.stats.copy(pieces = -1)) }
+        assertDecodeRejects { it.copy(stats = it.stats.copy(singles = -1)) }
+        assertDecodeRejects { it.copy(stats = it.stats.copy(doubles = -1)) }
+        assertDecodeRejects { it.copy(stats = it.stats.copy(triples = -1)) }
+        assertDecodeRejects { it.copy(stats = it.stats.copy(quads = -1)) }
     }
 }

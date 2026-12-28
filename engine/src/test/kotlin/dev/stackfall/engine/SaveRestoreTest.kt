@@ -999,4 +999,30 @@ class SaveRestoreTest {
         restored.resume()
         assertTrue(restored.tick(1).events.any { it is GameEvent.PieceLocked })
     }
+
+    private val distinctStats = GameStats(pieces = 5, singles = 4, doubles = 3, triples = 2, quads = 1)
+
+    @Test
+    fun saveKeepsEveryStatsCounter() {
+        val restored = Game.restore(validSaved().copy(stats = distinctStats))
+
+        assertEquals(distinctStats, restored.snapshot().stats)
+        assertEquals(distinctStats, restored.save().stats)
+        restored.resume()
+        assertEquals(distinctStats.copy(pieces = 6), restored.tick(0, listOf(Input.HardDrop)).snapshot.stats)
+    }
+
+    @Test
+    fun restoreRejectsEachNegativeStatsCounter() {
+        assertRejected(validSaved().copy(stats = distinctStats.copy(pieces = -1)))
+        assertRejected(validSaved().copy(stats = distinctStats.copy(singles = -1)))
+        assertRejected(validSaved().copy(stats = distinctStats.copy(doubles = -1)))
+        assertRejected(validSaved().copy(stats = distinctStats.copy(triples = -1)))
+        assertRejected(validSaved().copy(stats = distinctStats.copy(quads = -1)))
+    }
+
+    @Test
+    fun restoreAcceptsZeroStatsOnAGameThatHasLines() {
+        assertRestoresAndTicks(validSaved().copy(lines = 12, stats = GameStats()))
+    }
 }

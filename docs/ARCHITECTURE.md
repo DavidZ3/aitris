@@ -334,7 +334,6 @@ Notes:
 | Instrumented tests only run locally on shared emulators; CI compiles them but cannot catch a UI regression | `ci.yml` | Accepted (ADR 0013) |
 | Three repositories implement "wrong type falls back to default" three ways (`asMap()` lookup by name, `as?` cast, `ClassCastException` catch) | `data/*Repository.kt` | Minor; unify when next touched |
 | Gesture rules are tuned on synthetic traces at one sensitivity (ADR 0006). #158 scales six thresholds, so the figures must be measured again for its other levels | `input/GestureController.kt` | #158 |
-| README.md calls the repository private, which was not true at review time (it was public; ADR 0014 records what visibility means for the committed debug key) | `README.md` | Not filed |
 
 ## 11. Where the code is going
 
@@ -347,8 +346,8 @@ or `StackfallNavHost.kt` run one at a time.
 4. #114 flash on the frame clock -> #159 resume countdown. #141 (recomposition) after #114, and before
    the Sprint timer if possible. #158 sensitivity after #36. #39 sounds after #36, in `feedback` only.
 5. Modes. Engine first, in this order: #186 Sprint -> #189 piece and clear counters -> #192 Zen rules.
-   They also touch the app: #186 and #189 change `data/SavedGameRepository.kt`, and #192 app code and a
-   test. The app parts follow #142: #49 Sprint -> #50 Zen -> #160 daily challenge and #53 statistics.
+   They also touch the app: #186 and #189 change `data/SavedGameRepository.kt`, and #192 its
+   round-trip test. The app parts follow #142: #49 Sprint -> #50 Zen -> #160 daily challenge and #53 statistics.
 
 Design positions behind that order:
 

@@ -22,7 +22,6 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -135,6 +134,7 @@ class SettingsScreenTest {
         composeRule.setContent {
             if (shown) SettingsScreen(onBack = {}, repository = repository)
         }
+        if (store.readGate.isCompleted) waitForSwitches()
     }
 
     private fun showScreenAt(width: Int, height: Int, fontScale: Float = 1f) {
@@ -146,6 +146,35 @@ class SettingsScreenTest {
                 }
             }
         }
+        waitForSwitches()
+    }
+
+    /**
+     * Waits until the four switches are there. The settings load on an IO thread, which Compose
+     * idling does not wait for.
+     */
+    private fun waitForSwitches() {
+        composeRule.waitUntil(TIMEOUT_MILLIS) {
+            composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size == SWITCH_LABELS.size
+        }
+    }
+
+    private fun assertShown(expected: GameSettings) {
+        val values = listOf(expected.haptics, expected.sound, expected.music, expected.ghost)
+        SWITCH_LABELS.zip(values).forEach { (label, on) ->
+            if (on) row(label).assertIsOn() else row(label).assertIsOff()
+        }
+    }
+
+    /**
+     * Waits until the switches show [expected]. A write can be in the file before the screen has
+     * been told that it ended.
+     */
+    private fun waitForShown(expected: GameSettings) {
+        runCatching {
+            composeRule.waitUntil(TIMEOUT_MILLIS) { runCatching { assertShown(expected) }.isSuccess }
+        }
+        assertShown(expected)
     }
 
     private fun waitForSaved(expected: GameSettings) {
@@ -195,9 +224,7 @@ class SettingsScreenTest {
         assertNoSettingShown()
 
         store.readGate.complete(Unit)
-        composeRule.waitUntil(TIMEOUT_MILLIS) {
-            composeRule.onAllNodesWithText("Haptics").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForSwitches()
         row("Haptics").assertIsOff()
         row("Sound").assertIsOn()
     }
@@ -234,11 +261,11 @@ class SettingsScreenTest {
         SWITCH_LABELS.forEachIndexed { index, label ->
             row(label).performClick()
             waitForSaved(changes[index](GameSettings()))
-            row(label).assertIsOff()
+            waitForShown(changes[index](GameSettings()))
 
             composeRule.onNodeWithTag(switchTag(label), useUnmergedTree = true).performClick()
             waitForSaved(GameSettings())
-            row(label).assertIsOn()
+            waitForShown(GameSettings())
         }
     }
 
@@ -255,8 +282,7 @@ class SettingsScreenTest {
         (0..2).forEach { finishWrite(it) }
 
         waitForSaved(GameSettings(music = false))
-        row("Sound").assertIsOn()
-        row("Music").assertIsOff()
+        waitForShown(GameSettings(music = false))
     }
 
     @Test
@@ -286,8 +312,7 @@ class SettingsScreenTest {
         finishWrite(1)
 
         waitForSaved(GameSettings(sound = false, music = false))
-        row("Sound").assertIsOff()
-        row("Music").assertIsOff()
+        waitForShown(GameSettings(sound = false, music = false))
     }
 
     @Test
@@ -303,7 +328,7 @@ class SettingsScreenTest {
         store.failWrites = false
         row("Sound").performClick()
         waitForSaved(GameSettings(sound = false))
-        row("Sound").assertIsOff()
+        waitForShown(GameSettings(sound = false))
     }
 
     @Test
@@ -318,8 +343,7 @@ class SettingsScreenTest {
         finishWrite(1)
 
         waitForSaved(GameSettings(music = false))
-        row("Sound").assertIsOn()
-        row("Music").assertIsOff()
+        waitForShown(GameSettings(music = false))
     }
 
     @Test
@@ -334,7 +358,7 @@ class SettingsScreenTest {
         finishWrite(2)
 
         waitForSaved(GameSettings(sound = false))
-        row("Sound").assertIsOff()
+        waitForShown(GameSettings(sound = false))
     }
 
     @Test
@@ -345,11 +369,11 @@ class SettingsScreenTest {
         row("Music").performClick()
 
         finishWrite(0)
+        waitForSaved(GameSettings(sound = false))
         finishWrite(1, succeeds = false)
 
-        waitForSaved(GameSettings(sound = false))
-        row("Sound").assertIsOff()
-        row("Music").assertIsOn()
+        waitForShown(GameSettings(sound = false))
+        assertEquals(GameSettings(sound = false), saved())
     }
 
     @Test
@@ -362,13 +386,14 @@ class SettingsScreenTest {
             val overDamaged = SettingsRepository(context.damagedStore)
             composeRule.setContent { SettingsScreen(onBack = {}, repository = overDamaged) }
 
+            waitForSwitches()
             row("Sound").assertIsOn().performClick()
 
             composeRule.waitUntil(TIMEOUT_MILLIS) {
                 val read = runBlocking { withTimeout(TIMEOUT_MILLIS) { overDamaged.settings.first() } }
                 read == GameSettings(sound = false)
             }
-            row("Sound").assertIsOff()
+            waitForShown(GameSettings(sound = false))
         } finally {
             damaged.delete()
         }
@@ -477,9 +502,7 @@ class SettingsScreenTest {
                 }
             }
             composeRule.setContent { SettingsScreen(onBack = {}) }
-            composeRule.waitUntil(TIMEOUT_MILLIS) {
-                composeRule.onAllNodesWithText("Haptics").fetchSemanticsNodes().isNotEmpty()
-            }
+            waitForSwitches()
             row("Haptics").assertIsOff().performClick()
 
             composeRule.waitUntil(TIMEOUT_MILLIS) {

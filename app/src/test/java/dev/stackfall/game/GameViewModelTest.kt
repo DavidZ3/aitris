@@ -19,11 +19,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -674,6 +676,19 @@ class GameViewModelTest {
         }
 
         assertEquals("bug", failure.message)
+    }
+
+    @Test
+    fun aCancelledSubmitIsNotSwallowed() {
+        val gate = CompletableDeferred<Unit>()
+        val vm = newViewModel(FakeStore(gate = gate, failure = CancellationException("stopped")))
+        vm.playToGameOver()
+        val save = vm.viewModelScope.coroutineContext.job.children.single()
+
+        gate.complete(Unit)
+
+        assertTrue(save.isCompleted)
+        assertTrue(save.isCancelled)
     }
 
     @Test

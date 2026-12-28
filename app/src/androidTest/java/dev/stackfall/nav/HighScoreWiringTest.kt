@@ -1,7 +1,11 @@
 package dev.stackfall.nav
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.edit
@@ -11,14 +15,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
-import dev.stackfall.data.HighScoreRepository
 import dev.stackfall.data.dataStore
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.game.GameViewModel
 import dev.stackfall.isPlayfieldShown
 import dev.stackfall.startGameFromMenu
-import kotlinx.coroutines.flow.first
+import dev.stackfall.ui.scores.SCORE_ROW_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,7 +38,7 @@ private const val OPENED_MS = 1_000L
 
 private const val SAVE_TIMEOUT_MS = 5_000L
 
-/** The GAME route saves into the app's real high score table. */
+/** The GAME route saves into the app's real high score table, which the High scores screen shows. */
 @RunWith(AndroidJUnit4::class)
 class HighScoreWiringTest {
     @get:Rule
@@ -81,10 +84,11 @@ class HighScoreWiringTest {
         composeRule.onNodeWithText("High scores").performClick()
         settle()
 
-        val repository = HighScoreRepository(composeRule.activity.applicationContext.dataStore)
-        val saved = runBlocking { repository.scores.first() }
-        assertEquals(listOf(viewModel.state.value.score), saved.map { it.score })
-        assertEquals(Routes.SCORES, composeRule.runOnUiThread { navController.currentDestination?.route })
+        composeRule.advanceFramesUntil("a score row") {
+            composeRule.onAllNodesWithTag(SCORE_ROW_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(1)
+        composeRule.onNodeWithTag(SCORE_ROW_TAG).assertTextContains(viewModel.state.value.score.toString())
     }
 
     private fun settle() {

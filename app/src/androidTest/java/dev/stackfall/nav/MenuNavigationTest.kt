@@ -2,6 +2,8 @@ package dev.stackfall.nav
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -206,6 +208,21 @@ class MenuNavigationTest {
         doubleTap("Settings")
 
         assertOpenedOnce(Routes.SETTINGS)
+    }
+
+    @Test
+    fun doubleTapQuitToMenuKeepsMenuAndOneBackLeavesApp() {
+        openAndSettle("Play", Routes.GAME)
+        composeRule.onNodeWithContentDescription("Pause").performClick()
+        composeRule.advanceFramesUntil("the pause overlay") {
+            composeRule.onAllNodesWithText("Quit to menu").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        doubleTap("Quit to menu")
+
+        assertMenuSurvived()
+        pressSystemBack()
+        composeRule.advanceFramesUntil("the activity to finish") { isActivityFinishing() }
     }
 
     @Test

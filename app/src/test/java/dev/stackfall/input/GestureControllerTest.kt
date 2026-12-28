@@ -419,13 +419,13 @@ class GestureControllerTest {
     @Test
     fun speedBeforeThePivotDoesNotCountTowardTheDrop() {
         val c = controller()
-        assertEquals(RIGHT + RIGHT, c.onDown(100f, 500f, 0) + c.onMove(158f, 560f, 40))
-        val out = c.onMove(158f, 562f, 50) +
-            c.onMove(158f, 576f, 90) +
-            c.onMove(158f, 590f, 130) +
-            c.onMove(158f, 604f, 170) +
-            c.onMove(158f, 618f, 210) +
-            c.onUp(158f, 632f, 250)
+        assertEquals(RIGHT + RIGHT, c.onDown(100f, 500f, 0) + c.onMove(158f, 540f, 40))
+        val out = c.onMove(158f, 542f, 50) +
+            c.onMove(158f, 556f, 90) +
+            c.onMove(158f, 570f, 130) +
+            c.onMove(158f, 584f, 170) +
+            c.onMove(158f, 598f, 210) +
+            c.onUp(158f, 612f, 250)
         assertEquals(listOf<Input>(SoftDropPressed, SoftDropReleased), out)
     }
 

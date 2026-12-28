@@ -32,7 +32,8 @@ inputs: `tick(dtMs, inputs)` and `GameConfig.seed`. ENGINE.md section 1 forbids 
 
 - The engine suite (`engine/src/test`, 391 `@Test` methods at `a773162`) runs on the JVM in seconds,
   with golden values from the spec, text fixtures (`Board.fromText`) and replay tests
-  (`GameInputTest.goldenReplayMatchesReferenceModel`, `replayIsDeterministic`).
+  (`replayIsDeterministic`; `GameInputTest.characterizationReplayIsStable` guards one recorded script
+  against behaviour changes).
 - Save/restore can promise an identical continuation (ENGINE.md 15, `SaveRestoreTest`).
 - The module boundary enforces "no Android"; the other bans (coroutines, `kotlin.random`, wall
   clock) are enforced only by review.

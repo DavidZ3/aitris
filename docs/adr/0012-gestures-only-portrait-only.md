@@ -22,6 +22,8 @@ methods and orientations multiplies layouts, settings and tests.
 - The status and navigation bars are hidden while the game screen is shown, and come back on every
   other screen (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; `HideSystemBars.kt`, #117). The board nearly
   reaches the screen edges, where a sideways drag triggered Android's back gesture and left the game.
+  The gesture area also keeps `systemGestureExclusion()` (`GameScreen.kt`), which covers a second
+  swipe made while the bars are showing (APP.md section 6).
 
 ## Alternatives considered
 

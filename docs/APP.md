@@ -502,7 +502,7 @@ double tap does nothing. A game route shows only the background until the stored
 so a game never starts with settings that change a moment later.
 
 **Continue.** The menu shows "Continue" above "Play" while `graph.hasSavedGame` is true, and no
-such button until the store has answered. "Continue" opens `GAME_CONTINUE`, which loads the saved
+such button until the store has answered. The place of the button stays free above "Play" also while there is nothing to continue (empty, with nothing to tap or to read out), so that neither the other buttons nor the title move when it appears. "Continue" opens `GAME_CONTINUE`, which loads the saved
 game once, draws only the background while loading, and then shows it paused; when there turns out
 to be none, it starts a new game. "Play" calls `graph.records.onAbandoned()`, not cancellable, and
 then navigates. "Quit to menu" keeps the saved game.

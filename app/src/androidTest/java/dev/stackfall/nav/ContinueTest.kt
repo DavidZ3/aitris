@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -247,10 +248,11 @@ class ContinueTest {
         showApp()
 
         assertNoContinueAfterAWhile()
-        composeRule.onNodeWithText("Play").assertExists()
+        val before = otherMenuBounds()
 
         store.readGate.complete(Unit)
         awaitContinue()
+        assertEquals("nothing else on the menu should move", before, otherMenuBounds())
         val continueButton = composeRule.onNodeWithText("Continue").fetchSemanticsNode().boundsInRoot
         val playButton = composeRule.onNodeWithText("Play").fetchSemanticsNode().boundsInRoot
         assertTrue("Continue should stand above Play", continueButton.bottom <= playButton.top)
@@ -494,6 +496,11 @@ class ContinueTest {
     private fun assertNoContinueAfterAWhile() {
         passTime()
         assertEquals(0, count("Continue"))
+    }
+
+    /** Where the title and the buttons other than "Continue" are. */
+    private fun otherMenuBounds(): List<Rect> = listOf("Stackfall", "Play", "High scores", "Settings").map {
+        composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
     }
 
     /** Lets [HELD_MS] of real time pass, with frames. */

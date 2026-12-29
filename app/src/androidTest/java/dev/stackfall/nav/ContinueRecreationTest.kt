@@ -6,7 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.MainActivity
-import dev.stackfall.awaitSystemBars
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.data.SavedGameRepository
 import dev.stackfall.data.dataStore
 import dev.stackfall.engine.Game
@@ -58,7 +58,7 @@ class ContinueRecreationTest {
     @Test
     fun aRunningGameIsStillThereAndPausedAfterTheActivityIsRecreated() {
         continueAndAwaitPause()
-        composeRule.awaitSystemBars(composeRule.activity, visible = false)
+        composeRule.awaitFullScreen(composeRule.activity)
         composeRule.onNodeWithText("Resume").performClick()
         await("a running game") { !shows("Resume") }
 

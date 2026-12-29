@@ -85,7 +85,7 @@ class StoredGameRecordsTest {
     @Test
     fun aMarathonGameThatLocksOutSubmitsItsResultToo() = runTest {
         val store = FakeStore(rank = 3)
-        val records = StoredGameRecords(store, now = { 987_654L })
+        val records = StoredGameRecords(store, FakeSavedGames(), now = { 987_654L })
 
         val summary = records.onGameOver(marathon, final(), GameOverReason.LOCK_OUT)
 
@@ -97,7 +97,7 @@ class StoredGameRecordsTest {
     fun eachRecordIsStampedWithTheTimeAtWhichItIsMade() = runTest {
         val store = FakeStore()
         var time = 1L
-        val records = StoredGameRecords(store, now = { time })
+        val records = StoredGameRecords(store, FakeSavedGames(), now = { time })
 
         time = 100L
         records.marathonOver()
@@ -482,10 +482,12 @@ class StoredGameRecordsTest {
         gate.complete(Unit)
         val later = async { graph.records.onAbandoned() }
         runCurrent()
-
-        assertTrue(later.isCompleted)
+        val completed = later.isCompleted
+        // Gives the collector its turns before the assertion: a lock it held would hang the test.
         collector.cancel()
         menu.runQueued()
+
+        assertTrue(completed)
     }
 
     @Test

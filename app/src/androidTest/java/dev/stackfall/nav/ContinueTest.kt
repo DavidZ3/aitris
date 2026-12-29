@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.awaitSystemBars
 import dev.stackfall.data.AppGraph
 import dev.stackfall.data.GameSettings
@@ -404,7 +405,7 @@ class ContinueTest {
 
     private fun awaitGame() {
         await("the playfield") { composeRule.isPlayfieldShown() }
-        composeRule.awaitSystemBars(composeRule.activity, visible = false)
+        composeRule.awaitFullScreen(composeRule.activity)
         composeRule.mainClock.advanceTimeByFrame()
     }
 

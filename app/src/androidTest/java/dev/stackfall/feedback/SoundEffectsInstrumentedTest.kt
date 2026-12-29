@@ -62,9 +62,9 @@ class SoundEffectsInstrumentedTest {
 
     @Test
     fun playingAnEffectTakesNoAudioFocus() {
+        val before = focusEntries()
         val sounds = loadedSounds()
         try {
-            val before = focusEntries()
             onMain { sounds.onEvent(events.last()) }
             assertEquals(before, focusEntries())
         } finally {

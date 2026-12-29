@@ -21,14 +21,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.MainActivity
 import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameConfig
@@ -59,9 +57,6 @@ private const val OPENED_MS = 1_000L
 
 /** Longer than a double tap, after which the board takes touches again. */
 private const val AFTER_DOUBLE_TAP_MS = 500L
-
-/** Real time the window may take to get focus and lose its system bars on a loaded emulator. */
-private const val FULL_SCREEN_TIMEOUT_MS = 10_000L
 
 /** Late in a double tap, and still inside it: the board must be closed. */
 private const val SECOND_TAP_MS = 250L
@@ -216,9 +211,9 @@ class PauseScreenTest {
                 )
             }
         }
-        // The bars hide once the window has focus, which takes real time and not test clock time.
-        // That resizes the well, and a resize ends a gesture in progress.
-        composeRule.waitUntil(FULL_SCREEN_TIMEOUT_MS) { isFullScreen() }
+        // The bars hide after the window has focus, which takes real time. That resizes the well, and
+        // the tests start once that is over.
+        composeRule.awaitFullScreen(composeRule.activity)
         composeRule.settle(AFTER_DOUBLE_TAP_MS)
         // An O piece would look the same after a rotation.
         assertNotEquals(PieceType.O, checkNotNull(state().active).type)
@@ -506,13 +501,6 @@ class PauseScreenTest {
 
     private fun cellWidth(): Float =
         composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().size.width / 10f
-
-    private fun isFullScreen(): Boolean = composeRule.runOnUiThread {
-        val window = composeRule.activity.window
-        val insets = ViewCompat.getRootWindowInsets(window.decorView)
-        composeRule.activity.hasWindowFocus() &&
-            insets?.getInsets(WindowInsetsCompat.Type.systemBars()) == Insets.NONE
-    }
 
     private fun keepsScreenOn(): Boolean =
         composeRule.runOnUiThread { composeRule.activity.window.decorView.anyKeepsScreenOn() }

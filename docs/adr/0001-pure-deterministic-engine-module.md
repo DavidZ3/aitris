@@ -30,7 +30,7 @@ inputs: `tick(dtMs, inputs)` and `GameConfig.seed`. ENGINE.md section 1 forbids 
 
 ## Consequences
 
-- The engine suite (`engine/src/test`, 391 `@Test` methods at `a773162`) runs on the JVM in seconds,
+- The engine suite (`engine/src/test`, 440 tests at `fa01021`) runs on the JVM in seconds,
   with golden values from the spec, text fixtures (`Board.fromText`) and replay tests
   (`replayIsDeterministic`; `GameInputTest.characterizationReplayIsStable` guards one recorded script
   against behaviour changes).

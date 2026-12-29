@@ -27,8 +27,9 @@ import org.junit.runner.RunWith
 
 /**
  * Tests [gameGestures] on its own, in a plain Box, so the cell size and the area size can be set
- * directly. Covers the measurement guard, the restart when the cell size changes, the release of
- * a cancelled gesture, and the rule that only the first pointer counts. See APP.md section 8.
+ * directly. Covers the measurement guard, the release of a cancelled gesture, and the rule that
+ * only the first pointer counts. What a resize does is in GestureModifierTest. See APP.md
+ * section 8.
  */
 @RunWith(AndroidJUnit4::class)
 class GameGesturesModifierTest {
@@ -75,26 +76,6 @@ class GameGesturesModifierTest {
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
         assertEquals(emptyList<Input>(), recorded)
-    }
-
-    @Test
-    fun cancelledGestureReleasesHeldSoftDrop() {
-        setHost(width = HOST_WIDTH)
-        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
-        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
-
-        composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
-            down(center)
-            moveTo(center + Offset(0f, CELL_PX * 3f), delayMillis = 16)
-        }
-        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
-        assertEquals(listOf(Input.SoftDropPressed), recorded)
-
-        // Changing the cell size restarts the pointer input while the finger is still down.
-        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX * 2f }
-        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
-
-        assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
     }
 
     @Test
@@ -303,7 +284,7 @@ class GameGesturesModifierTest {
                 Modifier
                     .testTag(HOST_TAG)
                     .size(width = width, height = HOST_HEIGHT)
-                    .gameGestures(cellWidth.floatValue) { recorded += it },
+                    .gameGestures({ cellWidth.floatValue }) { recorded += it },
             )
         }
         composeRule.setContent {

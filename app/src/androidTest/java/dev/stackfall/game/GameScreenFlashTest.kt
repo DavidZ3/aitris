@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
@@ -198,6 +199,8 @@ class GameScreenFlashTest {
 
     private class ClearCounter : GameFeedback {
         val clearedRows = mutableListOf<List<Int>>()
+
+        override fun apply(settings: GameSettings) = Unit
 
         override fun onEvent(event: GameEvent) {
             if (event is GameEvent.LinesCleared) clearedRows += event.rows

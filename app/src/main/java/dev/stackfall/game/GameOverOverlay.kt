@@ -15,18 +15,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.stackfall.data.GameOverSummary
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.ui.theme.Palette
 
 /**
- * Covers the whole game screen after a game: the result, the high score [rank] if the game has one,
+ * Covers the whole game screen after a game: the result, what [summary] adds to it,
  * and the buttons "Play again" and "Menu". Touches beside the buttons stop here, as in
  * [PauseOverlay]. See APP.md section 6.
  */
 @Composable
 fun GameOverOverlay(
     snapshot: GameSnapshot,
-    rank: Int?,
+    summary: GameOverSummary,
     palette: Palette,
     onPlayAgain: () -> Unit,
     onMenu: () -> Unit,
@@ -46,11 +47,20 @@ fun GameOverOverlay(
             Text("Game over", color = palette.text, fontSize = 28.sp)
             Text("${snapshot.score}", color = palette.accent, fontSize = 40.sp)
             Text("Level ${snapshot.level}  ·  ${snapshot.lines} lines", color = palette.textMuted)
-            if (rank != null) {
-                Text("New high score! #$rank", color = palette.accent, fontSize = 18.sp)
-            }
+            SummaryLines(summary, palette)
             Button(onClick = onPlayAgain, modifier = Modifier.width(BUTTON_WIDTH)) { Text("Play again") }
             Button(onClick = onMenu, modifier = Modifier.width(BUTTON_WIDTH)) { Text("Menu") }
+        }
+    }
+}
+
+/** The lines a [summary] adds under the result. A new kind of summary gets its lines here. */
+@Composable
+private fun SummaryLines(summary: GameOverSummary, palette: Palette) {
+    when (summary) {
+        GameOverSummary.None -> Unit
+        is GameOverSummary.Score -> summary.rank?.let {
+            Text("New high score! #$it", color = palette.accent, fontSize = 18.sp)
         }
     }
 }

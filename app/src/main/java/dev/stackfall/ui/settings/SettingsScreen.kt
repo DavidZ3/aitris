@@ -3,25 +3,145 @@ package dev.stackfall.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.stackfall.data.GameSettings
+import dev.stackfall.data.SettingsRepository
+import dev.stackfall.data.dataStore
 import dev.stackfall.ui.theme.DuskPalette
+import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Placeholder for the settings screen; the real screen is built by a later issue. */
+/** Test tag of the switch in the row labelled [label]. */
+internal fun switchTag(label: String): String = "switch $label"
+
+/**
+ * The settings of the game. Each change is saved at once; the game reads them when it starts. Until
+ * the stored settings have loaded, no setting is shown. A change that cannot be written is dropped.
+ * [repository] defaults to the one over the app's DataStore; tests pass their own. See APP.md
+ * sections 9 and 10.
+ */
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
+    val context = LocalContext.current
+    val actualRepository =
+        repository ?: remember { SettingsRepository(context.applicationContext.dataStore) }
+    val settingsFlow = remember(actualRepository) { actualRepository.settings }
+    val stored by settingsFlow.collectAsStateWithLifecycle(initialValue = null as GameSettings?)
+    // While writes are under way the switches show `edited`, so a second tap starts from the first.
+    // It is dropped when the last write ends, stored or failed: the screen then shows what is
+    // stored, and an older failure never undoes a newer tap that is still being written.
+    var edited by remember { mutableStateOf<GameSettings?>(null) }
+    var pendingWrites by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    fun change(
+        edit: GameSettings.() -> GameSettings,
+        write: suspend SettingsRepository.() -> Unit,
+    ) {
+        edited = (edited ?: stored)?.edit()
+        pendingWrites++
+        // Started at once and not cancellable: leaving the screen must not drop the write.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                withContext(NonCancellable) { actualRepository.write() }
+            } catch (ignored: IOException) {
+                // Nothing was stored; dropping `edited` below shows the stored value again.
+            }
+            pendingWrites--
+            if (pendingWrites == 0) edited = null
+        }
+    }
+
     Column(
         Modifier
             .fillMaxSize()
-            .background(DuskPalette.background),
+            .background(DuskPalette.background)
+            .safeDrawingPadding()
+            .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
-        Text("Settings", color = DuskPalette.text)
+        Text("Settings", color = DuskPalette.text, fontSize = 28.sp)
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val shown = edited ?: stored
+            if (shown != null) {
+                SwitchRow("Haptics", shown.haptics) { on ->
+                    change({ copy(haptics = on) }) { setHaptics(on) }
+                }
+                SwitchRow("Sound", shown.sound) { on ->
+                    change({ copy(sound = on) }) { setSound(on) }
+                }
+                SwitchRow("Music", shown.music) { on ->
+                    change({ copy(music = on) }) { setMusic(on) }
+                }
+                SwitchRow("Ghost piece", shown.ghost) { on ->
+                    change({ copy(ghost = on) }) { setGhost(on) }
+                }
+            }
+        }
         TextButton(onClick = onBack) { Text("Back") }
+    }
+}
+
+/** A label with a switch at the end of the row. The whole row toggles. */
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), color = DuskPalette.text, fontSize = 16.sp)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            modifier = Modifier.testTag(switchTag(label)),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = DuskPalette.background,
+                checkedTrackColor = DuskPalette.accent,
+                uncheckedThumbColor = DuskPalette.textMuted,
+                uncheckedTrackColor = DuskPalette.wellBackground,
+                uncheckedBorderColor = DuskPalette.textMuted,
+            ),
+        )
     }
 }

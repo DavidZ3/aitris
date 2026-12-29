@@ -11,8 +11,6 @@ import kotlin.test.assertEquals
 class SettingsTest {
 
     private val removedScheme = stringPreferencesKey("control_scheme")
-    private val dasMs = intPreferencesKey("das_ms")
-    private val arrMs = intPreferencesKey("arr_ms")
     private val haptics = booleanPreferencesKey("haptics")
     private val sound = booleanPreferencesKey("sound")
     private val music = booleanPreferencesKey("music")
@@ -27,82 +25,42 @@ class SettingsTest {
     @Test
     fun defaultsMatchSpecSection10() {
         val settings = mutablePreferencesOf().toGameSettings()
-        assertEquals(170, settings.dasMs)
-        assertEquals(50, settings.arrMs)
         assertEquals(true, settings.haptics)
         assertEquals(true, settings.sound)
         assertEquals(true, settings.music)
         assertEquals(true, settings.ghost)
-        assertEquals(ThemeChoice.DUSK, settings.theme)
-    }
-
-    @Test
-    fun dasAboveMaximumIsClampedToMaximum() {
-        assertEquals(300, preferencesOf(dasMs to 500).toGameSettings().dasMs)
-    }
-
-    @Test
-    fun dasBelowMinimumIsClampedToMinimum() {
-        assertEquals(50, preferencesOf(dasMs to 10).toGameSettings().dasMs)
-    }
-
-    @Test
-    fun dasJustBelowMinimumIsClampedToMinimum() {
-        assertEquals(50, preferencesOf(dasMs to 49).toGameSettings().dasMs)
-    }
-
-    @Test
-    fun dasJustAboveMaximumIsClampedToMaximum() {
-        assertEquals(300, preferencesOf(dasMs to 301).toGameSettings().dasMs)
-    }
-
-    @Test
-    fun dasAtBoundariesIsKept() {
-        assertEquals(50, preferencesOf(dasMs to 50).toGameSettings().dasMs)
-        assertEquals(300, preferencesOf(dasMs to 300).toGameSettings().dasMs)
-    }
-
-    @Test
-    fun arrAboveMaximumIsClampedToMaximum() {
-        assertEquals(100, preferencesOf(arrMs to 200).toGameSettings().arrMs)
-    }
-
-    @Test
-    fun arrBelowMinimumIsClampedToMinimum() {
-        assertEquals(0, preferencesOf(arrMs to -5).toGameSettings().arrMs)
-    }
-
-    @Test
-    fun arrAtBoundariesIsKept() {
-        assertEquals(0, preferencesOf(arrMs to 0).toGameSettings().arrMs)
-        assertEquals(100, preferencesOf(arrMs to 100).toGameSettings().arrMs)
-    }
-
-    @Test
-    fun dasAndArrAreReadFromTheirOwnKeys() {
-        val settings = preferencesOf(dasMs to 120, arrMs to 30).toGameSettings()
-        assertEquals(120, settings.dasMs)
-        assertEquals(30, settings.arrMs)
     }
 
     @Test
     fun storedValueOfTheRemovedSchemeSettingIsIgnored() {
         for (stored in listOf("BUTTONS", "GESTURES", "nonsense")) {
-            val settings = preferencesOf(removedScheme to stored, arrMs to 30).toGameSettings()
-            assertEquals(GameSettings(arrMs = 30), settings)
+            val settings = preferencesOf(removedScheme to stored, sound to false).toGameSettings()
+            assertEquals(GameSettings(sound = false), settings)
         }
         val wrongType = preferencesOf(intPreferencesKey("control_scheme") to 1, ghost to false)
         assertEquals(GameSettings(ghost = false), wrongType.toGameSettings())
     }
 
     @Test
-    fun paperThemeIsRead() {
-        assertEquals(ThemeChoice.PAPER, preferencesOf(theme to "PAPER").toGameSettings().theme)
+    fun storedThemeOfTheRemovedSettingIsIgnored() {
+        assertEquals(GameSettings(), preferencesOf(theme to "PAPER").toGameSettings())
+        assertEquals(GameSettings(), preferencesOf(theme to "nonsense").toGameSettings())
+        assertEquals(GameSettings(), preferencesOf(intPreferencesKey("theme") to 1).toGameSettings())
     }
 
     @Test
-    fun unknownThemeFallsBackToDusk() {
-        assertEquals(ThemeChoice.DUSK, preferencesOf(theme to "nonsense").toGameSettings().theme)
+    fun storedDelayAndSpeedOfTheRemovedSettingsAreIgnored() {
+        val settings = preferencesOf(
+            intPreferencesKey("das_ms") to 120,
+            intPreferencesKey("arr_ms") to 30,
+            sound to false,
+        ).toGameSettings()
+        assertEquals(GameSettings(sound = false), settings)
+        val wrongType = preferencesOf(
+            stringPreferencesKey("das_ms") to "120",
+            stringPreferencesKey("arr_ms") to "30",
+        )
+        assertEquals(GameSettings(), wrongType.toGameSettings())
     }
 
     @Test
@@ -131,42 +89,37 @@ class SettingsTest {
     }
 
     @Test
-    fun stringUnderDasMsGivesDefaultWhileOtherFieldsStillRead() {
+    fun stringUnderSoundGivesDefaultWhileOtherFieldsStillRead() {
         val settings = preferencesOf(
-            stringPreferencesKey("das_ms") to "120",
-            arrMs to 30,
-            sound to false,
+            stringPreferencesKey("sound") to "false",
+            music to false,
         ).toGameSettings()
-        assertEquals(GameSettings(arrMs = 30, sound = false), settings)
+        assertEquals(GameSettings(music = false), settings)
     }
 
     @Test
     fun intUnderHapticsGivesDefaultWhileOtherFieldsStillRead() {
         val settings = preferencesOf(
             intPreferencesKey("haptics") to 0,
-            dasMs to 120,
-            theme to "PAPER",
+            ghost to false,
         ).toGameSettings()
-        assertEquals(GameSettings(dasMs = 120, theme = ThemeChoice.PAPER), settings)
+        assertEquals(GameSettings(ghost = false), settings)
     }
 
     @Test
     fun wrongTypedValueUnderEveryKeyGivesAllDefaults() {
         val settings = preferencesOf(
-            stringPreferencesKey("das_ms") to "120",
-            stringPreferencesKey("arr_ms") to "30",
             intPreferencesKey("haptics") to 0,
             intPreferencesKey("sound") to 0,
             intPreferencesKey("ghost") to 0,
             intPreferencesKey("music") to 0,
-            intPreferencesKey("theme") to 1,
         ).toGameSettings()
         assertEquals(GameSettings(), settings)
     }
 
     @Test
     fun missingKeysGiveDefaultsWhilePresentKeysAreRead() {
-        val settings = preferencesOf(dasMs to 120).toGameSettings()
-        assertEquals(GameSettings(dasMs = 120), settings)
+        val settings = preferencesOf(music to false).toGameSettings()
+        assertEquals(GameSettings(music = false), settings)
     }
 }

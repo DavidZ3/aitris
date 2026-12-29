@@ -403,8 +403,6 @@ Always call it on the application context (`context.applicationContext.dataStore
 
 | Key | Type | Default | Owner |
 |---|---|---|---|
-| `das_ms` | Int, 50..300 | 170 | SettingsRepository |
-| `arr_ms` | Int, 0..100 | 50 | SettingsRepository |
 | `haptics` | Boolean | true | SettingsRepository |
 | `sound` | Boolean | true | SettingsRepository |
 | `music` | Boolean | true | SettingsRepository |
@@ -415,9 +413,10 @@ Always call it on the application context (`context.applicationContext.dataStore
 JSON uses `kotlinx.serialization` (`Json { ignoreUnknownKeys = true }`).
 
 Reading never crashes on bad stored data: a missing key, a value of the wrong type (for example a
-String under `das_ms`), an unknown enum name (matched case-sensitively) or unparseable JSON each
+String under `haptics`), an unknown enum name (matched case-sensitively) or unparseable JSON each
 fall back to that key's default. A read failure of the whole file (`IOException`) is treated as
-empty preferences.
+empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
+in `DataStore.kt`), so that values can be stored again.
 
 ## 11. Navigation
 

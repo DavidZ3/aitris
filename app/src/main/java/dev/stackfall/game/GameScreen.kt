@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
@@ -65,6 +66,7 @@ fun GameScreen(
     val rank by viewModel.gameOverRank.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
+    var flashAgeMs by remember { mutableFloatStateOf(0f) }
     val view = LocalView.current
     val feedback = remember(view) { createFeedback(view) }
     val currentFeedback by rememberUpdatedState(feedback)
@@ -99,10 +101,21 @@ fun GameScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             if (event is GameEvent.LinesCleared) {
-                lineFlash = lineFlashFor(event.rows, System.nanoTime())
+                lineFlash = lineFlashFor(event.rows)
+                flashAgeMs = 0f
             }
             currentFeedback.onEvent(event)
         }
+    }
+
+    // The flash ages on the frame clock, not with new snapshots, so it also fades once the game stops.
+    LaunchedEffect(lineFlash) {
+        if (lineFlash == null) return@LaunchedEffect
+        val startNanos = withFrameNanos { it }
+        do {
+            flashAgeMs = (withFrameNanos { it } - startNanos) / NANOS_PER_MS
+        } while (flashAgeMs < FLASH_MS)
+        lineFlash = null
     }
 
     val screenOn = if (snapshot.status == GameStatus.PLAYING) Modifier.keepScreenOn() else Modifier
@@ -137,6 +150,7 @@ fun GameScreen(
                     snapshot = { snapshot },
                     palette = palette,
                     flash = { lineFlash },
+                    flashAgeMs = { flashAgeMs },
                     modifier = Modifier
                         .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
                         .onSizeChanged { cellPx = it.width / 10f },

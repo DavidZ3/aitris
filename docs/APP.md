@@ -106,6 +106,10 @@ screen leaves composition the loop is cancelled and simulated time stops.
 - Draw order: well background, grid lines (1 px, `gridLine` color, every cell boundary),
   locked cells, ghost piece, active piece, well border (2 dp stroke, `wellBorder`), then the
   line-clear flash (#30) last: white rows, and on a 4-row clear the border again in `accent`.
+- The flash fades over 250 ms of the Compose frame clock, whatever the game does: it also ends
+  while the game is paused or over. `GameScreen` holds the flash and its age, ages them in an
+  effect keyed on the flash, and passes `Playfield` two lambdas, `flash` and `flashAgeMs`, that
+  are read only in the draw lambda. A new clear is a new flash and starts again at age 0.
 - `BlockPainter` (file `BlockPainter.kt`) owns the cell look so every screen draws blocks
   the same way:
   - `fun DrawScope.drawBlock(left: Float, top: Float, size: Float, color: Color)`:

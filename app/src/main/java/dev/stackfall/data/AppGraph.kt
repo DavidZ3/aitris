@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.flow
 
 /** The app's repositories, built once per process. */
 class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::currentTimeMillis) {
+    /** The user's settings. */
+    val settings: SettingsRepository = SettingsRepository(dataStore)
+
     /** The Marathon high score table. */
     val highScores: HighScoreStore = HighScoreRepository(dataStore)
 

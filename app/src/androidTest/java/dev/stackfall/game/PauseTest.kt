@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.MainActivity
 import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameConfig
@@ -520,6 +521,8 @@ class PauseScreenTest {
     private class StatusFeedback : GameFeedback {
         var status: GameStatus? = null
         var releases = 0
+
+        override fun apply(settings: GameSettings) = Unit
 
         override fun onEvent(event: GameEvent) = Unit
 

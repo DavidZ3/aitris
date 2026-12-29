@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.data.GameOverSummary
 import dev.stackfall.data.GameRecords
+import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameOverReason
@@ -172,6 +173,7 @@ class GameOverScreenTest {
     }
 
     private object SilentFeedback : GameFeedback {
+        override fun apply(settings: GameSettings) = Unit
         override fun onEvent(event: GameEvent) = Unit
         override fun update(status: GameStatus, resumed: Boolean) = Unit
         override fun release() = Unit

@@ -112,6 +112,17 @@ class StoredGameRecordsTest {
     }
 
     @Test
+    fun aZenGameSubmitsNothing() = runTest {
+        val store = FakeStore()
+        val zen = GameConfig(seed = 1L, mode = GameMode.ZEN)
+
+        val summary = StoredGameRecords(store).onGameOver(zen, final(), GameOverReason.BLOCK_OUT)
+
+        assertEquals(GameOverSummary.None, summary)
+        assertEquals(emptyList(), store.submitted)
+    }
+
+    @Test
     fun callsWaitForTheWriteBeforeThemAndTakeEffectInOrder() = runTest {
         val gate = CompletableDeferred<Unit>()
         val store = FakeStore(gate = gate)

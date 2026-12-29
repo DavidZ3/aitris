@@ -382,8 +382,11 @@ the state of each branch are in the status issue (#188), not here.
 
 | Piece | Needs | Why |
 |---|---|---|
-| Settings in the game (#36), saved game and Continue (#57) | #142 | Both take their repositories from the planned app graph, and #57 adds to the planned `GameRecords` |
+| Settings in the game (#36) | #142 | The settings store joins the planned app graph |
+| Saved game and Continue (#57) | #142, #36 | It adds to the planned `GameRecords`, and both game routes share the composable that waits for the settings |
+| Touches around the overlays (#205) | #142, #202 | It edits the game over overlay and the gesture area that these two change |
 | Resume countdown (#159) | #114 | Today a line flash freezes when the game stops, so it would stay on the board through the countdown |
+| No recomposition in every frame (#141) | #114 | Both edit how the well reads its state in `GameScreen` |
 | Mode picker and Zen (#50) | #57 | Choosing a mode gives up the saved game, and Zen is left through the pause menu and continued |
 | Sprint records and texts (#49, part 1) | #142 | A Sprint stores a time in place of a score, through `GameRecords` |
 | Sprint timer (#49, part 2) | #141, #50 and part 1 | The timer changes in every frame, so the top bar must not recompose with it. The picker starts the mode |

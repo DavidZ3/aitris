@@ -11,6 +11,7 @@ import dev.stackfall.engine.Input
 import dev.stackfall.engine.SavedGame
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,6 +19,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
@@ -218,6 +220,19 @@ class StoredGameRecordsTest {
         return game.save()
     }
 
+    /** Runs nothing until [runQueued] is called, like a UI dispatcher between two frames. */
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val queued = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            queued.addLast(block)
+        }
+
+        fun runQueued() {
+            while (queued.isNotEmpty()) queued.removeFirst().run()
+        }
+    }
+
     /** A DataStore whose writes wait for [gate] while it is set. */
     private class GatedDataStore(private val real: DataStore<Preferences>) : DataStore<Preferences> {
         var gate: CompletableDeferred<Unit>? = null
@@ -294,11 +309,15 @@ class StoredGameRecordsTest {
     }
 
     @Test
-    fun aSaveThatCannotBeRemovedDoesNotLoseTheRank() = runTest {
+    fun aSaveThatCannotBeRemovedDoesNotLoseTheScore() = runTest {
         val savedGames = FakeSavedGames(failure = IOException("disk full"))
-        val records = StoredGameRecords(FakeStore(rank = 3), savedGames)
+        val store = FakeStore(rank = 3)
+        val records = StoredGameRecords(store, savedGames)
 
         assertEquals(GameOverSummary.Score(3), records.marathonOver())
+
+        assertEquals(1, store.submitted.size)
+        assertEquals(listOf("clear"), savedGames.log)
     }
 
     @Test
@@ -419,6 +438,29 @@ class StoredGameRecordsTest {
 
         assertFalse(offered.await())
         assertNull(loaded.await())
+    }
+
+    @Test
+    fun aCollectorThatHasNotHadItsTurnDoesNotHoldUpTheRecords() = runTest {
+        val dataStore = GatedDataStore(newDataStore("graph-collector"))
+        val graph = AppGraph(dataStore)
+        val gate = CompletableDeferred<Unit>()
+        dataStore.gate = gate
+        launch { graph.records.onPaused(saved()) }
+        runCurrent()
+        // The menu, on a dispatcher that gets no turn: it waits for the write that is running.
+        val menu = QueuedDispatcher()
+        val collector = launch(menu) { graph.hasSavedGame.first() }
+        menu.runQueued()
+
+        dataStore.gate = null
+        gate.complete(Unit)
+        val later = async { graph.records.onAbandoned() }
+        runCurrent()
+
+        assertTrue(later.isCompleted)
+        collector.cancel()
+        menu.runQueued()
     }
 
     @Test

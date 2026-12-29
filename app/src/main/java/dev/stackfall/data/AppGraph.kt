@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import dev.stackfall.engine.SavedGame
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 
 /** The app's repositories, built once per process. */
 class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::currentTimeMillis) {
@@ -28,7 +30,8 @@ class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::curr
      * been written, so it never offers a game that has just ended.
      */
     val hasSavedGame: Flow<Boolean> = flow {
-        storedRecords.afterRecords {}
+        // Unconfined: a collector on the UI dispatcher would keep the records waiting for its next turn.
+        withContext(Dispatchers.Unconfined) { storedRecords.afterRecords {} }
         emitAll(savedGames.hasSavedGame)
     }
 

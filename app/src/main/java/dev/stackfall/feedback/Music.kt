@@ -48,9 +48,18 @@ private class SystemAudioFocus(context: Context) : AudioFocus {
  */
 internal const val OWN_TAIL_MS = 1_000L
 
-/** How much of [OWN_TAIL_MS] is left at [now], for a track of ours that stopped at [stoppedAt]. */
-internal fun ownTailLeftMs(stoppedAt: Long?, now: Long): Long =
-    if (stoppedAt == null) 0 else (stoppedAt + OWN_TAIL_MS - now).coerceAtLeast(0)
+/**
+ * How long after one of our sound effects ended, or was cut off, the system may still report it as
+ * active music: only what is left in the mixer.
+ */
+internal const val EFFECT_TAIL_MS = 500L
+
+/** How often to look again while a sound effect of ours may still read as active. */
+internal const val EFFECT_RECHECK_MS = 50L
+
+/** How much of [tailMs] is left at [now], for a sound of ours that stopped at [stoppedAt]. */
+internal fun ownTailLeftMs(stoppedAt: Long?, now: Long, tailMs: Long = OWN_TAIL_MS): Long =
+    if (stoppedAt == null) 0 else (stoppedAt + tailMs - now).coerceAtLeast(0)
 
 /** The clock and delayed calls [Music] uses, so that tests can drive time. */
 internal interface Scheduler {
@@ -174,6 +183,12 @@ class Music internal constructor(
         ownStop.effectsEndAt = maxOf(end, ownStop.effectsEndAt ?: end)
     }
 
+    /** Records that the sound effects still playing were just cut off. */
+    internal fun onOwnEffectsCut() {
+        val now = scheduler.now()
+        ownStop.effectsEndAt = ownStop.effectsEndAt?.let { minOf(it, now) }
+    }
+
     /** Records the current [phase] and whether the screen is [resumed], then starts or pauses the track. */
     fun update(phase: GameStatus, resumed: Boolean) {
         this.phase = phase
@@ -253,22 +268,31 @@ class Music internal constructor(
 
     /**
      * Asks for the focus, unless another app is playing. Our own track and sound effects can read as
-     * active for a moment after they stopped; then one more check follows when that moment is over.
+     * active for a moment after they stopped; then see [awaitOwnSound].
      */
     private fun requestFocus() {
         if (focusRequested) return
         if (otherAudioActive()) {
-            val now = scheduler.now()
-            val tail = maxOf(ownTailLeftMs(ownStop.at, now), ownTailLeftMs(ownStop.effectsEndAt, now))
-            if (tail > 0) {
-                scheduler.postDelayed(recheck, tail)
-                awaitsOwnSound = true
-            }
+            awaitOwnSound()
             return
         }
         hasFocus = audioFocus.request(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         focusRequested = hasFocus
         if (hasFocus) context.registerReceiver(unplugReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+    }
+
+    /**
+     * Plans the next check if what reads as active may be our own. After our track alone, that is one
+     * check when its tail is over. While a sound effect's tail runs, it is one every
+     * [EFFECT_RECHECK_MS], so that the music starts as soon as the system reports quiet.
+     */
+    private fun awaitOwnSound() {
+        val now = scheduler.now()
+        val effectTail = ownTailLeftMs(ownStop.effectsEndAt, now, EFFECT_TAIL_MS)
+        val tail = maxOf(ownTailLeftMs(ownStop.at, now), effectTail)
+        if (tail <= 0) return
+        scheduler.postDelayed(recheck, if (effectTail > 0) minOf(tail, EFFECT_RECHECK_MS) else tail)
+        awaitsOwnSound = true
     }
 
     private fun releaseFocus() {

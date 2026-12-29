@@ -26,7 +26,7 @@ interface GameFeedback {
  * status and the lifecycle. See APP.md section 9.
  *
  * Effects are heard only while the screen is resumed and the game is not paused, one for each action
- * (see [EffectPicker]). They never ask for the audio focus. While the music waits to hear whether
+ * (see [EffectPicker]), and a new game cuts off what is left of the last one. They never ask for the audio focus. While the music waits to hear whether
  * what is playing is only our own sound, they are held back, so that the wait ends.
  */
 class DeviceFeedback internal constructor(
@@ -60,7 +60,7 @@ class DeviceFeedback internal constructor(
         // game that is not resumed keeps its game over sound.
         if (status == GameStatus.PAUSED || (!resumed && status == GameStatus.PLAYING)) {
             picker.reset()
-            sounds.silence()
+            cutOffSounds()
         }
         music.update(status, resumed)
     }
@@ -68,13 +68,19 @@ class DeviceFeedback internal constructor(
     override fun apply(settings: GameSettings) {
         haptics.enabled = settings.haptics
         sounds.enabled = settings.sound
-        if (!settings.sound) sounds.silence()
+        if (!settings.sound) cutOffSounds()
         music.enabled = settings.music
     }
 
     override fun release() {
         audible = false
         sounds.release()
+        music.onOwnEffectsCut()
         music.release()
+    }
+
+    private fun cutOffSounds() {
+        sounds.silence()
+        music.onOwnEffectsCut()
     }
 }

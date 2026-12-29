@@ -5,7 +5,7 @@ Status: Accepted
 References: APP.md section 9, #107, #39, #118, #165, #167, #182.
 
 Implementation: `SoundEffects` (#107) and `Music` (#118) are wired through `DeviceFeedback` (#39). One action
-makes one sound (`EffectPicker`): a lock that clears rows plays the clear only. Effects count as our own
+makes one sound (`EffectPicker`, APP.md section 9): a lock that clears rows plays the clear only. Effects count as our own
 audio for the `isMusicActive` check.
 
 ## Context

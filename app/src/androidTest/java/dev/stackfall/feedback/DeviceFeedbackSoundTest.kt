@@ -127,13 +127,76 @@ class DeviceFeedbackSoundTest {
     fun aSoundEffectRightBeforeARestartDoesNotKeepTheMusicOff() {
         update(GameStatus.PLAYING)
         pauseMusicLongAgo()
+        send(over, GameEvent.Rotated)
+        // Read as active until near the end of the window of the longer sound.
+        val quietIn = soundLengthMs(over) + EFFECT_TAIL_MS - 100
+        soundUntil = scheduler.now() + quietIn
+        update(GameStatus.PLAYING)
+
+        onMain { scheduler.advance(quietIn - 1) }
+        assertFalse(onMain { music.isPlaying })
+        onMain { scheduler.advance(1) }
+        assertTrue("the music stayed off", onMain { music.isPlaying })
+    }
+
+    @Test
+    fun aNewGameCutsOffTheGameOverSoundAndTheMusicIsBackAsSoonAsItIsQuiet() {
+        update(GameStatus.PLAYING)
+        pauseMusicLongAgo()
         send(over)
         soundUntil = scheduler.now() + soundLengthMs(over) + TAIL_MS
-        update(GameStatus.PLAYING)
+        sounds.onCut = { soundUntil = scheduler.now() + TAIL_MS }
+        startAsTheScreenDoes()
         assertFalse(onMain { music.isPlaying })
 
-        onMain { scheduler.advance(soundLengthMs(over) + OWN_TAIL_MS) }
-        assertTrue("the music stayed off", onMain { music.isPlaying })
+        onMain { scheduler.advance(TAIL_MS - 1) }
+        assertFalse(onMain { music.isPlaying })
+        onMain { scheduler.advance(1) }
+        assertTrue("not back when it was quiet", onMain { music.isPlaying })
+    }
+
+    /** With another app playing the wait cannot end early, so it shows how long it lasts at most. */
+    @Test
+    fun afterACutOffSoundTheEffectsAreBackWithinHalfASecond() {
+        update(GameStatus.PLAYING)
+        pauseMusicLongAgo()
+        send(over)
+        otherPlaying = true
+        startAsTheScreenDoes()
+        sounds.events.clear()
+
+        onMain { scheduler.advance(EFFECT_TAIL_MS) }
+        send(GameEvent.Rotated)
+        assertEquals(listOf<GameEvent>(GameEvent.Rotated), sounds.events)
+        assertFalse(onMain { music.isPlaying })
+    }
+
+    /** "Menu" and "Play" right after a game over sound: the next screen has its own feedback. */
+    @Test
+    fun theNextScreenKnowsTheSoundOfTheOneBefore() {
+        val ownStop = OwnStop()
+        val nextSounds = FakeSounds()
+        lateinit var nextMusic: Music
+        lateinit var next: DeviceFeedback
+        onMain {
+            val active = { otherPlaying || scheduler.now() < soundUntil }
+            fun newMusic() = Music(context, focus, active, scheduler, ownStop, MediaPlayer::prepare)
+            val first = DeviceFeedback(Haptics(RecordingView(context)), newMusic(), sounds, scheduler::now)
+            first.update(GameStatus.GAME_OVER, resumed = true)
+            first.onEvent(over)
+            sounds.onCut = { soundUntil = scheduler.now() + TAIL_MS }
+            first.release()
+            nextMusic = newMusic()
+            next = DeviceFeedback(Haptics(RecordingView(context)), nextMusic, nextSounds, scheduler::now)
+            next.update(GameStatus.PLAYING, resumed = true)
+        }
+        try {
+            assertFalse(onMain { nextMusic.isPlaying })
+            onMain { scheduler.advance(TAIL_MS) }
+            assertTrue("the next game's music stayed off", onMain { nextMusic.isPlaying })
+        } finally {
+            onMain { next.release() }
+        }
     }
 
     @Test
@@ -180,6 +243,36 @@ class DeviceFeedbackSoundTest {
         update(GameStatus.PAUSED)
         update(GameStatus.PLAYING)
         assertEquals(0, scheduler.pendingCount)
+    }
+
+    /** The release cuts the sound off, so the window ends half a second after it, not after the sound. */
+    @Test
+    fun releaseEndsTheWaitForASoundItCutOff() {
+        otherPlaying = true
+        val next = onMain {
+            val ownStop = OwnStop()
+            val first = Music(context, focus, { otherPlaying }, scheduler, ownStop, MediaPlayer::prepare)
+            val leaving = DeviceFeedback(Haptics(RecordingView(context)), first, FakeSounds(), scheduler::now)
+            leaving.update(GameStatus.GAME_OVER, resumed = true)
+            leaving.onEvent(over)
+            leaving.release()
+            Music(context, focus, { otherPlaying }, scheduler, ownStop, MediaPlayer::prepare)
+        }
+        try {
+            onMain {
+                next.update(GameStatus.PLAYING, resumed = true)
+                scheduler.advance(EFFECT_TAIL_MS)
+            }
+            assertEquals(0, scheduler.pendingCount)
+        } finally {
+            onMain { next.release() }
+        }
+    }
+
+    /** As the screen does when the status becomes PLAYING: "not resumed", then "resumed". */
+    private fun startAsTheScreenDoes() {
+        update(GameStatus.PLAYING, resumed = false)
+        update(GameStatus.PLAYING)
     }
 
     /** Ends the game, so that the music stops, and lets its own tail pass. */

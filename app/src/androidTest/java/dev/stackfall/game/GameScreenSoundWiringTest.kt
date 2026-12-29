@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.feedback.DeviceFeedback
 import dev.stackfall.feedback.FakeAudioFocus
@@ -75,6 +76,22 @@ class GameScreenSoundWiringTest {
         assertEquals(emptyList<GameEvent>(), sounds.events)
     }
 
+    @Test
+    fun playingAgainCutsOffTheGameOverSound() {
+        showScreen(GameSettings(music = false))
+        var drops = 0
+        while (viewModel.state.value.status != GameStatus.GAME_OVER && drops++ < MAX_DROPS) {
+            viewModel.onInput(Input.HardDrop)
+            advanceFrames()
+        }
+        assertEquals("GameOver", sounds.events.last().javaClass.simpleName)
+        val before = sounds.silences
+
+        composeRule.runOnIdle { viewModel.restart() }
+        advanceFrames()
+        assertTrue("not cut off by the new game", sounds.silences > before)
+    }
+
     private fun showScreen(settings: GameSettings) {
         composeRule.setContent {
             if (shown) {
@@ -97,5 +114,6 @@ class GameScreenSoundWiringTest {
 
     private companion object {
         const val FRAMES = 3
+        const val MAX_DROPS = 40
     }
 }

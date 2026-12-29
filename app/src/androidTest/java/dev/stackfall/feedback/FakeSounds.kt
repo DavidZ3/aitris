@@ -11,6 +11,9 @@ internal class FakeSounds : SoundPlayer {
     var releases = 0
         private set
 
+    /** Runs inside [silence] and [release], to move what a test's "music active" check reports. */
+    var onCut: () -> Unit = {}
+
     override fun onEvent(event: GameEvent): Boolean {
         events += event
         return enabled
@@ -18,9 +21,11 @@ internal class FakeSounds : SoundPlayer {
 
     override fun silence() {
         silences++
+        onCut()
     }
 
     override fun release() {
         releases++
+        onCut()
     }
 }

@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import dev.stackfall.R
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameOverReason
 
 /**
  * Plays the game's sound effects through one [SoundPool]. Pass every game event to [onEvent].
@@ -32,7 +33,7 @@ class SoundEffects(context: Context) : SoundPlayer {
     /** Sample id to raw resource id, for every sample requested in init. */
     private val rawIdBySample = HashMap<Int, Int>()
 
-    /** The latest streams, at most as many as can play at once. */
+    /** The latest streams. More than can play at once, since short sounds may follow a long one. */
     private val streams = ArrayDeque<Int>()
 
     private var released = false
@@ -59,7 +60,7 @@ class SoundEffects(context: Context) : SoundPlayer {
         val streamId = soundPool.play(sampleId, VOLUME, VOLUME, 1, 0, 1f)
         if (streamId == 0) return false
         streams.addLast(streamId)
-        if (streams.size > MAX_STREAMS) streams.removeFirst()
+        if (streams.size > TRACKED_STREAMS) streams.removeFirst()
         return true
     }
 
@@ -79,6 +80,7 @@ class SoundEffects(context: Context) : SoundPlayer {
 
     private companion object {
         const val MAX_STREAMS = 4
+        const val TRACKED_STREAMS = 16
 
         /**
          * Full volume, the most a SoundPool gives. The files peak at 0.3 of full scale (-10.5 dB). The
@@ -119,6 +121,8 @@ internal fun soundFor(event: GameEvent): Int? = when (event) {
     is GameEvent.Held -> R.raw.sfx_hold
     is GameEvent.LinesCleared -> if (event.rows.size == 4) R.raw.sfx_clear4 else R.raw.sfx_clear
     is GameEvent.LevelUp -> R.raw.sfx_levelup
-    is GameEvent.GameOver -> R.raw.sfx_gameover
+    // The Sprint goal ends the game as a win, so it does not get the falling sound.
+    is GameEvent.GameOver ->
+        if (event.reason == GameOverReason.GOAL_REACHED) R.raw.sfx_levelup else R.raw.sfx_gameover
     else -> null
 }

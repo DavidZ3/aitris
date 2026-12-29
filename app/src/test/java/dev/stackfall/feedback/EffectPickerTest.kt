@@ -5,6 +5,7 @@ import dev.stackfall.engine.Cell
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
@@ -103,7 +104,31 @@ class EffectPickerTest {
 
         assertTrue(drop.any { it is GameEvent.LinesCleared && it.rows.size == 4 }, "no quad: $drop")
         assertTrue(drop.any { it is GameEvent.LevelUp }, "no level up: $drop")
-        assertEquals(1, drop.mapNotNull(picker::pick).size)
+        val sound = drop.mapNotNull(picker::pick).single()
+        assertTrue(sound is GameEvent.LinesCleared && sound.rows.size == 4, "not the quad: $sound")
+    }
+
+    @Test
+    fun aRealDropThatReachesTheSprintGoalSoundsLikeAWin() {
+        val config = GameConfig(seed = seedStartingWith(PieceType.I), mode = GameMode.SPRINT, sprintGoal = 1)
+        val game = Game(config, Board.fromText("####....##"))
+        game.start()
+        repeat(COLUMNS) { game.tick(0, listOf(Input.MoveLeftPressed, Input.MoveLeftReleased)) }
+        val toTheGap = List(4) { listOf(Input.MoveRightPressed, Input.MoveRightReleased) }.flatten()
+        val drop = game.tick(0, toTheGap + Input.HardDrop).events
+
+        assertTrue(drop.any { it is GameEvent.LinesCleared }, "no line cleared: $drop")
+        val heard = drop.mapNotNull(picker::pick).filter { it != GameEvent.Moved }
+        assertEquals(listOf<GameEvent>(GameEvent.GameOver(GameOverReason.GOAL_REACHED)), heard)
+        assertEquals(soundLengthMs(levelUp), soundLengthMs(heard.single()))
+    }
+
+    @Test
+    fun theFirstHoldOfARealGameMakesOneSound() {
+        val game = Game(GameConfig(seed = 1L))
+        game.start()
+        val events = game.tick(0, listOf(Input.Hold)).events
+        assertTrue(events.mapNotNull(picker::pick).single() is GameEvent.Held, "events: $events")
     }
 
     @Test

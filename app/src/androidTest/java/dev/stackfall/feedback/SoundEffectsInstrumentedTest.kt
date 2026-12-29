@@ -94,6 +94,21 @@ class SoundEffectsInstrumentedTest {
         }
     }
 
+    /** The game over sound lasts 700 ms, so a system that is quiet well before that shows it was cut. */
+    @Test
+    fun silenceCutsASoundShort() {
+        await("no music should be active before the test") { !audioManager.isMusicActive }
+        val sounds = loadedSounds()
+        try {
+            onMain { sounds.onEvent(events.last()) }
+            await("the effect should read as active") { audioManager.isMusicActive }
+            onMain { sounds.silence() }
+            await("the effect played on", EFFECT_TAIL_MS) { !audioManager.isMusicActive }
+        } finally {
+            onMain { sounds.release() }
+        }
+    }
+
     private fun loadedSounds(): SoundEffects {
         val sounds = onMain { SoundEffects(context) }
         await("all samples should load", LOAD_TIMEOUT_MS) { sounds.loadedCount == SAMPLES }

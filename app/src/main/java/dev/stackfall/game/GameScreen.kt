@@ -169,11 +169,11 @@ fun GameScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag(GESTURE_AREA_TAG)
-                    .systemGestureExclusion()
                     // Always there, so that every finger that goes down belongs to the area, also
                     // while the board is closed. Without it Compose forgets such a finger and can
                     // hand its next move to the gestures as a new touch.
                     .pointerInput(Unit) {}
+                    .then(if (snapshot.status == GameStatus.PLAYING) Modifier.systemGestureExclusion() else Modifier)
                     .then(if (boardTakesTouches) Modifier.gameGestures({ cellPx }, viewModel::onInput) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {

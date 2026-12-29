@@ -21,12 +21,12 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
 |---|---|
 | `dev.stackfall` | `MainActivity` |
 | `dev.stackfall.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
-| `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay` |
+| `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `newGameConfig` |
 | `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt` |
 | `dev.stackfall.feedback` | `Haptics`, `SoundEffects`, `Music` |
 | `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph` |
 | `dev.stackfall.nav` | `StackfallNavHost`, `Routes` |
-| `dev.stackfall.ui.menu`, `.ui.scores`, `.ui.settings` | One screen each |
+| `dev.stackfall.ui.menu`, `.ui.scores`, `.ui.settings` | One screen each; `ui.menu` also holds `ModePicker` |
 
 - Dependencies come only from `gradle/libs.versions.toml`. Do not add libraries that are
   not already in the catalog unless the issue says to.
@@ -97,7 +97,9 @@ internal fun advanceFrame(frameTimeNanos: Long) {
 even before the next frame.
 
 `configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
-replaced. With `initialGame` it is not called until `restart()`.
+replaced. With `initialGame` it is not called until `restart()`. The game routes pass
+`newGameConfig(mode, previous)`: the mode of the game being replaced, or `mode` for the first one, and
+always a new seed. So "Restart" and "Play again" keep the mode, also after "Continue".
 
 `pause()` calls `records.onPaused(game.save())` only when the game was PLAYING, so ON_PAUSE followed
 by ON_STOP saves once. `restart()` always calls `records.onAbandoned()`, before the new game starts.
@@ -229,7 +231,8 @@ Overlays: `PauseOverlay` (#33) and `GameOverOverlay` (#34) are full-screen and d
 whole screen, consuming all touches. Paused: `PauseOverlay` with three buttons ("Resume",
 "Restart", "Quit to menu"); it also appears when the activity is paused (auto-pause) and when
 Back is pressed while playing. "Quit to menu" keeps the saved game (#57), so the menu offers
-Continue; game over, "Restart" and "Play" clear it. `GameOverOverlay` has testTag
+Continue; game over, "Restart" and choosing a mode for a new game clear it. A Zen game never reaches
+game over (ENGINE.md section 17); it is left with "Quit to menu". `GameOverOverlay` has testTag
 `"gameOverOverlay"` and the buttons "Play again" and "Menu". While the game status is `PLAYING`
 the screen is kept on (`Modifier.keepScreenOn()` or `FLAG_KEEP_SCREEN_ON`, tied to the status and
 cleared when paused, game over or when the screen leaves). The board takes no touches while the game
@@ -487,8 +490,18 @@ so a game never starts with settings that change a moment later.
 **Continue.** The menu shows "Continue" above "Play" while `graph.hasSavedGame` is true, and no
 such button until the store has answered. "Continue" opens `GAME_CONTINUE`, which loads the saved
 game once, draws only the background while loading, and then shows it paused; when there turns out
-to be none, it starts a new game. "Play" calls `graph.records.onAbandoned()`, not cancellable, and
-then navigates. "Quit to menu" keeps the saved game.
+to be none, it starts a new game. "Quit to menu" keeps the saved game.
+
+**Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
+window: "Choose a mode", "Marathon", "Zen" and "Back" (testTag `"modePicker"`). Its buttons lie where
+"Play" was, so they take taps only once the double tap timeout has passed. Opening and closing it
+("Back" or the system Back) changes nothing. Choosing a mode calls `onPlay(mode)`, which, only while
+the menu is `RESUMED`, keeps it in the saveable `newGameMode` of the host, calls
+`graph.records.onAbandoned()`, not cancellable, and navigates to `GAME`. "Picker open" is `remember`
+state, not saveable, so the picker is closed after a game or the death of the process. While another
+screen is opening over the menu, Back belongs to that screen, not to the picker; a menu that comes
+back before that transition has ended closes the picker. `GAME_CONTINUE` passes Marathon to
+`newGameConfig`, which only matters when nothing could be continued.
 
 **Death of the process.** Android restores the back stack of a killed app, so a game destination can
 come back without its game. It must not start another one by itself: the player did not ask for it,
@@ -515,8 +528,9 @@ if a game is saved. This holds for both game routes, whether the game was paused
   `composeRule.mainClock.autoAdvance = false` first, then drive time explicitly with
   `composeRule.mainClock.advanceTimeByFrame()` / `advanceTimeBy(ms)` before asserting. Never
   work around it by removing the frame loop or using `waitForIdle` with auto-advance on.
-- Once the app starts on the menu (#32), a screen test reaches the game by clicking "Play": set
-  `autoAdvance = false` before the click, then `advanceTimeByFrame()` (a few times if needed)
+- Once the app starts on the menu (#32), a screen test reaches the game with "Play", a wait past
+  the double tap timeout and then the mode (`startGameFromMenu()` does this): set
+  `autoAdvance = false` before the first click, then `advanceTimeByFrame()` (a few times if needed)
   until `onNodeWithTag("playfield")` exists. Never turn auto-advance back on while the game shows.
 - A game started from the screen has a random seed, so its first piece is random. A screen test
   that depends on the piece (for example a rotation, which an O piece never does) must check the

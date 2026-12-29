@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -13,8 +14,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.advanceFramesUntilPlayfield
 import dev.stackfall.awaitSystemBars
+import dev.stackfall.chooseMode
 import dev.stackfall.isPlayfieldShown
-import dev.stackfall.startGameFromMenu
+import dev.stackfall.ui.menu.MODE_PICKER_TAG
 import dev.stackfall.ui.theme.StackfallTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,8 +38,8 @@ class MenuNavigationTest {
         /** Well inside the screen transition, about the gap of a real double tap. */
         const val DOUBLE_TAP_GAP_MILLIS = 100L
 
-        /** Real time for the settings to load on the DataStore's IO thread. */
-        const val LOAD_TIMEOUT_MILLIS = 10_000L
+        /** Longer than the double tap timeout, after which the mode picker takes taps. */
+        const val AFTER_DOUBLE_TAP_MILLIS = 500L
     }
 
     @get:Rule
@@ -111,7 +113,7 @@ class MenuNavigationTest {
 
     @Test
     fun systemBackFromGameReturnsToMenu() {
-        openAndSettle("Play", Routes.GAME)
+        openGame()
         // Checked before back, so a missing menu is reported as such.
         assertEquals(
             "the menu should lie below the game",
@@ -178,27 +180,26 @@ class MenuNavigationTest {
     }
 
     @Test
-    fun doubleTapPlayOpensOneGame() {
+    fun doubleTapPlayOpensThePickerAndNoGame() {
         doubleTap("Play")
 
-        assertOpenedOnce(Routes.GAME)
+        assertPickerOnly()
     }
 
-    /**
-     * This one passed before the guard too: by the second tap the opening game is drawn over the
-     * menu and takes the tap, so it never reaches Play. It pins that a real double tap on Play
-     * opens one game; [doubleTapPlayOpensOneGame] is the case the guard is needed for.
-     */
     @Test
-    fun secondPlayTapDuringTransitionOpensOneGame() {
+    fun secondPlayTapOnThePickerChoosesNothing() {
+        doubleTap("Play", millisBetween = DOUBLE_TAP_GAP_MILLIS)
+
+        assertPickerOnly()
+    }
+
+    @Test
+    fun doubleTapOnAModeOpensOneGame() {
         composeRule.onNodeWithText("Play").performClick()
-        composeRule.mainClock.advanceTimeBy(DOUBLE_TAP_GAP_MILLIS)
-        // The game appears once its settings have loaded, in real time; the transition still runs.
-        composeRule.waitUntil("the game opening over the menu", LOAD_TIMEOUT_MILLIS) {
-            composeRule.mainClock.advanceTimeByFrame()
-            composeRule.isPlayfieldShown()
-        }
-        composeRule.onNodeWithText("Play").performClick()
+        composeRule.mainClock.advanceTimeBy(AFTER_DOUBLE_TAP_MILLIS)
+        composeRule.waitForIdle()
+
+        doubleTap("Marathon")
 
         assertOpenedOnce(Routes.GAME)
     }
@@ -219,7 +220,7 @@ class MenuNavigationTest {
 
     @Test
     fun doubleTapQuitToMenuKeepsMenuAndOneBackLeavesApp() {
-        openAndSettle("Play", Routes.GAME)
+        openGame()
         composeRule.onNodeWithContentDescription("Pause").performClick()
         composeRule.advanceFramesUntil("the pause overlay") {
             composeRule.onAllNodesWithText("Quit to menu").fetchSemanticsNodes().isNotEmpty()
@@ -238,7 +239,7 @@ class MenuNavigationTest {
         openAndSettle("Back", Routes.MENU)
         openAndSettle("Settings", Routes.SETTINGS)
         openAndSettle("Back", Routes.MENU)
-        openAndSettle("Play", Routes.GAME)
+        openGame()
     }
 
     @Test
@@ -282,6 +283,22 @@ class MenuNavigationTest {
     private fun openAndSettle(button: String, route: String) {
         composeRule.onNodeWithText(button).performClick()
         awaitRoute(route)
+    }
+
+    /** "Play", then "Marathon", and waits until the game has finished opening. */
+    private fun openGame() {
+        composeRule.chooseMode()
+        awaitRoute(Routes.GAME)
+    }
+
+    /** The picker is open on the menu and no game was started, also after it takes taps. */
+    private fun assertPickerOnly() {
+        composeRule.mainClock.advanceTimeBy(AFTER_DOUBLE_TAP_MILLIS)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(MODE_PICKER_TAG).assertExists()
+        assertFalse(composeRule.isPlayfieldShown())
+        assertEquals(Routes.MENU, composeRule.runOnUiThread { navController.currentDestination?.route })
+        assertMenuIsRoot()
     }
 
     /**

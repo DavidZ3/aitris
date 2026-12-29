@@ -26,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.awaitSystemBars
+import dev.stackfall.chooseMode
 import dev.stackfall.data.AppGraph
 import dev.stackfall.data.GameSettings
 import dev.stackfall.data.SettingsRepository
@@ -186,7 +187,8 @@ class SettingsWiringTest {
     fun nothingOfTheGameExistsUntilTheSettingsHaveLoaded() {
         write { setMusic(false) }
         store.readGate = CompletableDeferred()
-        open("Play", Routes.GAME)
+        composeRule.chooseMode()
+        awaitRoute(Routes.GAME)
         val until = System.currentTimeMillis() + HELD_LOAD_MS
         await("the held load to have had its time") { System.currentTimeMillis() >= until }
 
@@ -255,7 +257,8 @@ class SettingsWiringTest {
      * full screen, so that the board and the buttons no longer move.
      */
     private fun play() {
-        open("Play", Routes.GAME)
+        composeRule.chooseMode()
+        awaitRoute(Routes.GAME)
         await("the playfield") { composeRule.isPlayfieldShown() }
         composeRule.awaitSystemBars(composeRule.activity, visible = false)
         composeRule.mainClock.advanceTimeByFrame()

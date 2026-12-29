@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.LifecycleOwner
@@ -17,16 +20,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.stackfall.data.AppGraph
 import dev.stackfall.data.GameRecords
 import dev.stackfall.data.GameSettings
 import dev.stackfall.data.appGraph
+import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.SavedGame
 import dev.stackfall.feedback.DeviceFeedback
 import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.game.GameScreen
 import dev.stackfall.game.GameViewModel
+import dev.stackfall.game.newGameConfig
 import dev.stackfall.ui.menu.MenuScreen
 import dev.stackfall.ui.scores.ScoresScreen
 import dev.stackfall.ui.settings.SettingsScreen
@@ -49,24 +55,32 @@ fun StackfallNavHost(
     graph: AppGraph = LocalContext.current.appGraph(),
     createFeedback: (View) -> GameFeedback = ::DeviceFeedback,
 ) {
+    // Saved: the game's ViewModel may only be built after the activity has been recreated.
+    var newGameMode by rememberSaveable { mutableStateOf(GameMode.MARATHON) }
     NavHost(navController = navController, startDestination = Routes.MENU) {
         composable(Routes.MENU) { entry ->
             val hasSavedGame by graph.hasSavedGame.collectAsStateWithLifecycle(initialValue = false)
+            val current by navController.currentBackStackEntryAsState()
             MenuScreen(
-                onPlay = entry.whenResumed {
-                    abandonSavedGame(entry, graph.records)
-                    navController.navigate(Routes.GAME)
+                onPlay = { mode ->
+                    entry.whenResumed {
+                        newGameMode = mode
+                        abandonSavedGame(entry, graph.records)
+                        navController.navigate(Routes.GAME)
+                    }()
                 },
                 onScores = entry.whenResumed { navController.navigate(Routes.SCORES) },
                 onSettings = entry.whenResumed { navController.navigate(Routes.SETTINGS) },
                 hasSavedGame = hasSavedGame,
                 onContinue = entry.whenResumed { navController.navigate(Routes.GAME_CONTINUE) },
+                leaving = current.let { it != null && it.id != entry.id },
             )
         }
         composable(Routes.GAME) { entry ->
             GameDestination(
                 graph,
                 createFeedback,
+                mode = newGameMode,
                 load = null,
                 onQuit = entry.whenResumed { navController.popBackStack() },
                 onLost = { navController.popBackStack(Routes.MENU, inclusive = false) },
@@ -76,6 +90,8 @@ fun StackfallNavHost(
             GameDestination(
                 graph,
                 createFeedback,
+                // Only used when nothing could be continued: a saved game brings its own mode.
+                mode = GameMode.MARATHON,
                 load = graph::loadSavedGame,
                 onQuit = entry.whenResumed { navController.popBackStack() },
                 onLost = { navController.popBackStack(Routes.MENU, inclusive = false) },
@@ -113,6 +129,7 @@ private fun abandonSavedGame(entry: LifecycleOwner, records: GameRecords) {
 private fun GameDestination(
     graph: AppGraph,
     createFeedback: (View) -> GameFeedback,
+    mode: GameMode,
     load: (suspend () -> SavedGame?)?,
     onQuit: () -> Unit,
     onLost: () -> Unit,
@@ -128,7 +145,13 @@ private fun GameDestination(
     } else {
         GameScreen(
             onQuit = onQuit,
-            viewModel = viewModel { GameViewModel(records = graph.records, initialGame = opening.saved) },
+            viewModel = viewModel {
+                GameViewModel(
+                    configFactory = { previous -> newGameConfig(mode, previous) },
+                    records = graph.records,
+                    initialGame = opening.saved,
+                )
+            },
             settings = settings,
             createFeedback = createFeedback,
         )

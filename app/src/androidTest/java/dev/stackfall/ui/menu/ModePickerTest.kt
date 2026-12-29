@@ -19,11 +19,15 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -130,6 +134,15 @@ class ModePickerTest {
         assertInOrder()
         composeRule.onNodeWithText("Marathon").assertWidthIsEqualTo(240.dp)
         composeRule.onNodeWithText("Zen").assertWidthIsEqualTo(240.dp)
+    }
+
+    /** Sprint comes with #49 part 2: Marathon, Zen and "Back" are all there is. */
+    @Test
+    fun offersNothingElse() {
+        show()
+
+        composeRule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(MODE_PICKER_TAG)))
+            .assertCountEquals(3)
     }
 
     @Test

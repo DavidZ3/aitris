@@ -189,7 +189,8 @@ class GameOverScreenTest {
     private fun topOut() {
         composeRule.runOnUiThread { repeat(HARD_DROPS) { viewModel.onInput(Input.HardDrop) } }
         composeRule.advanceFramesUntil("game over") { status() == GameStatus.GAME_OVER }
-        composeRule.waitForIdle()
+        // A few frames more, so that the overlay is up. Its buttons are still closed.
+        advance(SECOND_TAP_MS)
     }
 
     /** "Play again" through the view model, so no finger is involved. */

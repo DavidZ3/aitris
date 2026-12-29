@@ -1,5 +1,6 @@
 package dev.stackfall.game
 
+import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.graphics.Rect as ViewRect
 import android.os.Build
@@ -40,6 +41,7 @@ import androidx.test.filters.SdkSuppress
 import dev.stackfall.MainActivity
 import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.awaitSystemBars
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
@@ -294,6 +296,9 @@ class GameScreenSizeTest {
     fun theExclusionIsThereOnlyWhilePlaying() {
         val viewModel = GameViewModel()
         show(384.dp, 774.dp, viewModel)
+        // The bars hide in real time, and the area is compared across the whole test.
+        composeRule.awaitFullScreen(view.context as Activity)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MS)
         val area = composeRule.rectOf(GESTURE_AREA_TAG)
 
         fun expect(status: GameStatus, change: () -> Unit) {

@@ -5,11 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,7 +33,7 @@ class GameOverOverlayTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val restoration = StateRestorationTester(composeRule)
+    private var shown by mutableStateOf(true)
     private var summary by mutableStateOf<GameOverSummary>(GameOverSummary.None)
     private var playAgains = 0
     private var menus = 0
@@ -43,16 +43,21 @@ class GameOverOverlayTest {
     fun showOverlay() {
         val snapshot = Game(GameConfig(seed = 1L)).snapshot().copy(score = 12345L, level = 4, lines = 31)
         composeRule.mainClock.autoAdvance = false
-        restoration.setContent {
+        composeRule.setContent {
+            val saved = rememberSaveableStateHolder()
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().clickable { clicksBehind++ })
-                GameOverOverlay(
-                    snapshot = snapshot,
-                    summary = summary,
-                    palette = DuskPalette,
-                    onPlayAgain = { playAgains++ },
-                    onMenu = { menus++ },
-                )
+                if (shown) {
+                    saved.SaveableStateProvider("overlay") {
+                        GameOverOverlay(
+                            snapshot = snapshot,
+                            summary = summary,
+                            palette = DuskPalette,
+                            onPlayAgain = { playAgains++ },
+                            onMenu = { menus++ },
+                        )
+                    }
+                }
             }
         }
         // The overlay is up from here, at time 0 of its wait.
@@ -135,10 +140,18 @@ class GameOverOverlayTest {
     }
 
     @Test
-    fun theButtonsOpenAfterTheOverlayIsRecreatedDuringTheWait() {
+    fun theWaitStartsAgainAndEndsWhenTheOverlayIsRecreated() {
         advance(RANK_ARRIVES_MS)
-        restoration.emulateSavedInstanceStateRestore()
-        advance(JUST_AFTER_MS)
+        // As at a recreation: the composition goes, its saveable state stays, and both come back.
+        shown = false
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("gameOverOverlay").assertDoesNotExist()
+        shown = true
+        composeRule.mainClock.advanceTimeByFrame()
+        advance(JUST_BEFORE_MS)
+        tapBoth()
+        assertCalls(playAgains = 0, menus = 0)
+        advance(JUST_AFTER_MS - JUST_BEFORE_MS)
 
         tapBoth()
 

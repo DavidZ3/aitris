@@ -3,6 +3,8 @@ package dev.stackfall.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.stringPreferencesKey
+import dev.stackfall.input.SwipeSensitivity
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,6 +58,22 @@ class SettingsRepositoryTest {
         repository.setMusic(false)
         expected = expected.copy(music = false)
         assertEquals(expected, repository.settings.first())
+    }
+
+    @Test
+    fun everySensitivityComesBackAsStored() = runTest {
+        val repository = SettingsRepository(newStore())
+        for (level in listOf(SwipeSensitivity.HIGH, SwipeSensitivity.LOW, SwipeSensitivity.NORMAL)) {
+            repository.setSwipeSensitivity(level)
+            assertEquals(GameSettings(swipeSensitivity = level), repository.settings.first())
+        }
+    }
+
+    @Test
+    fun theSensitivityIsStoredAsItsNameUnderItsKey() = runTest {
+        val store = newStore()
+        SettingsRepository(store).setSwipeSensitivity(SwipeSensitivity.HIGH)
+        assertEquals("HIGH", store.data.first()[stringPreferencesKey("swipe_sensitivity")])
     }
 
     @Test

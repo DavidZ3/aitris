@@ -1,6 +1,7 @@
 package dev.stackfall.nav
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -60,7 +61,10 @@ class ContinueRecreationTest {
         continueAndAwaitPause()
         composeRule.awaitFullScreen(composeRule.activity)
         composeRule.onNodeWithText("Resume").performClick()
-        await("a running game") { !shows("Resume") }
+        // Neither the overlay nor the countdown: the game is PLAYING.
+        await("a running game") {
+            !shows("Resume") && composeRule.onAllNodesWithTag("countdown").fetchSemanticsNodes().isEmpty()
+        }
 
         composeRule.activityRule.scenario.recreate()
 

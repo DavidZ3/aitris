@@ -198,6 +198,8 @@ class ContinueTest {
         playAndQuit()
         continueFromMenu()
         composeRule.onNodeWithText("Resume").performClick()
+        // The game stays paused while the countdown runs.
+        await("a running game") { snapshot(Routes.GAME_CONTINUE).status == GameStatus.PLAYING }
 
         finishGame(Routes.GAME_CONTINUE)
         val score = snapshot(Routes.GAME_CONTINUE).score

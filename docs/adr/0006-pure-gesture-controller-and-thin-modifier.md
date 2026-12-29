@@ -190,4 +190,5 @@ Rejected:
 - A gesture ends at a lift, a cancelled touch, or when the modifier is removed (pause, game over,
   leaving the screen). A new cell width or area width applies from the next gesture on, and a new
   place of the area is corrected for. None of them ends the running gesture.
+- A change of screen density does not end a gesture either: it finishes with the old density.
 - Thresholds are compile-time constants; making them settings would need a constructor change.

@@ -1,6 +1,7 @@
 package dev.stackfall.input
 
 import android.app.Dialog
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,6 +66,7 @@ class GestureModifierTest {
 
     private var area by mutableStateOf(AREA)
     private var attached by mutableStateOf(true)
+    private var parentOffset by mutableStateOf(IntOffset.Zero)
     private var replaced by mutableStateOf(false)
     private val cellWidth = mutableFloatStateOf(CELL)
     private val recorded = mutableListOf<Input>()
@@ -120,12 +122,23 @@ class GestureModifierTest {
 
     @Test
     fun fingerAtRestDoesNothingWhenTheAreaMovesUpAndGrows() {
-        assertFingerAtRestDoesNothing(MOVED_UP)
+        assertFingerAtRestDoesNothing { change(MOVED_UP) }
     }
 
     @Test
     fun fingerAtRestDoesNothingWhenTheAreaMovesDownAndShrinks() {
-        assertFingerAtRestDoesNothing(MOVED_DOWN)
+        assertFingerAtRestDoesNothing { change(MOVED_DOWN) }
+    }
+
+    @Test
+    fun fingerAtRestDoesNothingWhenTheAreaMovesWithoutAResize() {
+        assertFingerAtRestDoesNothing { change(MOVED_ONLY) }
+    }
+
+    /** As when an inset goes: the padding around the area moves, the area in it does not. */
+    @Test
+    fun fingerAtRestDoesNothingWhenAnAncestorMovesTheArea() {
+        assertFingerAtRestDoesNothing { moveParent(IntOffset(-100, -200)) }
     }
 
     @Test
@@ -302,14 +315,14 @@ class GestureModifierTest {
         assertEquals(Board.empty(), state(viewModel).board)
     }
 
-    private fun assertFingerAtRestDoesNothing(changed: IntRect) {
+    private fun assertFingerAtRestDoesNothing(moveTheArea: () -> Unit) {
         setBox()
         finger {
             down(START)
             rest()
         }
 
-        change(changed)
+        moveTheArea()
         finger {
             rest()
             rest()
@@ -354,7 +367,7 @@ class GestureModifierTest {
         val second: (Input) -> Unit = { recordedByReplacement += it }
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.offset { parentOffset }.fillMaxSize()) {
                     val gestures = Modifier.gameGestures({ cellWidth.floatValue }, if (replaced) second else first)
                     Box(
                         Modifier
@@ -378,6 +391,13 @@ class GestureModifierTest {
         }
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
         assertBoxIsAt(changed)
+    }
+
+    /** Moves the parent of the box, which moves the box on the screen but not in its parent. */
+    private fun moveParent(offset: IntOffset) {
+        composeRule.runOnIdle { parentOffset = offset }
+        composeRule.mainClock.advanceTimeBy(SETTLE_MS)
+        assertBoxIsAt(AREA.translate(offset))
     }
 
     private fun assertBoxIsAt(expected: IntRect) {
@@ -419,9 +439,9 @@ class GestureModifierTest {
             val now = gestureArea()
             if (now != last) {
                 last = now
-                since = System.currentTimeMillis()
+                since = SystemClock.uptimeMillis()
             }
-            System.currentTimeMillis() - since >= STABLE_MS
+            SystemClock.uptimeMillis() - since >= STABLE_MS
         }
     }
 
@@ -459,7 +479,10 @@ class GestureModifierTest {
         /** 200 px lower, 100 px further right, and smaller. */
         val MOVED_DOWN = IntRect(left = 300, top = 1000, right = 750, bottom = 1450)
 
-        /** Inside all three areas. */
+        /** 200 px higher and 100 px further left, at the same size. */
+        val MOVED_ONLY = IntRect(left = 100, top = 600, right = 700, bottom = 1200)
+
+        /** Inside all four areas. */
         val START = Offset(500f, 1150f)
     }
 }

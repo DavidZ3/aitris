@@ -360,6 +360,7 @@ same correction as its current point, also those recorded before the area moved,
 converts all of them with the layout of the moment it delivers the event.
 
 A change of `onInput` does not restart anything either; from then on the new one is called.
+A change of screen density does not end a gesture either: it finishes with the old density.
 A cancelled touch (`ACTION_CANCEL`) arrives as a consumed up: the pointer is no longer pressed but
 `changedToUp()` is false. The modifier then ends the gesture at once, without feeding the point.
 If the gesture ends without the first pointer going up (a cancel, or the coroutine being cancelled

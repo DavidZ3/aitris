@@ -735,10 +735,14 @@ class GameViewModelTest {
     @Test
     fun aFailedWriteLeavesNoSummaryAndTheGamePlaysOn() = runTest {
         // Inside runTest, so an exception that escapes viewModelScope fails the test.
+        var submits = 0
         val store = object : HighScoreStore {
             override val scores = MutableStateFlow(emptyList<HighScore>())
 
-            override suspend fun submit(score: HighScore): Int = throw IOException("disk full")
+            override suspend fun submit(score: HighScore): Int {
+                submits++
+                throw IOException("disk full")
+            }
         }
         val sprintTimes = object : SprintTimeStore {
             override val times = MutableStateFlow(emptyList<SprintResult>())
@@ -748,6 +752,7 @@ class GameViewModelTest {
         val vm = newViewModel(StoredGameRecords(store, sprintTimes))
         vm.playToGameOver()
 
+        assertEquals(1, submits)
         assertEquals(GameOverSummary.None, vm.gameOverSummary.value)
         vm.restart()
         assertEquals(GameStatus.PLAYING, vm.state.value.status)

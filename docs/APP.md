@@ -467,7 +467,9 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
   `Score(rank)`; `SPRINT` and `ZEN` record nothing and return `None`.
 - `onPaused` saves the game and `onAbandoned` removes the saved one. `onGameOver` removes it too,
-  in every mode, after the record, also when writing the record failed.
+  in every mode, after the record, also when writing the record failed. These are two writes: if
+  the process dies between them, or the removal fails, the finished game is still offered by
+  "Continue", as of its last pause, and can be recorded a second time. A score is never lost this way.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
 - An `IOException` from a store (a full disk, for example) loses that write; a lost score gives
   `None`. Other exceptions propagate.

@@ -17,6 +17,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Tests that play in the real app would otherwise leave a saved game to the tests after them.
+        testInstrumentationRunnerArguments["listener"] = "dev.stackfall.ClearSavedGameListener"
     }
 
     compileOptions {

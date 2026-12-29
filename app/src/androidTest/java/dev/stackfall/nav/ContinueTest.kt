@@ -66,6 +66,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -248,6 +249,43 @@ class ContinueTest {
 
         store.readGate.complete(Unit)
         awaitContinue()
+        val continueButton = composeRule.onNodeWithText("Continue").fetchSemanticsNode().boundsInRoot
+        val playButton = composeRule.onNodeWithText("Play").fetchSemanticsNode().boundsInRoot
+        assertTrue("Continue should stand above Play", continueButton.bottom <= playButton.top)
+    }
+
+    @Test
+    fun aPlayTapWhileTheMenuIsBeingLeftKeepsTheSavedGame() {
+        createStore()
+        val saved = seed()
+        showApp()
+        awaitContinue()
+
+        // No frame between the taps: the menu is still there, but no longer resumed.
+        composeRule.onNodeWithText("High scores").performClick()
+        composeRule.onNodeWithText("Play").performClick()
+
+        awaitRoute(Routes.SCORES)
+        passTime()
+        assertEquals(saved, stored())
+    }
+
+    @Test
+    fun aDoubleTapOnContinueOpensOneGame() {
+        createStore()
+        seed()
+        showApp()
+        awaitContinue()
+
+        composeRule.onNodeWithText("Continue").performClick()
+        composeRule.onNodeWithText("Continue").performClick()
+
+        awaitRoute(Routes.GAME_CONTINUE)
+        assertEquals(
+            "one game entry should lie on the menu",
+            Routes.MENU,
+            composeRule.runOnUiThread { navController.previousBackStackEntry?.destination?.route },
+        )
     }
 
     @Test

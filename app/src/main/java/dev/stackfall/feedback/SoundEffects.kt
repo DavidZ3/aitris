@@ -11,10 +11,10 @@ import dev.stackfall.engine.GameEvent
  * Sounds play only while [enabled] is true and the sample has finished loading. Call [release]
  * when the game screen leaves.
  */
-class SoundEffects(context: Context) {
+class SoundEffects(context: Context) : SoundPlayer {
 
     /** When false, [onEvent] plays nothing. The game screen sets this from the Sound setting. */
-    var enabled: Boolean = true
+    override var enabled: Boolean = true
 
     private val soundPool: SoundPool = SoundPool.Builder()
         .setMaxStreams(MAX_STREAMS)
@@ -32,6 +32,15 @@ class SoundEffects(context: Context) {
     /** Sample id to raw resource id, for every sample requested in init. */
     private val rawIdBySample = HashMap<Int, Int>()
 
+    /** The latest streams, at most as many as can play at once. */
+    private val streams = ArrayDeque<Int>()
+
+    private var released = false
+
+    /** How many of the samples have finished loading. */
+    internal val loadedCount: Int
+        get() = loaded.size
+
     init {
         // The listener must be registered before the first load() call: a sample that finishes
         // loading before the listener exists would never be marked as loaded.
@@ -44,18 +53,39 @@ class SoundEffects(context: Context) {
     }
 
     /** Plays the sound for [event] when there is one, [enabled] is true and the sample has loaded. */
-    fun onEvent(event: GameEvent) {
-        val sampleId = soundToPlay(event, enabled, loaded) ?: return
-        soundPool.play(sampleId, 1f, 1f, 1, 0, 1f)
+    override fun onEvent(event: GameEvent): Boolean {
+        if (released) return false
+        val sampleId = soundToPlay(event, enabled, loaded) ?: return false
+        val streamId = soundPool.play(sampleId, VOLUME, VOLUME, 1, 0, 1f)
+        if (streamId == 0) return false
+        streams.addLast(streamId)
+        if (streams.size > MAX_STREAMS) streams.removeFirst()
+        return true
     }
 
-    /** Frees the [SoundPool]. The instance must not be used afterwards. */
-    fun release() {
+    override fun silence() {
+        if (released) return
+        // Stopping a stream that has already ended does nothing.
+        streams.forEach(soundPool::stop)
+        streams.clear()
+    }
+
+    /** Frees the [SoundPool]. Safe to call twice; [onEvent] plays nothing afterwards. */
+    override fun release() {
+        if (released) return
+        released = true
         soundPool.release()
     }
 
     private companion object {
         const val MAX_STREAMS = 4
+
+        /**
+         * Full volume, the most a SoundPool gives. The files peak at 0.3 of full scale (-10.5 dB). The
+         * music at its half volume averages about -14 dB, so most effects are about as loud as it is,
+         * and the move and lock ticks are quieter.
+         */
+        const val VOLUME = 1f
 
         val RAW_IDS = listOf(
             R.raw.sfx_move,

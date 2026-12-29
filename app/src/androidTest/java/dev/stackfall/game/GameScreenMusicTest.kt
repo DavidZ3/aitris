@@ -18,6 +18,7 @@ import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.feedback.DeviceFeedback
 import dev.stackfall.feedback.FakeAudioFocus
+import dev.stackfall.feedback.FakeSounds
 import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.feedback.Haptics
 import dev.stackfall.feedback.Music
@@ -162,7 +163,7 @@ class GameScreenMusicTest {
 
     private fun fakeFocusFeedback(view: View): GameFeedback {
         music = Music(view.context.applicationContext, focus, { false }, prepare = MediaPlayer::prepare)
-        return DeviceFeedback(Haptics(view), music)
+        return DeviceFeedback(Haptics(view), music, FakeSounds())
     }
 
     private fun moveTo(state: Lifecycle.State) {

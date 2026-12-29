@@ -4,7 +4,9 @@ Status: Accepted
 
 References: APP.md section 9, #107, #39, #118, #165, #167.
 
-Implementation: `SoundEffects` exists (#107) but is not wired into the screen (#39). `Music` is wired (#118).
+Implementation: `SoundEffects` (#107) and `Music` (#118) are wired through `DeviceFeedback` (#39). One action
+makes one sound (`EffectPicker`): a lock that clears rows plays the clear only. Effects count as our own
+audio for the `isMusicActive` check.
 
 ## Context
 

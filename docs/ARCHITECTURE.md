@@ -91,7 +91,7 @@ Sources under `app/src/main/java/dev/stackfall/`.
 | `dev.stackfall.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music and ghost piece switches, saved at once; the game reads them when it opens (#36) |
 | `dev.stackfall.game` | `GameViewModel.kt`, `GameScreen.kt`, `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt`, `Hud.kt`, `HideSystemBars.kt` | Frame loop, screen layout, drawing, full screen during play |
 | `dev.stackfall.input` | `GestureController.kt` (pure), `GestureModifier.kt` | Touch to `Input` |
-| `dev.stackfall.feedback` | `Haptics.kt`, `Music.kt`, `SoundEffects.kt` | Event to haptic, music for the game status and the lifecycle, and event to sound (not wired yet, #39) |
+| `dev.stackfall.feedback` | `Haptics.kt`, `Music.kt`, `SoundEffects.kt` | Event to haptic, music for the game status and the lifecycle, and event to sound, one for each action |
 | `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt`, `GameRecords.kt`, `StoredGameRecords.kt`, `AppGraph.kt` | DataStore repositories, what a finished game writes (ADR 0015), and the one place that builds them |
 | `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
 
@@ -139,7 +139,7 @@ flowchart TD
     events --> collector["One collector in GameScreen"]
     collector --> flash["LineFlash state"] --> pf
     collector --> haptics["Haptics"]
-    collector -.-> fb["SoundEffects (#39)"]
+    collector --> fb["SoundEffects"]
     state -- "status, plus the lifecycle" --> music["Music"]
 ```
 
@@ -165,7 +165,7 @@ flowchart TD
    `GameScreen` turns `LinesCleared` into a `LineFlash` (`lineFlashFor(event.rows, System.nanoTime())`).
    It also forwards every event to `Haptics` (`remember(view) { Haptics(view) }` with `view = LocalView.current`,
    #31). `GameFeedback.apply(settings)` turns haptics and music on or off before the first event and
-   status, and again when the settings change (#36). Sounds (#39) will join this collector. Music does not use events: a `LifecycleResumeEffect` keyed
+   status, and again when the settings change (#36). Sound effects go through the same call, one for each action (`EffectPicker`, #39). Music does not use events: a `LifecycleResumeEffect` keyed
    on the status calls `Music.update(status, resumed)`, so that it also stops inside ON_PAUSE, when no
    further frame may come.
 7. **Persistence.** On `GameOver` the ViewModel calls `GameRecords.onGameOver`; `StoredGameRecords`
@@ -191,7 +191,7 @@ flowchart TD
 - `Music` owns a `MediaPlayer` and is released by a `DisposableEffect` when the screen leaves. It asks for
   audio focus only when no other app is playing, and stops when headphones are unplugged (#165, #167).
   The system reports our own track as active for a moment after it stops, so `Music` waits out that tail
-  (`OWN_TAIL_MS`) and checks again. `SoundEffects` will need the same release (#39).
+  (`OWN_TAIL_MS`) and checks again. Sound effects read as active too, so `Music` waits out their tail the same way, and `DeviceFeedback` holds further effects back while it waits (#39).
 - `HideSystemBars` counts its callers per window, because two game screens can be composed at once while
   one replaces the other.
 
@@ -378,7 +378,6 @@ Design positions behind that order:
 | APP.md 6: pause button at the end of the top bar, Back pauses, screen stays on while playing | None of these yet | #33 |
 | APP.md 6: `GameOverOverlay`, `PauseOverlay` | An inline "Game over" box with "Play again" in `GameScreen` | #33, #34 |
 | APP.md 1, 11: menu, scores and settings screens | All five routes exist. `GAME_CONTINUE` starts a new game like `GAME` | #57 |
-| APP.md 9: Haptics, SoundEffects and Music wired, each with a setting | `Haptics` and `Music` are wired with their settings; `SoundEffects` is not wired | #39 |
 | PLAN.md: the player sees "Airis" | `app_name` and the menu title are `Stackfall` | #128 |
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
 

@@ -13,13 +13,19 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -42,6 +49,10 @@ import dev.stackfall.data.GameSettings
 import dev.stackfall.data.SettingsRepository
 import dev.stackfall.data.appPreferencesDataStore
 import dev.stackfall.data.dataStore
+import dev.stackfall.input.SwipeSensitivity
+import dev.stackfall.input.SwipeSensitivity.HIGH
+import dev.stackfall.input.SwipeSensitivity.LOW
+import dev.stackfall.input.SwipeSensitivity.NORMAL
 import dev.stackfall.ui.theme.DuskPalette
 import java.io.File
 import java.io.IOException
@@ -70,7 +81,7 @@ private const val DAMAGED_STORE_NAME = "settings-screen-damaged"
 
 /**
  * The Settings screen on its own, over a DataStore in a temporary file: loading, the four switches,
- * leaving the screen while a write is under way, failed writes, and the layout.
+ * the sensitivity options, leaving the screen while a write is under way, failed writes, and the layout.
  */
 class SettingsScreenTest {
     @get:Rule
@@ -134,6 +145,14 @@ class SettingsScreenTest {
     private fun saved(): GameSettings =
         runBlocking { withTimeout(TIMEOUT_MILLIS) { writer.settings.first() } }
 
+    private fun labelOf(level: SwipeSensitivity): String = SENSITIVITY_LABELS[level.ordinal]
+
+    private fun assertSelected(level: SwipeSensitivity) {
+        SwipeSensitivity.entries.forEach {
+            if (it == level) row(labelOf(it)).assertIsSelected() else row(labelOf(it)).assertIsNotSelected()
+        }
+    }
+
     private fun showScreen() {
         composeRule.setContent {
             if (shown) SettingsScreen(onBack = {}, repository = repository)
@@ -168,6 +187,7 @@ class SettingsScreenTest {
         SWITCH_LABELS.zip(values).forEach { (label, on) ->
             if (on) row(label).assertIsOn() else row(label).assertIsOff()
         }
+        assertSelected(expected.swipeSensitivity)
     }
 
     /**
@@ -213,6 +233,8 @@ class SettingsScreenTest {
     private fun assertNoSettingShown() {
         composeRule.onAllNodes(isToggleable()).assertCountEquals(0)
         SWITCH_LABELS.forEach { row(it).assertDoesNotExist() }
+        (SENSITIVITY_LABELS + "Swipe sensitivity").forEach { row(it).assertDoesNotExist() }
+        composeRule.onAllNodes(isSelectable()).assertCountEquals(0)
     }
 
     @Test
@@ -271,6 +293,68 @@ class SettingsScreenTest {
             waitForSaved(GameSettings())
             waitForShown(GameSettings())
         }
+    }
+
+    @Test
+    fun theStoredSensitivityIsTheSelectedOption() {
+        showScreen()
+        assertSelected(NORMAL)
+        for (level in listOf(HIGH, LOW, NORMAL)) {
+            write { setSwipeSensitivity(level) }
+            waitForShown(GameSettings(swipeSensitivity = level))
+        }
+    }
+
+    @Test
+    fun choosingEachSensitivityWritesItAndNothingElse() {
+        write { setSound(false) }
+        showScreen()
+        for (level in listOf(HIGH, LOW, NORMAL)) {
+            row(labelOf(level)).performScrollTo().performClick()
+            waitForSaved(GameSettings(sound = false, swipeSensitivity = level))
+            waitForShown(GameSettings(sound = false, swipeSensitivity = level))
+        }
+    }
+
+    @Test
+    fun theSensitivityOptionsAreRadioButtonsInOneGroup() {
+        showScreen()
+
+        composeRule.onAllNodes(isSelectable()).assertCountEquals(3)
+        composeRule.onAllNodes(isSelectable() and hasAnyAncestor(keyIsDefined(SemanticsProperties.SelectableGroup))).assertCountEquals(3)
+        SENSITIVITY_LABELS.forEach {
+            row(it).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        }
+    }
+
+    @Test
+    fun aFailedSensitivityWriteShowsTheStoredOptionAgain() {
+        showScreen()
+        store.holdWrites = true
+        row("High").performScrollTo().performClick()
+        row("High").assertIsSelected()
+
+        finishWrite(0, succeeds = false)
+
+        waitForShown(GameSettings())
+        assertEquals(GameSettings(), saved())
+    }
+
+    @Test
+    fun theSensitivityOptionsShareALineBelowTheGhostSwitchAt384Dp() {
+        showScreenAt(width = 384, height = 700)
+
+        val title = bounds("Swipe sensitivity")
+        assertTrue("above the ghost switch", bounds("Ghost piece").bottom <= title.top)
+        val options = SENSITIVITY_LABELS.map { bounds(it) }
+        options.forEach {
+            assertTrue("not below the title: $options", title.bottom <= it.top)
+            assertEquals("not on one line: $options", options[0].top, it.top, 1f)
+        }
+        options.zipWithNext().forEach { (left, right) ->
+            assertTrue("out of order: $options", left.right <= right.left)
+        }
+        SENSITIVITY_LABELS.forEach { assertEquals("lines of $it", 1, layoutOf(it).lineCount) }
     }
 
     @Test
@@ -478,6 +562,7 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("Back").assertIsDisplayed()
 
         row("Ghost piece").performScrollTo().assertIsDisplayed()
+        SENSITIVITY_LABELS.forEach { row(it).performScrollTo().assertIsDisplayed() }
 
         composeRule.onNodeWithText("Back").assertIsDisplayed()
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
@@ -540,5 +625,6 @@ class SettingsScreenTest {
     private companion object {
         const val TIMEOUT_MILLIS = 10_000L
         val SWITCH_LABELS = listOf("Haptics", "Sound", "Music", "Ghost piece")
+        val SENSITIVITY_LABELS = listOf("Low", "Normal", "High")
     }
 }

@@ -246,6 +246,29 @@ Constants (dp values are converted with `px = dp * density`):
 | AXIS_SWITCH_RATIO | 2.0 |
 | HEADING_DISTANCE_DP | 10 |
 
+**Sensitivity (#158).** The setting "Swipe sensitivity" is
+`enum class SwipeSensitivity(val factor: Float) { LOW(1.3f), NORMAL(1f), HIGH(0.75f) }`. The table
+above is NORMAL. Six values say how far or how fast a swipe has to be, and the factor multiplies
+them; they are the defaults of `GestureThresholds`, and `scaledBy(factor)` is the only place where
+they are multiplied:
+
+| Name | LOW | NORMAL | HIGH |
+|---|---|---|---|
+| SOFT_DROP_START_DP | 26 | 20 | 15 |
+| FIRST_STEP_CELLS | 0.52 | 0.4 | 0.3 |
+| STEP_CELLS | 0.975 | 0.75 | 0.5625 |
+| HOLD_DISTANCE_DP | 41.6 | 32 | 24 |
+| FLICK_MIN_DISTANCE_DP | 36.4 | 28 | 21 |
+| FLICK_MIN_VELOCITY_DP_PER_S | 390 | 300 | 225 |
+
+No other constant changes. TOUCH_SLOP_DP, TAP_MAX_MS, VELOCITY_MIN_SPAN_MS and SOFT_DROP_COMMIT_MS
+tell taps from swipes and slow drops from hard drops. SIDEWAYS_PER_UP, SIDEWAYS_PER_DOWN,
+AXIS_SWITCH_RATIO and HEADING_DISTANCE_DP describe a direction. AXIS_SWITCH_DP stays at 28 because
+it has to be longer than the dip of a thumb that turns round (ADR 0006). So at HIGH the slop, not
+the first step, decides where a first step happens when a cell is narrower than 33.3 dp.
+
+`GestureController` takes the `GestureThresholds`. `gameGestures` takes the level.
+
 Screen coordinates: x grows right, **y grows down** (Android convention).
 
 Construction: `require(widthPx >= 1f && cellWidthPx >= 1f && density > 0f)`. (At least 1 px per
@@ -342,11 +365,13 @@ rule) is what separates a slow drop from a hard drop; the speed test only filter
 A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
 `GestureModifier.kt` provides
-`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit): Modifier`, a modifier
+`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit, sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL): Modifier`, a modifier
 node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it reads
 `cellWidthPx()` and creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`,
 but only if `size.width >= 10` and the cell width is `>= 1f`; otherwise it ignores that gesture
-(consumes nothing). The gesture keeps that cell width until it ends; the next one reads it again.
+(consumes nothing). The gesture keeps that cell width, and the thresholds of the sensitivity set at
+that moment, until it ends; the next one reads both again. A change of the setting neither ends nor
+changes a running gesture.
 It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
 For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
 (position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
@@ -408,6 +433,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `sound` | Boolean | true | SettingsRepository |
 | `music` | Boolean | true | SettingsRepository |
 | `ghost` | Boolean | true | SettingsRepository |
+| `swipe_sensitivity` | String (name of a `SwipeSensitivity`, section 8) | `NORMAL` | SettingsRepository |
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 

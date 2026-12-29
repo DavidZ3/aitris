@@ -66,6 +66,7 @@ class GestureModifierTest {
     private var area by mutableStateOf(AREA)
     private var attached by mutableStateOf(true)
     private var replaced by mutableStateOf(false)
+    private var sensitivity by mutableStateOf(SwipeSensitivity.NORMAL)
     private val cellWidth = mutableFloatStateOf(CELL)
     private val recorded = mutableListOf<Input>()
     private val recordedByReplacement = mutableListOf<Input>()
@@ -216,6 +217,53 @@ class GestureModifierTest {
     }
 
     @Test
+    fun aChangeOfSensitivityAppliesFromTheNextGesture() {
+        setBox()
+        finger {
+            down(START)
+            moveTo(START + Offset(30f, 0f))
+        }
+        choose(SwipeSensitivity.HIGH)
+        // NORMAL steps at 20 and 57.5 px, then 95. HIGH would have stepped a third time at 71.25.
+        finger {
+            moveTo(START + Offset(75f, 0f))
+            up()
+        }
+        assertEquals(rights(2), recorded)
+        recorded.clear()
+
+        // HIGH steps at 15 px and then every 28.125 px.
+        swipeRight()
+        assertEquals(rights(5), recorded)
+    }
+
+    @Test
+    fun theSensitivityTheModifierStartsWithIsUsed() {
+        sensitivity = SwipeSensitivity.HIGH
+        setBox()
+        swipeRight()
+        assertEquals(rights(5), recorded)
+    }
+
+    @Test
+    fun aChangeOfSensitivityDoesNotEndAHeldSoftDrop() {
+        setBox()
+        finger {
+            down(START)
+            moveTo(START + Offset(0f, 100f))
+        }
+        choose(SwipeSensitivity.LOW)
+        finger { rest() }
+        assertEquals(listOf(Input.SoftDropPressed), recorded)
+
+        finger {
+            advanceEventTime(HELD_MS)
+            up()
+        }
+        assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
+    }
+
+    @Test
     fun cancelAfterAResizeReleasesTheSoftDropOnce() {
         holdASoftDropOverAResize()
 
@@ -302,6 +350,11 @@ class GestureModifierTest {
         assertEquals(Board.empty(), state(viewModel).board)
     }
 
+    private fun choose(level: SwipeSensitivity) {
+        composeRule.runOnIdle { sensitivity = level }
+        composeRule.mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
     private fun assertFingerAtRestDoesNothing(changed: IntRect) {
         setBox()
         finger {
@@ -355,7 +408,8 @@ class GestureModifierTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(Modifier.fillMaxSize()) {
-                    val gestures = Modifier.gameGestures({ cellWidth.floatValue }, if (replaced) second else first)
+                    val gestures =
+                        Modifier.gameGestures({ cellWidth.floatValue }, if (replaced) second else first, sensitivity)
                     Box(
                         Modifier
                             .offset { IntOffset(area.left, area.top) }

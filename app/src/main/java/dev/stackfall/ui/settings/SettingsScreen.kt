@@ -3,6 +3,8 @@ package dev.stackfall.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,8 +12,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -34,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.stackfall.data.GameSettings
 import dev.stackfall.data.SettingsRepository
 import dev.stackfall.data.dataStore
+import dev.stackfall.input.SwipeSensitivity
 import dev.stackfall.ui.theme.DuskPalette
 import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
@@ -113,6 +120,9 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
                 SwitchRow("Ghost piece", shown.ghost) { on ->
                     change({ copy(ghost = on) }) { setGhost(on) }
                 }
+                SensitivityRow(shown.swipeSensitivity) { level ->
+                    change({ copy(swipeSensitivity = level) }) { setSwipeSensitivity(level) }
+                }
             }
         }
         TextButton(onClick = onBack) { Text("Back") }
@@ -144,4 +154,44 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
             ),
         )
     }
+}
+
+/** A label over one radio button for each [SwipeSensitivity]. Options that do not fit wrap. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SensitivityRow(selected: SwipeSensitivity, onSelect: (SwipeSensitivity) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Text("Swipe sensitivity", Modifier.padding(top = 8.dp), color = DuskPalette.text, fontSize = 16.sp)
+        FlowRow(
+            Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            SwipeSensitivity.entries.forEach { level ->
+                Row(
+                    Modifier
+                        .selectable(selected = level == selected, role = Role.RadioButton) { onSelect(level) }
+                        .heightIn(min = 48.dp)
+                        .padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = level == selected,
+                        onClick = null,
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = DuskPalette.accent,
+                            unselectedColor = DuskPalette.textMuted,
+                        ),
+                    )
+                    Text(sensitivityLabel(level), color = DuskPalette.text, fontSize = 16.sp)
+                }
+            }
+        }
+    }
+}
+
+private fun sensitivityLabel(level: SwipeSensitivity): String = when (level) {
+    SwipeSensitivity.LOW -> "Low"
+    SwipeSensitivity.NORMAL -> "Normal"
+    SwipeSensitivity.HIGH -> "High"
 }

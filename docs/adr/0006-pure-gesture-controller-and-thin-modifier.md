@@ -159,6 +159,33 @@ Rejected:
 - **Other windows (6, 16 dp) and angles (30, 55 degrees), or a switch ratio of 1.5 to 1.73.** None
   brings very round slants under 2% wrong, and the ratios cost steps or cause holds on long drags.
 
+## Sensitivity levels (#158)
+
+Low (1.3) and High (0.75) multiply the six distances and speeds of APP.md section 8. The other
+figures in this record hold for Normal. Synthetic traces, 4000 per cell, 34 dp cell, shares in per
+cent. The finger movements are the same on all levels, except that intended slides are scaled with
+the step.
+
+| Movement: share of | Low | Normal | High |
+|---|---|---|---|
+| Sideways swipe, steep start: hold | 0 | 0 | 0.8 |
+| Upright hold, 30 to 45 dp: hold | 22 | 86 | 100 |
+| Upward twitch of 12 to 28 dp, not meant: hold | 0 | 0 | 18 |
+| Flick of 30 to 45 dp: hard drop | 58 | 100 | 100 |
+| Swipe, held 100 ms: hard drop (mistake) | 47 | 33 | 17 |
+| Swipe, held 150 ms or more: hard drop (mistake) | 0 | 0 | 0 |
+| Nudge of 22 to 40 dp in 150 to 350 ms: hard drop (mistake) | 3 | 20 | 56 |
+| Nudge of 25 to 60 dp in 300 to 600 ms: hard drop (mistake) | 0 | 5 | 9 |
+| Intended slide, aim off by 5 dp (standard deviation): wrong column | 0.1 | 1.6 | 5.8 |
+| Tap drifting 10 to 14 dp: moves the piece | 0 | 6 | 88 |
+| Slide then flick, 35 to 50 dp down: drop in the right column | 86 | 100 | 100 |
+| Slide then flick, slanted 15 to 30 degrees: right / wrong column | 57 / 0 | 57 / 0 | 55 / 0.1 |
+
+High is clearly worse than Normal on small movements that were not meant as a flick, hold or step.
+Judged in the simulation, keeping FLICK_MIN_DISTANCE_DP and FLICK_MIN_VELOCITY_DP_PER_S unscaled at
+High gives 20 and 3 per cent on the two nudge rows with no flick lost. The values of the issue are
+implemented; the owner's playtest decides.
+
 ## Alternatives considered
 
 - **Compose's built-in detectors (`detectDragGestures`, `detectTapGestures`, `VelocityTracker`).**
@@ -177,8 +204,9 @@ Rejected:
   98% and 93%, with 0.1% false hard drops on slow drags and none after a hold of 200 ms or more (57%
   after a 100 ms pause). The figures come from synthetic traces, good for comparing rules; the
   owner's playtest decides.
-- **A user setting for sensitivity.** Moves the tuning work to the player and needs settings wiring
-  that does not exist yet; fix the defaults first.
+- **A user setting for sensitivity** (first rejected, added by #158 when the owner asked for it;
+  see below). It moved the tuning work to the player and needed settings wiring
+  that did not exist yet, so the defaults were fixed first.
 
 ## Consequences
 
@@ -190,4 +218,5 @@ Rejected:
 - A gesture ends at a lift, a cancelled touch, or when the modifier is removed (pause, game over,
   leaving the screen). A new cell width or area width applies from the next gesture on, and a new
   place of the area is corrected for. None of them ends the running gesture.
-- Thresholds are compile-time constants; making them settings would need a constructor change.
+- The thresholds are compile-time values. The sensitivity setting multiplies six of them
+  (`GestureThresholds`), read when a gesture starts.

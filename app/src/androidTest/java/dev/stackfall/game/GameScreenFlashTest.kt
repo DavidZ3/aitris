@@ -74,6 +74,17 @@ class GameScreenFlashTest {
     }
 
     @Test
+    fun theFlashFadesAsItAges() {
+        clear(FIRST_CLEAR, clears = 1)
+        advance(TWO_FRAMES_MS)
+        val early = bottomRow()
+
+        advance(STILL_LIT_MS)
+
+        assertBrighter(early, bottomRow())
+    }
+
+    @Test
     fun theFlashFadesWhileTheGameStaysPaused() {
         clear(FIRST_CLEAR, clears = 1)
         composeRule.runOnUiThread { viewModel.pause() }
@@ -214,6 +225,9 @@ class GameScreenFlashTest {
 
         /** Enough for the screen to draw what just happened, and far less than a flash lasts. */
         const val TWO_FRAMES_MS = 32L
+
+        /** Later in the same flash: it has faded, but it has not ended. */
+        const val STILL_LIT_MS = 100L
 
         /** Longer than a flash lasts (250 ms). */
         const val FADED_MS = 300L

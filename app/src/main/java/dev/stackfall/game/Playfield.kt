@@ -25,8 +25,8 @@ fun Playfield(
     palette: Palette,
     modifier: Modifier = Modifier,
     showGhost: Boolean = true,
-    flash: () -> LineFlash? = { null },
-    flashAgeMs: () -> Float = { 0f },
+    flash: () -> LineFlash?,
+    flashAgeMs: () -> Float,
 ) {
     Canvas(modifier.testTag("playfield")) {
         val cell = size.width / Board.WIDTH

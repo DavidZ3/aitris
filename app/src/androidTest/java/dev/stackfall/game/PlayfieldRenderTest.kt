@@ -223,6 +223,7 @@ class PlayfieldRenderTest {
             modifier = Modifier.size(wellSize.value),
             showGhost = showGhost.value,
             flash = { null },
+            flashAgeMs = { 0f },
         )
     }
 

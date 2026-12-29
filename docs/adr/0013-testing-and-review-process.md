@@ -49,6 +49,9 @@ a few shared emulators on one machine and no device farm.
 - UI regressions are caught only when an agent runs the emulator tests locally; CI cannot catch them.
 - At most two instrumented runs happen at once by default (`EMU_SLOTS`, #166). More slots shorten the
   queue but load the machine, which makes runs slower, flaky or crash with ANRs.
+- Parallel branches can merge without a conflict and still not compile, for example when one adds a method to
+  an interface that a test of the other one fakes. CI builds the instrumented tests of a PR merged with `main`,
+  but only as `main` was at that moment, so rebuild after another PR has landed (#208).
 - Review rounds cost time per PR; specs must be precise enough to review against.
 - Tests that show `GameScreen` must manage the manual clock and the random first piece (APP.md 12),
   which makes them longer than typical Compose tests.

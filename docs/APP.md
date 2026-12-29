@@ -369,21 +369,33 @@ rule) is what separates a slow drop from a hard drop; the speed test only filter
 A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
 `GestureModifier.kt` provides
-`fun Modifier.gameGestures(cellWidthPx: Float, onInput: (Input) -> Unit): Modifier`, implemented with
-`pointerInput(cellWidthPx) { awaitEachGesture { ... } }` (restarts when the cell size changes). For
-each gesture it creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`, but
-only if `size.width >= 10` and `cellWidthPx >= 1f`; otherwise it ignores that gesture (consumes
-nothing). It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
+`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit): Modifier`, a modifier
+node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it reads
+`cellWidthPx()` and creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`,
+but only if `size.width >= 10` and the cell width is `>= 1f`; otherwise it ignores that gesture
+(consumes nothing). The gesture keeps that cell width until it ends; the next one reads it again.
+It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
 For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
 (position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
+
+**A resize does not end a gesture,** and neither does a move of the area: the system bars hide
+shortly after the game screen opens, and the first swipe is often down by then. Pointer positions
+are relative to the area, so a finger at rest would appear to move with the layout. The controller
+therefore gets `position + (area now - area at the down)`, both as the area's top left corner on
+the screen. Without a move that is the position itself. The historical points of an event get the
+same correction as its current point, also those recorded before the area moved, because Compose
+converts all of them with the layout of the moment it delivers the event.
+
+A change of `onInput` does not restart anything either; from then on the new one is called.
+A change of screen density does not end a gesture either: it finishes with the old density.
 A cancelled touch (`ACTION_CANCEL`) arrives as a consumed up: the pointer is no longer pressed but
 `changedToUp()` is false. The modifier then ends the gesture at once, without feeding the point.
 If the gesture ends without the first pointer going up (a cancel, or the coroutine being cancelled
-because the cell size changed or the screen left), it calls the controller's `onCancel()` in a
-`finally`, so a held soft drop is always released.
+because the modifier was removed, as at a pause or game over, or the screen left), it calls the
+controller's `onCancel()` in a `finally`, so a held soft drop is always released.
 `GameScreen` measures the well with `Modifier.onSizeChanged { cellPx = it.width / 10f }` on the
 Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`) and applies
-`Modifier.gameGestures(cellPx, viewModel::onInput)` to the Box that wraps the Playfield
+`Modifier.gameGestures({ cellPx }, viewModel::onInput)` to the Box that wraps the Playfield
 (`Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).gameGestures(...), contentAlignment = Alignment.Center)`).
 
 ## 9. Feedback (haptics and sound)
@@ -454,7 +466,8 @@ give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`. The
 from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`,
 `SCORES = "scores"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
-double tap does nothing.
+double tap does nothing. A game route shows only the background until the stored settings have been read,
+so a game never starts with settings that change a moment later.
 
 ## 12. Testing
 

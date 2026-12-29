@@ -2,7 +2,7 @@
 
 Status: Accepted
 
-References: APP.md section 9, #107, #39, #118, #165, #167.
+References: APP.md section 9, #107, #39, #118, #165, #167, #182.
 
 Implementation: `SoundEffects` (#107) and `Music` (#118) are wired through `DeviceFeedback` (#39). One action
 makes one sound (`EffectPicker`): a lock that clears rows plays the clear only. Effects count as our own
@@ -23,7 +23,8 @@ Effects are eight short WAVs that must start within a frame of the event, someti
   playing only while enabled, the game is PLAYING and the screen is RESUMED (pure decision
   `musicShouldPlay`), resuming from the same position. It holds the audio focus while it plays and
   asks for it only when no other app is playing, so the owner's podcast is never stopped (#165). It
-  stops when headphones are unplugged (#167).
+  stops when headphones are unplugged (#167), and stays silent when that happens while a phone call has it
+  paused (#182).
 
 ## Alternatives considered
 
@@ -43,7 +44,8 @@ Effects are eight short WAVs that must start within a frame of the event, someti
 ## Consequences
 
 - Two lifecycles to manage on the screen (`release()` on dispose for both), plus the music's
-  dependence on the lifecycle state; #169 (planned) will add one `GameFeedback` owner.
+  dependence on the lifecycle state. `DeviceFeedback` (`feedback/GameFeedback.kt`, #169) owns `Music` and
+  `SoundEffects`, so the screen releases one object.
 - An effect requested before its sample loads is skipped silently (by design).
 - Accepted cost of the focus rule: after another app stops, the game stays silent until the next
   moment that would start the track (APP.md section 9).

@@ -362,7 +362,8 @@ A change of `onInput` does not restart anything either; from then on the new one
 A cancelled touch (`ACTION_CANCEL`) arrives as a consumed up: the pointer is no longer pressed but
 `changedToUp()` is false. The modifier then ends the gesture at once, without feeding the point.
 If the gesture ends without the first pointer going up (a cancel, or the coroutine being cancelled
-because the modifier was removed, as at a pause or game over, or the screen left), it calls the
+because the modifier was removed, as at a pause or game over, the screen left, or the screen density
+or view configuration changed), it calls the
 controller's `onCancel()` in a `finally`, so a held soft drop is always released.
 `GameScreen` measures the well with `Modifier.onSizeChanged { cellPx = it.width / 10f }` on the
 Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`) and applies

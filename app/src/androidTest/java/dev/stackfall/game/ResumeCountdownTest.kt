@@ -16,14 +16,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.MainActivity
 import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameSnapshot
@@ -59,9 +57,6 @@ private const val COUNTDOWN_MS = 1_800L
 /** Far longer than a countdown: one that was not cancelled has fired by then. */
 private const val LONG_AFTER_MS = 5_000L
 
-/** Real time the window may take to get focus and lose its system bars on a loaded emulator. */
-private const val FULL_SCREEN_TIMEOUT_MS = 10_000L
-
 private fun ComposeTestRule.settle(millis: Long = SETTLE_MS) {
     waitForIdle()
     mainClock.advanceTimeBy(millis)
@@ -91,12 +86,8 @@ class ResumeCountdownTest {
             BackHandler { backsLetThrough++ }
             GameScreen(onQuit = {}, viewModel = viewModel)
         }
-        // The bars hide once the window has focus, which takes real time, and only in a frame after
-        // that. Hiding them resizes the well.
-        composeRule.waitUntil(FULL_SCREEN_TIMEOUT_MS) {
-            composeRule.mainClock.advanceTimeByFrame()
-            isFullScreen()
-        }
+        // The bars hide after the window has focus, which resizes the well.
+        composeRule.awaitFullScreen(composeRule.activity)
         composeRule.settle(OPENED_MS)
         // An O piece would look the same after a rotation.
         assertNotEquals(PieceType.O, checkNotNull(state().active).type)
@@ -379,13 +370,6 @@ class ResumeCountdownTest {
 
     private fun cellWidth(): Float =
         composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().size.width / 10f
-
-    private fun isFullScreen(): Boolean = composeRule.runOnUiThread {
-        val window = composeRule.activity.window
-        val insets = ViewCompat.getRootWindowInsets(window.decorView)
-        composeRule.activity.hasWindowFocus() &&
-            insets?.getInsets(WindowInsetsCompat.Type.systemBars()) == Insets.NONE
-    }
 }
 
 /** A recreated activity in the real app, reached through the menu. */

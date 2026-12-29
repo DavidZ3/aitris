@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
@@ -144,6 +145,10 @@ fun GameScreen(
                     .fillMaxWidth()
                     .testTag(GESTURE_AREA_TAG)
                     .systemGestureExclusion()
+                    // Always there, so that every finger that goes down belongs to the area, also
+                    // while the board is closed. Without it Compose forgets such a finger and can
+                    // hand its next move to the gestures as a new touch.
+                    .pointerInput(Unit) {}
                     .then(if (boardTakesTouches) Modifier.gameGestures({ cellPx }, viewModel::onInput) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {

@@ -56,8 +56,8 @@ import dev.stackfall.ui.theme.Palette
 import kotlinx.coroutines.delay
 
 /**
- * The game screen in portrait layout. It shows the ghost piece as [settings] says and hands them to
- * the feedback before anything else reaches it. See APP.md sections 6 and 9.
+ * The game screen in portrait layout. It shows the ghost piece and reads swipes as [settings] say and
+ * hands them to the feedback before anything else reaches it. See APP.md sections 6, 8 and 9.
  */
 @Composable
 fun GameScreen(
@@ -155,7 +155,13 @@ fun GameScreen(
                     .fillMaxWidth()
                     .testTag(GESTURE_AREA_TAG)
                     .systemGestureExclusion()
-                    .then(if (boardTakesTouches) Modifier.gameGestures({ cellPx }, viewModel::onInput) else Modifier),
+                    .then(
+                        if (boardTakesTouches) {
+                            Modifier.gameGestures({ cellPx }, viewModel::onInput, settings.swipeSensitivity)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Playfield(

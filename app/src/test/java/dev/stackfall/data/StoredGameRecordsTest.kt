@@ -83,6 +83,31 @@ class StoredGameRecordsTest {
     }
 
     @Test
+    fun aMarathonGameThatLocksOutSubmitsItsResultToo() = runTest {
+        val store = FakeStore(rank = 3)
+        val records = StoredGameRecords(store, now = { 987_654L })
+
+        val summary = records.onGameOver(marathon, final(), GameOverReason.LOCK_OUT)
+
+        assertEquals(listOf(HighScore(score = 1234L, level = 4, lines = 31, epochMillis = 987_654L)), store.submitted)
+        assertEquals(GameOverSummary.Score(3), summary)
+    }
+
+    @Test
+    fun eachRecordIsStampedWithTheTimeAtWhichItIsMade() = runTest {
+        val store = FakeStore()
+        var time = 1L
+        val records = StoredGameRecords(store, now = { time })
+
+        time = 100L
+        records.marathonOver()
+        time = 200L
+        records.marathonOver()
+
+        assertEquals(listOf(100L, 200L), store.submitted.map { it.epochMillis })
+    }
+
+    @Test
     fun byDefaultARecordIsStampedWithTheSystemClock() = runTest {
         val store = FakeStore()
         val records = StoredGameRecords(store, FakeSavedGames())

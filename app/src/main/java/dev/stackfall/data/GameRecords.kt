@@ -5,7 +5,13 @@ import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.SavedGame
 
-/** What a game leaves behind. The ViewModel reports; the implementation decides per mode. */
+/**
+ * What a game leaves behind. The ViewModel reports; the implementation decides per mode.
+ *
+ * Reports take effect one at a time, in the order in which the methods were called. A caller that
+ * launches a coroutine for a report keeps that order only if the coroutine reaches the call at once
+ * (`CoroutineStart.UNDISPATCHED` on the main thread).
+ */
 interface GameRecords {
     /** Records a finished game. [final] is its last snapshot. Returns what the game over screen shows. */
     suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary

@@ -79,12 +79,14 @@ private object MainThreadScheduler : Scheduler {
 }
 
 /**
- * When a track of ours last stopped, other than by losing the focus for good. The game screen shares
- * one across its [Music] instances, so that leaving a game and starting the next one at once does not
- * mistake the old track for another app.
+ * When our own audio was last heard: when a track of ours last stopped, and when the latest sound
+ * effect ends, both forgotten when the focus is lost for good. The game screen shares one across its
+ * [Music] instances, so that leaving a game and starting the next one at once does not mistake the
+ * old sounds for another app.
  */
 internal class OwnStop {
     var at: Long? = null
+    var effectsEndAt: Long? = null
 }
 
 private val processOwnStop = OwnStop()
@@ -128,6 +130,10 @@ class Music internal constructor(
     private var hasFocus = false
     private var focusRequested = false
 
+    /** True while a check is due for when our own sound is over. */
+    internal var awaitsOwnSound = false
+        private set
+
     /** Set when the headphones are unplugged, until the game would start the music anew. */
     private var unplugged = false
 
@@ -162,6 +168,12 @@ class Music internal constructor(
     internal val positionMs: Int
         get() = player?.currentPosition ?: 0
 
+    /** Records that a sound effect of ours, [lengthMs] long, starts now. */
+    internal fun onOwnEffect(lengthMs: Long) {
+        val end = scheduler.now() + lengthMs
+        ownStop.effectsEndAt = maxOf(end, ownStop.effectsEndAt ?: end)
+    }
+
     /** Records the current [phase] and whether the screen is [resumed], then starts or pauses the track. */
     fun update(phase: GameStatus, resumed: Boolean) {
         this.phase = phase
@@ -183,8 +195,9 @@ class Music internal constructor(
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 pauseIfPlaying()
-                // Another app has taken over, so whatever plays now is not our own track.
+                // Another app has taken over, so whatever plays now is not our own sound.
                 ownStop.at = null
+                ownStop.effectsEndAt = null
                 releaseFocus()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
@@ -204,7 +217,7 @@ class Music internal constructor(
 
     /** Frees the [MediaPlayer] and gives up the audio focus. Safe to call twice; [update] does nothing afterwards. */
     fun release() {
-        scheduler.cancel(recheck)
+        cancelRecheck()
         pauseIfPlaying()
         player?.release()
         player = null
@@ -214,7 +227,7 @@ class Music internal constructor(
     private fun refresh() {
         val current = player ?: return
         val wanted = enabled && resumed && phase == GameStatus.PLAYING
-        scheduler.cancel(recheck)
+        cancelRecheck()
         if (!wanted) unplugged = false
         if (wanted && !unplugged) requestFocus()
         if (!unplugged && musicShouldPlay(enabled, phase, resumed, hasFocus)) {
@@ -226,6 +239,11 @@ class Music internal constructor(
         if (!wanted) releaseFocus()
     }
 
+    private fun cancelRecheck() {
+        scheduler.cancel(recheck)
+        awaitsOwnSound = false
+    }
+
     private fun pauseIfPlaying() {
         val current = player ?: return
         if (!current.isPlaying) return
@@ -234,14 +252,18 @@ class Music internal constructor(
     }
 
     /**
-     * Asks for the focus, unless another app is playing. Our own track can read as active for a
-     * moment after it stopped; then one more check follows when that moment is over.
+     * Asks for the focus, unless another app is playing. Our own track and sound effects can read as
+     * active for a moment after they stopped; then one more check follows when that moment is over.
      */
     private fun requestFocus() {
         if (focusRequested) return
         if (otherAudioActive()) {
-            val tail = ownTailLeftMs(ownStop.at, scheduler.now())
-            if (tail > 0) scheduler.postDelayed(recheck, tail)
+            val now = scheduler.now()
+            val tail = maxOf(ownTailLeftMs(ownStop.at, now), ownTailLeftMs(ownStop.effectsEndAt, now))
+            if (tail > 0) {
+                scheduler.postDelayed(recheck, tail)
+                awaitsOwnSound = true
+            }
             return
         }
         hasFocus = audioFocus.request(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED

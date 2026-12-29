@@ -4,7 +4,9 @@ Status: Accepted
 
 References: APP.md section 9, #107, #39, #118, #165, #167, #182.
 
-Implementation: `SoundEffects` exists (#107) but is not wired into the screen (#39). `Music` is wired (#118).
+Implementation: `SoundEffects` (#107) and `Music` (#118) are wired through `DeviceFeedback` (#39). One action
+makes one sound (`EffectPicker`): a lock that clears rows plays the clear only. Effects count as our own
+audio for the `isMusicActive` check.
 
 ## Context
 
@@ -42,7 +44,7 @@ Effects are eight short WAVs that must start within a frame of the event, someti
 ## Consequences
 
 - Two lifecycles to manage on the screen (`release()` on dispose for both), plus the music's
-  dependence on the lifecycle state. `DeviceFeedback` (`feedback/GameFeedback.kt`, #169) owns `Music` and will own
+  dependence on the lifecycle state. `DeviceFeedback` (`feedback/GameFeedback.kt`, #169) owns `Music` and
   `SoundEffects`, so the screen releases one object.
 - An effect requested before its sample loads is skipped silently (by design).
 - Accepted cost of the focus rule: after another app stops, the game stays silent until the next

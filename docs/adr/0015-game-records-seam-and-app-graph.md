@@ -50,5 +50,5 @@ game must not be removed by the clear that belongs to the previous one.
 - All record writes wait for each other. They are a few small DataStore edits, so this is accepted.
 - There must be one graph per process: a ViewModel outlives its activity, and two graphs would have
   two mutexes. `appGraph()` is for the main thread only.
-- Screens keep their `store: HighScoreStore? = null` style defaults for tests and previews. The
-  Settings screen also uses its default in the app until #36 adds the settings to the graph.
+- Screens keep their `store: HighScoreStore? = null` style defaults for tests and previews. The app
+  passes them the graph's repositories.

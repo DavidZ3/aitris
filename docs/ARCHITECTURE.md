@@ -92,7 +92,7 @@ Sources under `app/src/main/java/dev/stackfall/`.
 | `dev.stackfall.game` | `GameViewModel.kt`, `GameScreen.kt`, `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt`, `Hud.kt`, `HideSystemBars.kt` | Frame loop, screen layout, drawing, full screen during play |
 | `dev.stackfall.input` | `GestureController.kt` (pure), `GestureModifier.kt` | Touch to `Input` |
 | `dev.stackfall.feedback` | `Haptics.kt`, `Music.kt`, `SoundEffects.kt` | Event to haptic, music for the game status and the lifecycle, and event to sound (not wired yet, #39) |
-| `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt`, `GameRecords.kt`, `StoredGameRecords.kt`, `AppGraph.kt` | DataStore repositories, what a finished game writes (ADR 0015), and the one place that builds them (the settings screen still builds its own until #36) |
+| `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt`, `GameRecords.kt`, `StoredGameRecords.kt`, `AppGraph.kt` | DataStore repositories, what a finished game writes (ADR 0015), and the one place that builds them |
 | `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
 
 APP.md section 1 also lists `PauseOverlay`, which is in `game`, and `GameOverOverlay`, which arrives
@@ -378,8 +378,7 @@ Design positions behind that order:
 | APP.md 6: pause button at the end of the top bar, Back pauses, screen stays on while playing | None of these yet | #33 |
 | APP.md 6: `GameOverOverlay`, `PauseOverlay` | An inline "Game over" box with "Play again" in `GameScreen` | #33, #34 |
 | APP.md 1, 11: menu, scores and settings screens | All five routes exist. `GAME_CONTINUE` starts a new game like `GAME` | #57 |
-| APP.md 10: stored values take effect | Nothing reads `GameSettings` in the game | #36 |
-| APP.md 9: Haptics, SoundEffects and Music wired, each with a setting | `Haptics` and `Music` are wired, without their settings; `SoundEffects` is not wired | #39, #36 |
+| APP.md 9: Haptics, SoundEffects and Music wired, each with a setting | `Haptics` and `Music` are wired with their settings; `SoundEffects` is not wired | #39 |
 | PLAN.md: the player sees "Airis" | `app_name` and the menu title are `Stackfall` | #128 |
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
 

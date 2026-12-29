@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
+import dev.stackfall.engine.GameStatus
 import dev.stackfall.feedback.DeviceFeedback
 import dev.stackfall.feedback.FakeAudioFocus
 import dev.stackfall.feedback.GameFeedback
@@ -58,10 +59,16 @@ class GameScreenMusicTest {
         assertTrue(onMain { music.isPlaying })
     }
 
+    /**
+     * The game is running before the screen is composed, so that the screen's first status is already
+     * PLAYING: settings applied after that update would come too late.
+     */
     @Test
-    fun musicThatIsOffFromTheStartNeverAsksForTheFocus() {
+    fun musicThatIsOffNeverAsksForTheFocusOfARunningGame() {
         settings = GameSettings(music = false)
+        onMain { viewModel.start() }
         showScreen(Lifecycle.State.RESUMED)
+        assertEquals(GameStatus.PLAYING, onMain { viewModel.state.value.status })
 
         assertFalse(onMain { music.isPlaying })
         assertEquals(0, onMain { focus.requests })

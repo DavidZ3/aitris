@@ -12,6 +12,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.advanceFramesUntilPlayfield
+import dev.stackfall.awaitSystemBars
 import dev.stackfall.isPlayfieldShown
 import dev.stackfall.startGameFromMenu
 import dev.stackfall.ui.theme.StackfallTheme
@@ -341,7 +342,11 @@ class MenuNavigationTest {
         scenario.moveToState(Lifecycle.State.RESUMED)
     }
 
-    /** Waits until [route] is the current destination and the exit transition of the previous screen has finished. */
+    /**
+     * Waits until [route] is the current destination and the exit transition of the previous screen
+     * has finished. A game route also has to show its game on the full screen, so that the board and
+     * the buttons no longer move.
+     */
     private fun awaitRoute(route: String) {
         composeRule.advanceFramesUntil("route $route") {
             // Waiting on a destroyed activity costs seconds per frame, so fail at once.
@@ -353,6 +358,13 @@ class MenuNavigationTest {
                     navController.visibleEntries.value.map { it.destination.route } == listOf(route)
             }
         }
+        if (route == Routes.GAME || route == Routes.GAME_CONTINUE) awaitGameOnFullScreen()
+    }
+
+    private fun awaitGameOnFullScreen() {
+        composeRule.advanceFramesUntilPlayfield()
+        composeRule.awaitSystemBars(activity, visible = false)
+        composeRule.mainClock.advanceTimeByFrame()
     }
 
     /** The menu is the only entry on the back stack, so nothing lies below it. */

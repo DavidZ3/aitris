@@ -213,6 +213,8 @@ class SettingsWiringTest {
         }
         composeRule.onNodeWithText("Quit to menu").performClick()
         awaitRoute(Routes.MENU)
+        composeRule.awaitSystemBars(composeRule.activity, visible = true)
+        composeRule.mainClock.advanceTimeByFrame()
 
         turnOffOnTheSettingsScreen("Music", GameSettings(music = false))
         play()
@@ -248,10 +250,15 @@ class SettingsWiringTest {
         awaitRoute(Routes.MENU)
     }
 
-    /** Taps "Play" and waits for the game, which appears once its settings have loaded. */
+    /**
+     * Taps "Play" and waits for the game, which appears once its settings have loaded, and for the
+     * full screen, so that the board and the buttons no longer move.
+     */
     private fun play() {
         open("Play", Routes.GAME)
         await("the playfield") { composeRule.isPlayfieldShown() }
+        composeRule.awaitSystemBars(composeRule.activity, visible = false)
+        composeRule.mainClock.advanceTimeByFrame()
     }
 
     private fun open(button: String, route: String) {
@@ -301,7 +308,6 @@ class SettingsWiringTest {
     }
 
     private fun ghostSamples(): GhostSamples {
-        composeRule.awaitSystemBars(composeRule.activity, visible = false)
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
         composeRule.waitForIdle()
         val snapshot = composeRule.runOnUiThread { gameViewModel().state.value }

@@ -156,12 +156,12 @@ class GestureModifierTest {
     }
 
     @Test
-    fun flickOverAMoveDownIsOneHardDrop() {
+    fun flickOverAResizeAndAMoveDownIsOneHardDrop() {
         assertFlickIsOneHardDrop(MOVED_DOWN)
     }
 
     @Test
-    fun flickOverAMoveUpIsOneHardDrop() {
+    fun flickOverAResizeAndAMoveUpIsOneHardDrop() {
         assertFlickIsOneHardDrop(MOVED_UP)
     }
 
@@ -328,7 +328,7 @@ class GestureModifierTest {
             moveTo(START + Offset(0f, 30f))
         }
 
-        change(changed)
+        change(changed, cell = CELL * 2)
         finger {
             moveTo(START + Offset(0f, 70f))
             moveTo(START + Offset(0f, 120f))

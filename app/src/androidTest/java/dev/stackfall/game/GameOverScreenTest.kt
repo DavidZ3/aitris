@@ -22,6 +22,7 @@ import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.Rotation
+import dev.stackfall.engine.SavedGame
 import dev.stackfall.feedback.GameFeedback
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -164,6 +165,10 @@ class GameOverScreenTest {
             calls++
             return answer.await()
         }
+
+        override suspend fun onPaused(saved: SavedGame) = Unit
+
+        override suspend fun onAbandoned() = Unit
     }
 
     private object SilentFeedback : GameFeedback {

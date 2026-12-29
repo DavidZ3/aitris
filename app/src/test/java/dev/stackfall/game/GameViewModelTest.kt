@@ -7,6 +7,7 @@ import dev.stackfall.data.GameOverSummary
 import dev.stackfall.data.GameRecords
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.SavedGameStore
 import dev.stackfall.data.StoredGameRecords
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.GameConfig
@@ -18,6 +19,7 @@ import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
+import dev.stackfall.engine.SavedGame
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,7 +31,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -72,6 +76,10 @@ class GameViewModelTest {
             completed++
             return summary
         }
+
+        override suspend fun onPaused(saved: SavedGame) = Unit
+
+        override suspend fun onAbandoned() = Unit
     }
 
     private fun newViewModel(records: GameRecords) =
@@ -738,7 +746,16 @@ class GameViewModelTest {
 
             override suspend fun submit(score: HighScore): Int = throw IOException("disk full")
         }
-        val vm = newViewModel(StoredGameRecords(store))
+        val savedGames = object : SavedGameStore {
+            override val hasSavedGame: Flow<Boolean> = flowOf(false)
+
+            override suspend fun save(game: SavedGame) = Unit
+
+            override suspend fun load(): SavedGame? = null
+
+            override suspend fun clear() = Unit
+        }
+        val vm = newViewModel(StoredGameRecords(store, savedGames))
         vm.playToGameOver()
 
         assertEquals(GameOverSummary.None, vm.gameOverSummary.value)

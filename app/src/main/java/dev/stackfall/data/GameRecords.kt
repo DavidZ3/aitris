@@ -3,11 +3,18 @@ package dev.stackfall.data
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.GameSnapshot
+import dev.stackfall.engine.SavedGame
 
 /** What a game leaves behind. The ViewModel reports; the implementation decides per mode. */
 interface GameRecords {
     /** Records a finished game. [final] is its last snapshot. Returns what the game over screen shows. */
     suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary
+
+    /** Keeps [saved] so that the game can be continued later. */
+    suspend fun onPaused(saved: SavedGame)
+
+    /** The stored game, if any, will not be continued: a restart, or a new game from the menu. */
+    suspend fun onAbandoned()
 }
 
 /** What the game over screen says about the result, beyond the snapshot. */
@@ -23,4 +30,8 @@ sealed interface GameOverSummary {
 object NoGameRecords : GameRecords {
     override suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary =
         GameOverSummary.None
+
+    override suspend fun onPaused(saved: SavedGame) = Unit
+
+    override suspend fun onAbandoned() = Unit
 }

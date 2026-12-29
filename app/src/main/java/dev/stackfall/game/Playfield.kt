@@ -16,8 +16,8 @@ import dev.stackfall.ui.theme.Palette
 
 /**
  * The well: the visible bottom [Board.VISIBLE_HEIGHT] rows of the board, drawn in one [Canvas].
- * The snapshot is read inside the draw lambda so new frames redraw without recomposition.
- * See APP.md section 4.
+ * The snapshot, the flash and its age are read inside the draw lambda so new frames redraw without
+ * recomposition. See APP.md section 4.
  */
 @Composable
 fun Playfield(
@@ -25,23 +25,8 @@ fun Playfield(
     palette: Palette,
     modifier: Modifier = Modifier,
     showGhost: Boolean = true,
-    flash: () -> LineFlash? = { null },
-) {
-    PlayfieldCanvas(snapshot, palette, modifier, showGhost, flash, nanoTime = System::nanoTime)
-}
-
-/**
- * [Playfield] with the frame clock passed in, so a test can draw a flash at a known age. The flash
- * age is `nanoTime() - startNanos`. [Playfield] passes `System::nanoTime`.
- */
-@Composable
-internal fun PlayfieldCanvas(
-    snapshot: () -> GameSnapshot,
-    palette: Palette,
-    modifier: Modifier,
-    showGhost: Boolean,
     flash: () -> LineFlash?,
-    nanoTime: () -> Long,
+    flashAgeMs: () -> Float,
 ) {
     Canvas(modifier.testTag("playfield")) {
         val cell = size.width / Board.WIDTH
@@ -59,8 +44,8 @@ internal fun PlayfieldCanvas(
             style = Stroke(width = 2.dp.toPx()),
         )
         val current = flash()
-        val now = nanoTime()
-        flashRows(current, now, cell).forEach {
+        val age = flashAgeMs()
+        flashRows(current, age, cell).forEach {
             drawRect(
                 color = Color.White,
                 topLeft = Offset(0f, it.top),
@@ -68,7 +53,7 @@ internal fun PlayfieldCanvas(
                 alpha = it.alpha,
             )
         }
-        val borderAlpha = quadBorderAlpha(current, now)
+        val borderAlpha = quadBorderAlpha(current, age)
         if (borderAlpha > 0f) {
             drawRect(
                 color = palette.accent,

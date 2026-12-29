@@ -200,7 +200,8 @@ Continue; game over, "Restart" and "Play" clear it. `GameOverOverlay` has testTa
 the screen is kept on (`Modifier.keepScreenOn()` or `FLAG_KEEP_SCREEN_ON`, tied to the status and
 cleared when paused, game over or when the screen leaves). The board takes no touches while the game
 status is not `PLAYING`, which also ends a gesture in progress at a pause, and for the double tap
-timeout after a resume or restart from the overlay. `ON_STOP` pauses too, because a screen that is
+timeout after a resume or restart from the pause overlay and after "Play again", so the second tap of
+a double tap does not rotate the piece. `ON_STOP` pauses too, because a screen that is
 still opening has not resumed and so gets no `ON_PAUSE`.
 
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in

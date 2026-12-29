@@ -56,7 +56,8 @@ flowchart LR
         game["dev.stackfall.game"] --> input["dev.stackfall.input"]
         game --> theme["dev.stackfall.ui.theme"]
         game --> feedback["dev.stackfall.feedback"]
-        game -.-> data["dev.stackfall.data"]
+        game --> data["dev.stackfall.data"]
+        feedback --> data
     end
     subgraph engine [":engine (pure Kotlin/JVM)"]
         enginepkg["dev.stackfall.engine"]
@@ -64,8 +65,7 @@ flowchart LR
     app --> engine
 ```
 
-The dotted arrow is planned wiring (#34, #36, #57): the high scores screen reads `data`, but the game
-does not use it yet.
+`game` uses `data` for what a finished game writes and for the settings; saved games follow (#57).
 
 ### 2.1 `:engine` (`engine/`)
 
@@ -97,11 +97,11 @@ Sources under `app/src/main/java/dev/stackfall/`.
 | `dev.stackfall.nav` | `StackfallNavHost.kt`, `Routes.kt`, `ResumedOnly.kt` | Navigation graph with five string routes, starting on the menu. `whenResumed` ignores the second tap of a double tap (#172) |
 | `dev.stackfall.ui.menu` | `MenuScreen.kt` | Play, High scores, Settings |
 | `dev.stackfall.ui.scores` | `ScoresScreen.kt` | The top 10 from a `HighScoreStore`. Finished Marathon games are submitted through `GameRecords` (#34, #142) |
-| `dev.stackfall.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music and ghost piece switches, saved at once; the game does not read them yet (#36) |
+| `dev.stackfall.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music and ghost piece switches, saved at once; the game reads them when it opens (#36) |
 | `dev.stackfall.game` | `GameViewModel.kt`, `GameScreen.kt`, `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt`, `Hud.kt`, `HideSystemBars.kt` | Frame loop, screen layout, drawing, full screen during play |
 | `dev.stackfall.input` | `GestureController.kt` (pure), `GestureModifier.kt` | Touch to `Input` |
 | `dev.stackfall.feedback` | `Haptics.kt`, `Music.kt`, `SoundEffects.kt` | Event to haptic, music for the game status and the lifecycle, and event to sound (not wired yet, #39) |
-| `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt`, `GameRecords.kt`, `StoredGameRecords.kt`, `AppGraph.kt` | DataStore repositories, what a finished game writes (ADR 0015), and the one place that builds them (the settings screen still builds its own until #36) |
+| `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt`, `GameRecords.kt`, `StoredGameRecords.kt`, `AppGraph.kt` | DataStore repositories, what a finished game writes (ADR 0015), and the one place that builds them |
 | `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
 
 Newer files: `PauseOverlay.kt` (#33) and `GameOverOverlay.kt` (#34) in `game`, stateless overlays that
@@ -118,7 +118,8 @@ screen reaches haptics and music.
    - `input.GestureController` imports only `dev.stackfall.engine.Input` and `kotlin.math`; it must
      stay free of Android imports so it runs in JVM tests (APP.md section 8).
    - `data` and `feedback` must not depend on `game` or on Compose UI. They take engine types
-     (`GameEvent`, `SavedGame`) and Android services (`Context`, `DataStore`).
+     (`GameEvent`, `SavedGame`) and Android services (`Context`, `DataStore`). `feedback` also takes
+     `data.GameSettings`.
    - `game` is the composition layer: it may use `input`, `feedback`, `data` and `ui.theme`.
      `nav` sits above `game` and the `ui.*` screens, and passes them callbacks; no screen sees the
      `NavController`.
@@ -179,13 +180,14 @@ through that seam (#169).
 6. **Feedback.** One `LaunchedEffect(viewModel) { viewModel.events.collect { ... } }` in
    `GameScreen` turns `LinesCleared` into a `LineFlash` (`lineFlashFor(event.rows, System.nanoTime())`).
    It also forwards every event to `Haptics` (`remember(view) { Haptics(view) }` with `view = LocalView.current`,
-   #31). Sounds (#39) will join this collector. Music does not use events: a `LifecycleResumeEffect` keyed
+   #31). `GameFeedback.apply(settings)` turns haptics and music on or off before the first event and
+   status, and again when the settings change (#36). Sounds (#39) will join this collector. Music does not use events: a `LifecycleResumeEffect` keyed
    on the status calls `Music.update(status, resumed)`, so that it also stops inside ON_PAUSE, when no
    further frame may come.
 7. **Persistence.** On `GameOver` the ViewModel calls `GameRecords.onGameOver`; `StoredGameRecords`
    writes what the game's mode leaves behind, and the high scores screen reads it. Both get their
    repositories from `AppGraph` (ADR 0015). The plan: a paused game is saved through the same seam
-   (#57), and settings are read in the navigation destination and passed down (#36).
+   (#57). The settings are read in the navigation destination and passed to `GameScreen` (#36).
 
 ## 4. Threading and lifecycle
 
@@ -193,7 +195,8 @@ through that seam (#169).
   The engine is single-threaded and not thread-safe; that is fine because only the main thread
   touches it. `pending` is a plain `MutableList` for the same reason.
 - DataStore calls are `suspend` functions; DataStore does its file IO on its own dispatcher.
-- The `GameViewModel` is created with `viewModel()` in `GameScreen`, inside a `NavHost` destination, so
+- The `GameViewModel` is created in the `NavHost` destination of the game, once the stored settings
+  have loaded (until then only the background is drawn), so
   it is scoped to that back-stack entry: each Play starts a fresh game, and leaving the game drops it
   until #57 saves it. "Quit to menu" in `PauseOverlay` calls the `onQuit` that `GameScreen` takes.
 - The frame loop runs inside a composition `LaunchedEffect`, so it is cancelled when `GameScreen`
@@ -425,8 +428,7 @@ Design positions. What an issue number marks as planned is not on `main` yet:
 |---|---|---|
 | ENGINE.md 17: Sprint and Zen | The engine plays them; the app cannot start them | #49, #50 |
 | APP.md 1, 11: menu, scores and settings screens | All five routes exist. `GAME_CONTINUE` starts a new game like `GAME` | #57 |
-| APP.md 10: stored values take effect | Nothing reads `GameSettings` in the game | #36 |
-| APP.md 9: Haptics, SoundEffects and Music wired, each with a setting | `Haptics` and `Music` are wired, without their settings; `SoundEffects` is not wired | #39, #36 |
+| APP.md 9: Haptics, SoundEffects and Music wired, each with a setting | `Haptics` and `Music` are wired with their settings; `SoundEffects` is not wired | #39 |
 | PLAN.md: the player sees "Airis" | `app_name` and the menu title are `Stackfall` | #128 |
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
 

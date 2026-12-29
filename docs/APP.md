@@ -34,8 +34,7 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
   wrappers around the single DataStore (section 10) and come from `AppGraph`
   (`data/AppGraph.kt`), which `Context.appGraph()` builds once per process (main thread only).
   The only other places that build one are the screens' default stores, `ScoresScreen(store = null)`
-  and `SettingsScreen(repository = null)`. The app still uses the second until #36 puts the settings
-  into `AppGraph`.
+  and `SettingsScreen(repository = null)`.
   ViewModels that need constructor arguments are built with
   `viewModel { GameViewModel(...) }` (the `initializer` overload from
   `androidx.lifecycle.viewmodel.compose`).
@@ -456,17 +455,19 @@ the `GameRecords` of the app:
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
 - An `IOException` from a store (a full disk, for example) gives `None`; other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `highScores` and `records`.
+`AppGraph(dataStore, now)` holds `settings`, `highScores` and `records`.
 
 ## 11. Navigation
 
 `StackfallNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
-LocalContext.current.appGraph())` (tests may pass their own controller and graph). Both game routes
+LocalContext.current.appGraph(), createFeedback: (View) -> GameFeedback = ::DeviceFeedback)` (tests may
+pass their own controller, graph and feedback). Both game routes
 give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`. The routes are strings
 from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`,
 `SCORES = "scores"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
-double tap does nothing.
+double tap does nothing. A game route shows only the background until the stored settings have been read,
+so a game never starts with settings that change a moment later.
 
 ## 12. Testing
 

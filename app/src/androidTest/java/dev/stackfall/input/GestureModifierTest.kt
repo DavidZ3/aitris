@@ -33,6 +33,7 @@ import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.awaitFullScreen
 import dev.stackfall.awaitSystemBars
+import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
@@ -454,6 +455,8 @@ class GestureModifierTest {
         List(count) { listOf(Input.MoveLeftPressed, Input.MoveLeftReleased) }.flatten()
 
     private object SilentFeedback : GameFeedback {
+        override fun apply(settings: GameSettings) = Unit
+
         override fun onEvent(event: GameEvent) = Unit
 
         override fun update(status: GameStatus, resumed: Boolean) = Unit

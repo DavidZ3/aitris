@@ -2,6 +2,7 @@ package dev.stackfall
 
 import android.app.Activity
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -47,4 +48,22 @@ internal fun ComposeTestRule.assertSystemBarsStayHidden(activity: Activity) {
             throw AssertionError("system bars (status, navigation) became visible: $state")
         }
     }
+}
+
+/**
+ * Waits, in real time, until [activity] has the window focus and no system bars, and [settled]
+ * holds. The bars hide once the window has focus, and only in a frame after that, so each try also
+ * advances the manual clock. The insets may read as gone while the bars are still sliding out: a
+ * test that needs the final layout checks that in [settled].
+ */
+internal fun ComposeTestRule.awaitFullScreen(activity: Activity, settled: () -> Boolean = { true }) {
+    waitUntil(BARS_TIMEOUT_MS) {
+        mainClock.advanceTimeByFrame()
+        runOnUiThread { activity.hasNoSystemBars() } && settled()
+    }
+}
+
+private fun Activity.hasNoSystemBars(): Boolean {
+    val insets = ViewCompat.getRootWindowInsets(window.decorView)
+    return hasWindowFocus() && insets?.getInsets(WindowInsetsCompat.Type.systemBars()) == Insets.NONE
 }

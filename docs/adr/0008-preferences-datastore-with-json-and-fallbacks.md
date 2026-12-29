@@ -4,8 +4,9 @@ Status: Accepted
 
 References: APP.md section 10, #104, #105, #106.
 
-Implementation: the repositories exist and are tested; only the high
-scores screen reads one so far (#35). Writing and the settings follow (#34, #36, #57).
+Implementation: the repositories exist and are tested. The high score
+table is written and read (#34, #35), and the settings are written and take effect in the game (#187,
+#36). Saved games follow (#57).
 
 ## Context
 

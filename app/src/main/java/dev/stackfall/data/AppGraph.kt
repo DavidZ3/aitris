@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 
 /** The app's repositories, built once per process. */
 class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::currentTimeMillis) {
+    /** The user's settings. */
+    val settings: SettingsRepository = SettingsRepository(dataStore)
+
     /** The Sprint best times. */
     val sprintTimes: SprintTimeStore = SprintTimesRepository(dataStore)
 

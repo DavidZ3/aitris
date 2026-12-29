@@ -35,8 +35,7 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
   wrappers around the single DataStore (section 10) and come from `AppGraph`
   (`data/AppGraph.kt`), which `Context.appGraph()` builds once per process (main thread only).
   The only other places that build one are the screens' default stores, `ScoresScreen(store = null)`
-  and `SettingsScreen(repository = null)`. The app still uses the second until #36 puts the settings
-  into `AppGraph`.
+  and `SettingsScreen(repository = null)`.
   ViewModels that need constructor arguments are built with
   `viewModel { GameViewModel(...) }` (the `initializer` overload from
   `androidx.lifecycle.viewmodel.compose`).
@@ -388,21 +387,33 @@ rule) is what separates a slow drop from a hard drop; the speed test only filter
 A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
 `GestureModifier.kt` provides
-`fun Modifier.gameGestures(cellWidthPx: Float, onInput: (Input) -> Unit): Modifier`, implemented with
-`pointerInput(cellWidthPx) { awaitEachGesture { ... } }` (restarts when the cell size changes). For
-each gesture it creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`, but
-only if `size.width >= 10` and `cellWidthPx >= 1f`; otherwise it ignores that gesture (consumes
-nothing). It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
+`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit): Modifier`, a modifier
+node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it reads
+`cellWidthPx()` and creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`,
+but only if `size.width >= 10` and the cell width is `>= 1f`; otherwise it ignores that gesture
+(consumes nothing). The gesture keeps that cell width until it ends; the next one reads it again.
+It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
 For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
 (position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
+
+**A resize does not end a gesture,** and neither does a move of the area: the system bars hide
+shortly after the game screen opens, and the first swipe is often down by then. Pointer positions
+are relative to the area, so a finger at rest would appear to move with the layout. The controller
+therefore gets `position + (area now - area at the down)`, both as the area's top left corner on
+the screen. Without a move that is the position itself. The historical points of an event get the
+same correction as its current point, also those recorded before the area moved, because Compose
+converts all of them with the layout of the moment it delivers the event.
+
+A change of `onInput` does not restart anything either; from then on the new one is called.
+A change of screen density does not end a gesture either: it finishes with the old density.
 A cancelled touch (`ACTION_CANCEL`) arrives as a consumed up: the pointer is no longer pressed but
 `changedToUp()` is false. The modifier then ends the gesture at once, without feeding the point.
 If the gesture ends without the first pointer going up (a cancel, or the coroutine being cancelled
-because the cell size changed or the screen left), it calls the controller's `onCancel()` in a
-`finally`, so a held soft drop is always released.
+because the modifier was removed, as at a pause or game over, or the screen left), it calls the
+controller's `onCancel()` in a `finally`, so a held soft drop is always released.
 `GameScreen` measures the well with `Modifier.onSizeChanged { cellPx = it.width / 10f }` on the
 Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`) and applies
-`Modifier.gameGestures(cellPx, viewModel::onInput)` to the Box that wraps the Playfield
+`Modifier.gameGestures({ cellPx }, viewModel::onInput)` to the Box that wraps the Playfield
 (`Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).gameGestures(...), contentAlignment = Alignment.Center)`).
 
 ## 9. Feedback (haptics and sound)
@@ -473,7 +484,7 @@ the `GameRecords` of the app:
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
 - An `IOException` from a store (a full disk, for example) gives `None`; other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `highScores`, `sprintTimes` and `records`.
+`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes` and `records`.
 
 `ScoresScreen(onBack, store, sprintTimes)` shows the high score table. When `sprintTimes` is given (not
 yet by the app), a `PrimaryTabRow` under the title has the tabs "Marathon" and "Sprint". It opens on
@@ -484,12 +495,14 @@ neither its rows nor its empty text are shown.
 ## 11. Navigation
 
 `StackfallNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
-LocalContext.current.appGraph())` (tests may pass their own controller and graph). Both game routes
+LocalContext.current.appGraph(), createFeedback: (View) -> GameFeedback = ::DeviceFeedback)` (tests may
+pass their own controller, graph and feedback). Both game routes
 give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`. The routes are strings
 from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`,
 `SCORES = "scores"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
-double tap does nothing.
+double tap does nothing. A game route shows only the background until the stored settings have been read,
+so a game never starts with settings that change a moment later.
 
 ## 12. Testing
 

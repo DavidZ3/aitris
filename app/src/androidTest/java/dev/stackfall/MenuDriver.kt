@@ -10,6 +10,9 @@ internal const val PLAYFIELD_TAG = "playfield"
 
 private const val MAX_FRAMES = 300
 
+/** Real time for the game to appear: its settings load on an IO thread first. */
+private const val PLAYFIELD_TIMEOUT_MS = 10_000L
+
 /**
  * Starts a game the way a player does: with the clock under manual control, click "Play" on the menu,
  * then advance frames until the playfield exists. See APP.md section 12.
@@ -20,9 +23,15 @@ internal fun ComposeTestRule.startGameFromMenu() {
     advanceFramesUntilPlayfield()
 }
 
-/** Advances the manual clock until the playfield is shown, at most [MAX_FRAMES] frames. */
+/**
+ * Advances the manual clock until the playfield is shown. The wait is bounded in real time, not in
+ * frames, because Compose idling does not wait for the settings to load.
+ */
 internal fun ComposeTestRule.advanceFramesUntilPlayfield() {
-    advanceFramesUntil("the playfield") { isPlayfieldShown() }
+    waitUntil("the playfield", PLAYFIELD_TIMEOUT_MS) {
+        mainClock.advanceTimeByFrame()
+        isPlayfieldShown()
+    }
 }
 
 /**

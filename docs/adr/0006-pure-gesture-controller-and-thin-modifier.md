@@ -161,30 +161,47 @@ Rejected:
 
 ## Sensitivity levels (#158)
 
-Low (1.3) and High (0.75) multiply the six distances and speeds of APP.md section 8. The other
-figures in this record hold for Normal. Synthetic traces, 4000 per cell, 34 dp cell, shares in per
-cent. The finger movements are the same on all levels, except that intended slides are scaled with
-the step.
+Low multiplies all six distances and speeds of APP.md section 8 by 1.3. High multiplies the two
+sideways step distances by 0.75 and leaves the other four alone. The other figures in this record
+hold for Normal.
 
-| Movement: share of | Low | Normal | High |
-|---|---|---|---|
-| Sideways swipe, steep start: hold | 0 | 0 | 0.8 |
-| Upright hold, 30 to 45 dp: hold | 22 | 86 | 100 |
-| Upward twitch of 12 to 28 dp, not meant: hold | 0 | 0 | 18 |
-| Flick of 30 to 45 dp: hard drop | 58 | 100 | 100 |
-| Swipe, held 100 ms: hard drop (mistake) | 47 | 33 | 17 |
-| Swipe, held 150 ms or more: hard drop (mistake) | 0 | 0 | 0 |
-| Nudge of 22 to 40 dp in 150 to 350 ms: hard drop (mistake) | 3 | 20 | 56 |
-| Nudge of 25 to 60 dp in 300 to 600 ms: hard drop (mistake) | 0 | 5 | 9 |
-| Intended slide, aim off by 5 dp (standard deviation): wrong column | 0.1 | 1.6 | 5.8 |
-| Tap drifting 10 to 14 dp: moves the piece | 0 | 6 | 88 |
-| Slide then flick, 35 to 50 dp down: drop in the right column | 86 | 100 | 100 |
-| Slide then flick, slanted 15 to 30 degrees: right / wrong column | 57 / 0 | 57 / 0 | 55 / 0.1 |
+**Why High is not 0.75 of everything** (the issue's first table). Scaling hold, soft drop and flick
+too made High fire on movements that were not meant: an upward twitch of 12 to 28 dp held in 18%
+(Normal 0%), and a nudge of 22 to 40 dp hard dropped in 56% (Normal 20%). An accidental hold is the
+owner's main complaint. The gain was small: every flick already hard drops and every upright hold of
+45 dp or more already holds on Normal. What it gave up: a hold of 30 to 45 dp held in 100% instead
+of 86%, and a drop held 100 ms hard dropped in 17% instead of 33%.
 
-High is clearly worse than Normal on small movements that were not meant as a flick, hold or step.
-Judged in the simulation, keeping FLICK_MIN_DISTANCE_DP and FLICK_MIN_VELOCITY_DP_PER_S unscaled at
-High gives 20 and 3 per cent on the two nudge rows with no flick lost. The values of the issue are
-implemented; the owner's playtest decides.
+Synthetic traces, 4000 per cell, 34 dp cell, shares in per cent. The finger movements are the same
+on all levels, except that intended slides are scaled with the step. "High, all" is the rejected
+0.75 of all six.
+
+| Movement: share of | Low | Normal | High | High, all |
+|---|---|---|---|---|
+| Sideways swipe, steep start: hold | 0 | 0 | 0 | 0.8 |
+| Upright hold, 30 to 45 dp: hold | 22 | 86 | 86 | 100 |
+| Hold starting 40 to 60 degrees up, ending upright: hold | 66 | 50 | 37 | |
+| Upward twitch of 12 to 28 dp, not meant: hold | 0 | 0 | 0 | 18 |
+| Flick of 30 to 45 dp: hard drop | 58 | 100 | 100 | 100 |
+| Swipe, held 100 ms: hard drop (mistake) | 47 | 33 | 33 | 17 |
+| Swipe, held 150 ms or more: hard drop (mistake) | 0 | 0 | 0 | 0 |
+| Nudge of 22 to 40 dp in 150 to 350 ms: hard drop (mistake) | 3 | 20 | 20 | 56 |
+| Nudge of 25 to 60 dp in 300 to 600 ms: hard drop (mistake) | 0 | 5 | 5 | 9 |
+| Intended slide, aim off by 5 dp (standard deviation): wrong column | 0.1 | 1.6 | 5.8 | 5.8 |
+| Tap drifting 10 to 14 dp: moves the piece | 0 | 6 | 88 | 88 |
+| Flick starting 40 to 50 degrees off vertical: moves the piece | 33 | 55 | 72 | 72 |
+| Slide then flick, 35 to 50 dp down: drop in the right column | 86 | 100 | 100 | 100 |
+| Slide then flick, slanted 15 to 30 degrees: right / wrong column | 57 / 0 | 57 / 0 | 55 / 0.1 | 55 / 0.1 |
+| Slide then flick, very round corner: right / wrong column | 65 / 0.7 | 61 / 1.2 | 55 / 2.7 | 55 / 2.7 |
+
+What short steps cost is left on High: more wrong columns, and a drifting tap moves the piece.
+
+**Open: the axis decision on High.** The axis is decided by whichever of the first step and the
+action distance comes first. A first step of 0.3 cell against an unchanged hold distance therefore
+wins more often, so a hold that starts slanted, or a flick that starts off vertical, moves the piece
+more often than on Normal. A possible fix, not implemented: decide HORIZONTAL short of 0.4 cell only
+when `sideways >= vertical`. In the simulation it gives Normal's figures for both rows (50 and 55)
+and changes neither Low, Normal nor a sideways swipe on High.
 
 ## Alternatives considered
 

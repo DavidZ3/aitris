@@ -250,25 +250,30 @@ Constants (dp values are converted with `px = dp * density`):
 | HEADING_DISTANCE_DP | 10 |
 
 **Sensitivity (#158).** The setting "Swipe sensitivity" is
-`enum class SwipeSensitivity(val factor: Float) { LOW(1.3f), NORMAL(1f), HIGH(0.75f) }`. The table
-above is NORMAL. Six values say how far or how fast a swipe has to be, and the factor multiplies
-them; they are the defaults of `GestureThresholds`, and `scaledBy(factor)` is the only place where
-they are multiplied:
+`enum class SwipeSensitivity(val stepFactor: Float, val swipeFactor: Float)` with
+`LOW(1.3f, 1.3f)`, `NORMAL(1f, 1f)` and `HIGH(0.75f, 1f)`. The table above is NORMAL. Six values
+say how far or how fast a swipe has to be. `stepFactor` multiplies the two distances of a sideways
+step, `swipeFactor` the other four. They are the defaults of `GestureThresholds`, and
+`scaledBy(sensitivity)` is the only place where they are multiplied:
 
 | Name | LOW | NORMAL | HIGH |
 |---|---|---|---|
-| SOFT_DROP_START_DP | 26 | 20 | 15 |
 | FIRST_STEP_CELLS | 0.52 | 0.4 | 0.3 |
 | STEP_CELLS | 0.975 | 0.75 | 0.5625 |
-| HOLD_DISTANCE_DP | 41.6 | 32 | 24 |
-| FLICK_MIN_DISTANCE_DP | 36.4 | 28 | 21 |
-| FLICK_MIN_VELOCITY_DP_PER_S | 390 | 300 | 225 |
+| SOFT_DROP_START_DP | 26 | 20 | 20 |
+| HOLD_DISTANCE_DP | 41.6 | 32 | 32 |
+| FLICK_MIN_DISTANCE_DP | 36.4 | 28 | 28 |
+| FLICK_MIN_VELOCITY_DP_PER_S | 390 | 300 | 300 |
 
-No other constant changes. TOUCH_SLOP_DP, TAP_MAX_MS, VELOCITY_MIN_SPAN_MS and SOFT_DROP_COMMIT_MS
-tell taps from swipes and slow drops from hard drops. SIDEWAYS_PER_UP, SIDEWAYS_PER_DOWN,
-AXIS_SWITCH_RATIO and HEADING_DISTANCE_DP describe a direction. AXIS_SWITCH_DP stays at 28 because
-it has to be longer than the dip of a thumb that turns round (ADR 0006). So at HIGH the slop, not
-the first step, decides where a first step happens when a cell is narrower than 33.3 dp.
+HIGH shortens the steps only. Shorter holds and flicks fired on movements that were not meant as
+one, and an accidental hold costs more than a repeated swipe (ADR 0006).
+
+No level changes any other constant. TOUCH_SLOP_DP, TAP_MAX_MS, VELOCITY_MIN_SPAN_MS and
+SOFT_DROP_COMMIT_MS tell taps from swipes and slow drops from hard drops. SIDEWAYS_PER_UP,
+SIDEWAYS_PER_DOWN, AXIS_SWITCH_RATIO and HEADING_DISTANCE_DP describe a direction. AXIS_SWITCH_DP
+stays at 28 because it has to be longer than the dip of a thumb that turns round (ADR 0006). At
+HIGH the slop, not the first step, decides where a first step happens when a cell is narrower than
+33.3 dp.
 
 `GestureController` takes the `GestureThresholds`. `gameGestures` takes the level.
 

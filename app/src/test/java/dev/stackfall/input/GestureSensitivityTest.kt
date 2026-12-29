@@ -25,7 +25,7 @@ import org.junit.Test
 class GestureSensitivityTest {
 
     private fun controller(level: SwipeSensitivity, cellWidthPx: Float = 40f, density: Float = 2f) =
-        GestureController(1080f, cellWidthPx, density, GestureThresholds().scaledBy(level.factor))
+        GestureController(1080f, cellWidthPx, density, GestureThresholds().scaledBy(level))
 
     /** The scaled thresholds in pixels, written out so that a wrong table or factor shows. */
     private class Boundaries(
@@ -41,7 +41,7 @@ class GestureSensitivityTest {
     private val boundaries = mapOf(
         LOW to Boundaries(41.6f, 119.6f, 52f, 83.2f, 72.8f, 31.2f),
         NORMAL to Boundaries(32f, 92f, 40f, 64f, 56f, 24f),
-        HIGH to Boundaries(24f, 69f, 30f, 48f, 42f, 18f),
+        HIGH to Boundaries(24f, 69f, 40f, 64f, 56f, 24f),
     )
 
     private val hardDropped = listOf<Input>(SoftDropPressed, SoftDropReleased, HardDrop)
@@ -52,24 +52,25 @@ class GestureSensitivityTest {
 
     @Test
     fun factorsAreThoseOfTheSpec() {
-        assertEquals(listOf(1.3f, 1f, 0.75f), listOf(LOW, NORMAL, HIGH).map { it.factor })
+        assertEquals(listOf(1.3f, 1f, 0.75f), listOf(LOW, NORMAL, HIGH).map { it.stepFactor })
+        assertEquals(listOf(1.3f, 1f, 1f), listOf(LOW, NORMAL, HIGH).map { it.swipeFactor })
         assertEquals(listOf(LOW, NORMAL, HIGH), SwipeSensitivity.entries)
     }
 
     @Test
     fun normalIsExactlyTheUnscaledThresholds() {
-        assertEquals(GestureThresholds(), GestureThresholds().scaledBy(NORMAL.factor))
+        assertEquals(GestureThresholds(), GestureThresholds().scaledBy(NORMAL))
         assertEquals(GestureThresholds(0.4f, 0.75f, 20f, 32f, 28f, 300f), GestureThresholds())
     }
 
     @Test
-    fun everyThresholdIsScaled() {
+    fun lowScalesEveryThresholdAndHighTheStepsOnly() {
         assertThresholds(GestureThresholds(0.52f, 0.975f, 26f, 41.6f, 36.4f, 390f), LOW)
-        assertThresholds(GestureThresholds(0.3f, 0.5625f, 15f, 24f, 21f, 225f), HIGH)
+        assertThresholds(GestureThresholds(0.3f, 0.5625f, 20f, 32f, 28f, 300f), HIGH)
     }
 
     private fun assertThresholds(expected: GestureThresholds, level: SwipeSensitivity) {
-        val actual = GestureThresholds().scaledBy(level.factor)
+        val actual = GestureThresholds().scaledBy(level)
         assertEquals(expected.firstStepCells, actual.firstStepCells, 1e-4f)
         assertEquals(expected.stepCells, actual.stepCells, 1e-4f)
         assertEquals(expected.softDropStartDp, actual.softDropStartDp, 1e-4f)

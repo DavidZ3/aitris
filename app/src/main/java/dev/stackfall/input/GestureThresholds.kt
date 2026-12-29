@@ -15,13 +15,13 @@ internal data class GestureThresholds(
     val flickMinDistanceDp: Float = 28f,
     val flickMinVelocityDpPerS: Float = 300f,
 ) {
-    /** Every value multiplied by [factor]. */
-    fun scaledBy(factor: Float) = GestureThresholds(
-        firstStepCells = firstStepCells * factor,
-        stepCells = stepCells * factor,
-        softDropStartDp = softDropStartDp * factor,
-        holdDistanceDp = holdDistanceDp * factor,
-        flickMinDistanceDp = flickMinDistanceDp * factor,
-        flickMinVelocityDpPerS = flickMinVelocityDpPerS * factor,
+    /** Every value multiplied by the factor [sensitivity] has for it. */
+    fun scaledBy(sensitivity: SwipeSensitivity) = GestureThresholds(
+        firstStepCells = firstStepCells * sensitivity.stepFactor,
+        stepCells = stepCells * sensitivity.stepFactor,
+        softDropStartDp = softDropStartDp * sensitivity.swipeFactor,
+        holdDistanceDp = holdDistanceDp * sensitivity.swipeFactor,
+        flickMinDistanceDp = flickMinDistanceDp * sensitivity.swipeFactor,
+        flickMinVelocityDpPerS = flickMinVelocityDpPerS * sensitivity.swipeFactor,
     )
 }

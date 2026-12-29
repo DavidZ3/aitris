@@ -80,7 +80,7 @@ private class GameGesturesNode(
                 widthPx = size.width.toFloat(),
                 cellWidthPx = cellWidth,
                 density = density,
-                thresholds = GestureThresholds().scaledBy(sensitivity.factor),
+                thresholds = GestureThresholds().scaledBy(sensitivity),
             )
             val originAtDown = areaOnScreen()
             try {

@@ -195,27 +195,23 @@ internal fun decodeSavedGame(text: String?): SavedGame? {
  * Stores the single saved game in the `saved_game` preference as JSON (ENGINE.md section 15,
  * APP.md section 10).
  */
-class SavedGameRepository(private val dataStore: DataStore<Preferences>) {
+class SavedGameRepository(private val dataStore: DataStore<Preferences>) : SavedGameStore {
 
     /** The stored preferences; a file that cannot be read counts as empty (APP.md section 10). */
     private val readable: Flow<Preferences> = dataStore.data.catch { cause ->
         if (cause is IOException) emit(emptyPreferences()) else throw cause
     }
 
-    /** True exactly when [load] would return a game. */
-    val hasSavedGame: Flow<Boolean> = readable.map { decodeSavedGame(it.savedGameText()) != null }
+    override val hasSavedGame: Flow<Boolean> = readable.map { decodeSavedGame(it.savedGameText()) != null }
 
-    /** Replaces any stored saved game with [game]. */
-    suspend fun save(game: SavedGame) {
+    override suspend fun save(game: SavedGame) {
         val text = json.encodeToString(SavedGameDto.serializer(), game.toDto())
         dataStore.edit { it[SAVED_GAME_KEY] = text }
     }
 
-    /** The stored saved game, or null when there is none or it cannot be read. */
-    suspend fun load(): SavedGame? = decodeSavedGame(readable.first().savedGameText())
+    override suspend fun load(): SavedGame? = decodeSavedGame(readable.first().savedGameText())
 
-    /** Removes the stored saved game. */
-    suspend fun clear() {
+    override suspend fun clear() {
         dataStore.edit { it.remove(SAVED_GAME_KEY) }
     }
 

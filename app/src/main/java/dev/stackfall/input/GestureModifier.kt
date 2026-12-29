@@ -4,8 +4,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.input.pointer.changedToUp
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.platform.InspectorInfo
 import dev.stackfall.engine.Input
 
 /**
@@ -13,47 +19,97 @@ import dev.stackfall.engine.Input
  * [Input]s. Only the first pointer is tracked. Batched historical points are fed
  * to the controller before each current point. See APP.md section 8.
  *
+ * A change of size or place of the area does not end a gesture, and does not count as movement of
+ * the finger: the controller gets every point relative to where the area was on the screen when
+ * the finger went down.
+ *
  * Gestures are ignored until the area is at least 10 px wide and [cellWidthPx] is at least 1 px,
  * so a controller is never built from an unmeasured layout.
  *
- * @param cellWidthPx width of one cell of the well in pixels, measured by the caller.
+ * @param cellWidthPx width of one cell of the well in pixels, measured by the caller. It is read
+ * when a finger goes down and kept until that gesture ends.
  * @param onInput receives every input the gestures produce, in order.
  */
-@OptIn(ExperimentalComposeUiApi::class)
-fun Modifier.gameGestures(cellWidthPx: Float, onInput: (Input) -> Unit): Modifier =
-    pointerInput(cellWidthPx) {
+fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit): Modifier =
+    this then GameGesturesElement(cellWidthPx, onInput)
+
+private data class GameGesturesElement(
+    val cellWidthPx: () -> Float,
+    val onInput: (Input) -> Unit,
+) : ModifierNodeElement<GameGesturesNode>() {
+    override fun create() = GameGesturesNode(cellWidthPx, onInput)
+
+    // Only the fields change: the pointer input is never restarted, so a running gesture goes on.
+    override fun update(node: GameGesturesNode) {
+        node.cellWidthPx = cellWidthPx
+        node.onInput = onInput
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "gameGestures"
+    }
+}
+
+/**
+ * A node of its own, and not a plain `pointerInput`, because it has to ask where the area is on
+ * the screen. Removing the modifier cancels the running gesture.
+ */
+private class GameGesturesNode(
+    var cellWidthPx: () -> Float,
+    var onInput: (Input) -> Unit,
+) : DelegatingNode() {
+    init {
+        delegate(SuspendingPointerInputModifierNode { detectGameGestures() })
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    private suspend fun PointerInputScope.detectGameGestures() {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (size.width < 10 || cellWidthPx < 1f) return@awaitEachGesture
+            val cellWidth = cellWidthPx()
+            if (size.width < 10 || cellWidth < 1f) return@awaitEachGesture
             val controller = GestureController(
                 widthPx = size.width.toFloat(),
-                cellWidthPx = cellWidthPx,
+                cellWidthPx = cellWidth,
                 density = density,
             )
+            val originAtDown = areaOnScreen()
             try {
-                controller.onDown(down.position.x, down.position.y, down.uptimeMillis).forEach(onInput)
+                emit(controller.onDown(down.position.x, down.position.y, down.uptimeMillis))
                 val id = down.id
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == id } ?: break
                     // A cancel arrives as a consumed up: the finger is gone, but it is not a lift.
                     if (!change.pressed && !change.changedToUp()) break
+                    // Positions are relative to where the area is now. The historical points of
+                    // this event are too, also those recorded before the area moved: Compose
+                    // converts all of them when it delivers the event. So one shift fits them all.
+                    val shift = areaOnScreen() - originAtDown
                     // Android batches the points between two frames; a fast swipe needs all of them.
                     change.historical.forEach {
-                        controller.onMove(it.position.x, it.position.y, it.uptimeMillis).forEach(onInput)
+                        val point = it.position + shift
+                        emit(controller.onMove(point.x, point.y, it.uptimeMillis))
                     }
+                    val point = change.position + shift
                     if (change.changedToUp()) {
-                        controller.onUp(change.position.x, change.position.y, change.uptimeMillis).forEach(onInput)
+                        emit(controller.onUp(point.x, point.y, change.uptimeMillis))
                         change.consume()
                         break
                     }
-                    controller.onMove(change.position.x, change.position.y, change.uptimeMillis).forEach(onInput)
+                    emit(controller.onMove(point.x, point.y, change.uptimeMillis))
                     change.consume()
                 }
             } finally {
                 // Releases a held soft drop when the gesture ends without an up (APP.md section 8).
                 // After onUp the controller is reset, so this emits nothing in the normal case.
-                controller.onCancel().forEach(onInput)
+                emit(controller.onCancel())
             }
         }
     }
+
+    /** The top left corner of the area on the screen. */
+    private fun areaOnScreen(): Offset = requireLayoutCoordinates().localToScreen(Offset.Zero)
+
+    private fun emit(inputs: List<Input>) = inputs.forEach { onInput(it) }
+}

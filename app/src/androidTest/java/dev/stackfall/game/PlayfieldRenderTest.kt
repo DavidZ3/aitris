@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 
 /**
  * Pixel tests of the base well: grid, border, locked blocks, highlight band and ghost outline.
- * They draw [PlayfieldCanvas] with [DuskPalette] and no flash, and compare screenshot pixels with
+ * They draw [Playfield] with [DuskPalette] and no flash, and compare screenshot pixels with
  * literals from APP.md sections 4 and 5. The expected colors are written out here on purpose and
  * are never read from [DuskPalette], so a wrong palette entry fails these tests.
  *
@@ -217,13 +217,13 @@ class PlayfieldRenderTest {
 
     @Composable
     private fun PlayfieldUnderTest() {
-        PlayfieldCanvas(
+        Playfield(
             snapshot = { snapshot.value },
             palette = DuskPalette,
             modifier = Modifier.size(wellSize.value),
             showGhost = showGhost.value,
             flash = { null },
-            nanoTime = { 0L },
+            flashAgeMs = { 0f },
         )
     }
 

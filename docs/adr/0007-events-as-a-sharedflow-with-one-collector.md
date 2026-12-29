@@ -2,7 +2,7 @@
 
 Status: Accepted
 
-References: PLAN.md decision 3, APP.md sections 3 and 9, #30, #31.
+References: PLAN.md decision 3, APP.md sections 3 and 9, #30, #31, #169.
 
 ## Context
 
@@ -16,10 +16,10 @@ submitting a score at game over. The snapshot only shows the result, not what ha
 - `GameViewModel` re-emits each one with `tryEmit` into `MutableSharedFlow<GameEvent>(extraBufferCapacity = 64)`
   and exposes it as `events: SharedFlow<GameEvent>`.
 - `GameScreen` has exactly one `LaunchedEffect(viewModel) { viewModel.events.collect { ... } }`
-  that dispatches every event to all screen-side consumers (today the line flash and `Haptics`; #31 required
-  haptics to join this collector instead of adding a second one).
-- Anything that must not miss an event (high score submission #34, saved game clearing #57, stats
-  #53) is handled inside the ViewModel when the event is produced, not by a UI collector.
+  that dispatches every event to the two screen-side consumers: the line flash and `GameFeedback` (#169), which
+  passes it on to haptics and later to sound (#39).
+- Anything that must not miss an event (high score submission #34, done; saved game clearing #57 and stats
+  #53 follow) is handled inside the ViewModel when the event is produced, not by a UI collector.
 
 ## Alternatives considered
 
@@ -43,7 +43,7 @@ submitting a score at game over. The snapshot only shows the result, not what ha
 - `tryEmit` never suspends the frame loop; if a collector fell more than 64 events behind, newer
   events would be dropped silently. The collector runs on the main thread like the producer, so this
   needs a pathological frame. `GameViewModelTest` pins the buffer contract (#136).
-- The single collector concentrates wiring in `GameScreen`; #169 adds one `GameFeedback` seam so
-  the collector makes one feedback call.
-- A new event costs nothing until something reacts to it: `TSpin` (#48) is emitted, but no screen-side
-  consumer uses it yet.
+- The single collector concentrates wiring in `GameScreen`. The `GameFeedback` seam keeps that to one call per
+  event, and tests replace it with a fake.
+- A new event costs nothing until something reacts to it: `TSpin` (#48) and `BoardReset` (#192) are emitted, but
+  no screen-side consumer uses them yet.

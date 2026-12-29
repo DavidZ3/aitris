@@ -218,7 +218,10 @@ on-screen control buttons and no control-scheme setting.
 imports, so it is unit-tested on the JVM.
 
 ```kotlin
-class GestureController(private val widthPx: Float, private val cellWidthPx: Float, private val density: Float) {
+class GestureController internal constructor(
+    private val widthPx: Float, private val cellWidthPx: Float, private val density: Float,
+    private val thresholds: GestureThresholds = GestureThresholds(),
+) {
     fun onDown(x: Float, y: Float, timeMs: Long): List<Input>
     fun onMove(x: Float, y: Float, timeMs: Long): List<Input>
     fun onUp(x: Float, y: Float, timeMs: Long): List<Input>

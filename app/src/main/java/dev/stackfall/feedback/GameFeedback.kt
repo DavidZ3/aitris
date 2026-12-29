@@ -1,6 +1,7 @@
 package dev.stackfall.feedback
 
 import android.view.View
+import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
 
@@ -11,6 +12,9 @@ interface GameFeedback {
 
     /** Records the game [status] and whether the screen is [resumed]. Call when either changes. */
     fun update(status: GameStatus, resumed: Boolean)
+
+    /** Takes over the player's [settings]. Call before the first [update] and event, and when they change. */
+    fun apply(settings: GameSettings)
 
     /** Frees what this instance holds. Call when the game screen leaves. */
     fun release()
@@ -28,6 +32,12 @@ class DeviceFeedback internal constructor(
     override fun onEvent(event: GameEvent) = haptics.onEvent(event)
 
     override fun update(status: GameStatus, resumed: Boolean) = music.update(status, resumed)
+
+    // The sound setting has no receiver until the sound effects are wired (#39).
+    override fun apply(settings: GameSettings) {
+        haptics.enabled = settings.haptics
+        music.enabled = settings.music
+    }
 
     override fun release() = music.release()
 }

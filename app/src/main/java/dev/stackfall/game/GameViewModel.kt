@@ -3,15 +3,16 @@ package dev.stackfall.game
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.stackfall.data.HighScore
-import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.GameOverSummary
+import dev.stackfall.data.GameRecords
+import dev.stackfall.data.NoGameRecords
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
-import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -26,12 +27,13 @@ import kotlinx.coroutines.withContext
 /**
  * Owns one [Game] and drives it from the frame clock on the main thread. See APP.md section 3.
  *
- * @property configFactory builds the config for each new game, so [restart] can pick a new seed.
- * @property highScores receives the score of each finished game; null saves nothing.
+ * @property configFactory builds the config for each new game. It gets the config of the game being
+ *   replaced, or null for the first one.
+ * @property records receives each finished game.
  */
 class GameViewModel(
-    private val configFactory: () -> GameConfig = { GameConfig(seed = System.nanoTime()) },
-    private val highScores: HighScoreStore? = null,
+    private val configFactory: (previous: GameConfig?) -> GameConfig = { GameConfig(seed = System.nanoTime()) },
+    private val records: GameRecords = NoGameRecords,
 ) : ViewModel() {
 
     private var game: Game
@@ -40,7 +42,7 @@ class GameViewModel(
     private val _events = MutableSharedFlow<GameEvent>(extraBufferCapacity = 64)
     private var lastNanos = -1L
     private var remainderNanos = 0L
-    private val _gameOverRank = MutableStateFlow<Int?>(null)
+    private val _gameOverSummary = MutableStateFlow<GameOverSummary>(GameOverSummary.None)
 
     /** Latest snapshot, replaced every frame. */
     val state: StateFlow<GameSnapshot>
@@ -48,11 +50,11 @@ class GameViewModel(
     /** Events from the game, in order. Each event is emitted with tryEmit. */
     val events: SharedFlow<GameEvent> = _events.asSharedFlow()
 
-    /** 1-based high score rank of the finished game, or null while it has none (yet). */
-    val gameOverRank: StateFlow<Int?> = _gameOverRank.asStateFlow()
+    /** What the records say about the finished game; [GameOverSummary.None] until they have answered. */
+    val gameOverSummary: StateFlow<GameOverSummary> = _gameOverSummary.asStateFlow()
 
     init {
-        game = Game(configFactory())
+        game = Game(configFactory(null))
         _state = MutableStateFlow(game.snapshot())
         state = _state.asStateFlow()
     }
@@ -87,8 +89,8 @@ class GameViewModel(
     /** Replaces the game with a new one from [configFactory] and starts it. */
     fun restart() {
         pending.clear()
-        _gameOverRank.value = null
-        game = Game(configFactory())
+        _gameOverSummary.value = GameOverSummary.None
+        game = Game(configFactory(game.config))
         publish(game.start().events, game.snapshot())
     }
 
@@ -121,25 +123,20 @@ class GameViewModel(
     private fun publish(events: List<GameEvent>, snapshot: GameSnapshot) {
         events.forEach { _events.tryEmit(it) }
         _state.value = snapshot
-        if (events.any { it is GameEvent.GameOver }) saveScore(snapshot)
+        val over = events.filterIsInstance<GameEvent.GameOver>().firstOrNull()
+        if (over != null) record(snapshot, over.reason)
     }
 
     /**
-     * Submits the finished game once. "Menu" right after game over cancels viewModelScope, so the
-     * submit starts at once and is not cancellable. The rank is dropped if a new game has replaced
-     * the finished one in the meantime. A failed write leaves the game without a rank.
+     * Records the finished game once. "Menu" right after game over cancels viewModelScope, so the
+     * call starts at once and is not cancellable. The summary is dropped if a new game has replaced
+     * the finished one in the meantime.
      */
-    private fun saveScore(snapshot: GameSnapshot) {
-        val store = highScores ?: return
+    private fun record(final: GameSnapshot, reason: GameOverReason) {
         val finished = game
-        val score = HighScore(snapshot.score, snapshot.level, snapshot.lines, System.currentTimeMillis())
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val rank = try {
-                withContext(NonCancellable) { store.submit(score) }
-            } catch (e: IOException) {
-                null
-            }
-            if (game === finished) _gameOverRank.value = rank
+            val summary = withContext(NonCancellable) { records.onGameOver(finished.config, final, reason) }
+            if (game === finished) _gameOverSummary.value = summary
         }
     }
 

@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
@@ -55,16 +56,20 @@ import dev.stackfall.ui.theme.DuskPalette
 import dev.stackfall.ui.theme.Palette
 import kotlinx.coroutines.delay
 
-/** The game screen in portrait layout. See APP.md section 6. */
+/**
+ * The game screen in portrait layout. It shows the ghost piece as [settings] says and hands them to
+ * the feedback before anything else reaches it. See APP.md sections 6 and 9.
+ */
 @Composable
 fun GameScreen(
     onQuit: () -> Unit,
     viewModel: GameViewModel = viewModel(),
     palette: Palette = DuskPalette,
+    settings: GameSettings = GameSettings(),
     createFeedback: (View) -> GameFeedback = ::DeviceFeedback,
 ) {
     val snapshot by viewModel.state.collectAsStateWithLifecycle()
-    val rank by viewModel.gameOverRank.collectAsStateWithLifecycle()
+    val summary by viewModel.gameOverSummary.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
     val view = LocalView.current
@@ -73,6 +78,13 @@ fun GameScreen(
 
     DisposableEffect(feedback) {
         onDispose { feedback.release() }
+    }
+
+    // Ahead of the lifecycle effect below: effects run in this order, so the feedback knows the
+    // settings before its first update and event, and music that is off never asks for the focus.
+    DisposableEffect(feedback, settings) {
+        feedback.apply(settings)
+        onDispose {}
     }
 
     // A lifecycle effect, not a composition keyed on the lifecycle state: it pauses the music inside
@@ -155,6 +167,7 @@ fun GameScreen(
                 Playfield(
                     snapshot = { snapshot },
                     palette = palette,
+                    showGhost = settings.ghost,
                     flash = { lineFlash },
                     modifier = Modifier
                         .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
@@ -174,7 +187,7 @@ fun GameScreen(
         }
 
         if (snapshot.status == GameStatus.GAME_OVER) {
-            GameOverOverlay(snapshot, rank, palette, onPlayAgain = restart, onMenu = onQuit)
+            GameOverOverlay(snapshot, summary, palette, onPlayAgain = restart, onMenu = onQuit)
         }
     }
 }

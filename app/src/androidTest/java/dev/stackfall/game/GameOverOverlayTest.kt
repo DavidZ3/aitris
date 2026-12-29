@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,6 +96,18 @@ class GameOverOverlayTest {
         tapBoth()
 
         assertCalls(playAgains = 0, menus = 0)
+    }
+
+    /** The wait must not show: disabled buttons would flicker on every game over. */
+    @Test
+    fun theButtonsLookEnabledFromTheStartAndDuringTheWait() {
+        composeRule.onNodeWithText("Play again").assertIsEnabled()
+        composeRule.onNodeWithText("Menu").assertIsEnabled()
+
+        advance(JUST_BEFORE_MS)
+
+        composeRule.onNodeWithText("Play again").assertIsEnabled()
+        composeRule.onNodeWithText("Menu").assertIsEnabled()
     }
 
     @Test

@@ -9,6 +9,8 @@ import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreStore
 import dev.stackfall.data.SprintResult
 import dev.stackfall.data.SprintTimeStore
+import dev.stackfall.data.LifetimeStats
+import dev.stackfall.data.StatsStore
 import dev.stackfall.data.StoredGameRecords
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.GameConfig
@@ -73,6 +75,15 @@ class GameViewModelTest {
             failure?.let { throw it }
             completed++
             return summary
+        }
+    }
+
+    /** Notes the mode of each game it is told about in [recorded]. */
+    private fun recordingStats(recorded: MutableList<GameMode>) = object : StatsStore {
+        override val stats = MutableStateFlow(LifetimeStats())
+
+        override suspend fun record(mode: GameMode, final: GameSnapshot) {
+            recorded += mode
         }
     }
 
@@ -542,6 +553,36 @@ class GameViewModelTest {
     }
 
     @Test
+    fun oneFinishedGameIsCountedOnceInTheStatistics() = runTest {
+        val recorded = mutableListOf<GameMode>()
+        val highScores = object : HighScoreStore {
+            override val scores = MutableStateFlow(emptyList<HighScore>())
+
+            override suspend fun submit(score: HighScore): Int = 1
+        }
+        val sprintTimes = object : SprintTimeStore {
+            override val times = MutableStateFlow(emptyList<SprintResult>())
+
+            override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
+        }
+        val vm = newViewModel(StoredGameRecords(highScores, sprintTimes, recordingStats(recorded)))
+        // Two collectors of the events, as after a recreated screen.
+        val first = collectEvents(vm)
+        val second = collectEvents(vm)
+        var nanos = vm.playToGameOver()
+        repeat(3) {
+            nanos += 16_000_000L
+            vm.advanceFrame(nanos)
+        }
+        vm.start()
+        vm.pause()
+        vm.resume()
+
+        assertEquals(first, second)
+        assertEquals(listOf(GameMode.MARATHON), recorded)
+    }
+
+    @Test
     fun theRecordGetsTheConfigAndTheFinalSnapshotOfTheFinishedGame() {
         val configs = mutableListOf(GameConfig(seed = 42), GameConfig(seed = 7, startLevel = 2))
         val records = FakeRecords()
@@ -749,7 +790,7 @@ class GameViewModelTest {
 
             override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
         }
-        val vm = newViewModel(StoredGameRecords(store, sprintTimes))
+        val vm = newViewModel(StoredGameRecords(store, sprintTimes, recordingStats(mutableListOf())))
         vm.playToGameOver()
 
         assertEquals(1, submits)

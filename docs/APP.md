@@ -461,6 +461,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 | `sprint_times` | String (JSON list of `SprintResult`) | `[]` | SprintTimesRepository |
+| `lifetime_stats` | String (JSON `LifetimeStats`) | every number 0 | StatsRepository |
 
 JSON uses `kotlinx.serialization` (`Json { ignoreUnknownKeys = true }`).
 
@@ -470,7 +471,8 @@ fall back to that key's default. A read failure of the whole file (`IOException`
 empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
 in `DataStore.kt`), so that values can be stored again.
 
-`SprintTimesRepository` reads and writes its key through `JsonPreference` (`data/JsonPreference.kt`), a
+`SprintTimesRepository` and `StatsRepository` read and write their keys through `JsonPreference`
+(`data/JsonPreference.kt`), a
 helper for one JSON value: it follows the rules above, and `update` writes nothing when the new value
 equals the old one.
 
@@ -478,17 +480,34 @@ equals the old one.
 then `epochMillis`, then the entry that was there first. Times are compared in milliseconds, although
 the screen shows hundredths. `submit` returns the 1-based place, or null.
 
-Finished games are written by `StoredGameRecords(highScores, sprintTimes, now)` (`data/StoredGameRecords.kt`),
+Finished games are written by `StoredGameRecords(highScores, sprintTimes, stats, now)` (`data/StoredGameRecords.kt`),
 the `GameRecords` of the app:
 
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
   `Score(rank)`. `SPRINT` with `GOAL_REACHED` submits `SprintResult(elapsedMs, now())` and returns
   `SprintPlace(place)`; with any other reason it writes nothing and returns `None`. `ZEN` writes
   nothing and returns `None`.
+- After that, in every mode and for every reason, `stats.record(config.mode, final)`.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
-- An `IOException` from a store (a full disk, for example) gives `None`; other exceptions propagate.
+- Each write catches `IOException` (a full disk, for example) by itself, so one failing store does not
+  stop the other. A failed score or time gives `None`; other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes` and `records`.
+`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes`, `stats` and `records`.
+
+`LifetimeStats` (`data/LifetimeStats.kt`) holds the totals `gamesPlayed`, `totalScore`, `bestScore`,
+`totalLines`, `singles`, `doubles`, `triples`, `quads`, `totalPieces` and `totalPlayMs`. `StatsStore`
+is read as `stats` and written with `record(mode, final)`. `plus` adds one game from its last snapshot
+(`score`, `lines`, `elapsedMs` and the counts in `GameSnapshot.stats`, which cover the whole game, also
+a continued one). Every game that ends counts once, in every mode; a Zen game raises every total but
+never `bestScore`, because a game that cannot end would always win. `piecesPerSecond()` is pieces per
+second of play, null while `totalPlayMs` is 0.
+
+`StatsScreen(onBack, store)` shows the title "Statistics", one row per number (label left, value right)
+and "Back". The rows are `Games played`, `Best score`, `Total score`, `Lines`, `Singles`, `Doubles`,
+`Triples`, `Quads`, `Pieces`, `Play time` and `Pieces per second`, and they scroll. No row is shown until
+the store has answered. Whole numbers are plain, without grouping. `playTimeText(ms)` gives whole
+minutes, cut off: `34 min` below an hour, `12 h 34 min` from then on. `piecesPerSecondText` gives 2
+decimals with a point, rounded half up, and `-` for null. Neither follows the phone's language.
 
 `ScoresScreen(onBack, store, sprintTimes)` shows the high score table. When `sprintTimes` is given (not
 yet by the app), a `PrimaryTabRow` under the title has the tabs "Marathon" and "Sprint". It opens on

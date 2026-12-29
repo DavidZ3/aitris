@@ -15,8 +15,11 @@ class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::curr
     /** The Marathon high score table. */
     val highScores: HighScoreStore = HighScoreRepository(dataStore)
 
+    /** The lifetime statistics. */
+    val stats: StatsStore = StatsRepository(dataStore)
+
     /** Where finished games are recorded. */
-    val records: GameRecords = StoredGameRecords(highScores, sprintTimes, now)
+    val records: GameRecords = StoredGameRecords(highScores, sprintTimes, stats, now)
 }
 
 private var processGraph: AppGraph? = null

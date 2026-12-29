@@ -1,7 +1,6 @@
 package dev.stackfall.input
 
 import android.app.Dialog
-import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,12 +27,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.awaitSystemBars
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameConfig
@@ -286,7 +283,7 @@ class GestureModifierTest {
         assertEquals(startX + 1, checkNotNull(state(viewModel).active).x)
 
         composeRule.runOnUiThread { dialog.dismiss() }
-        awaitFullScreen()
+        composeRule.awaitFullScreen(activity, settled = gestureAreaHasStopped())
         assertNotEquals("the area must have changed for this test to mean anything", areaBefore, gestureArea())
         finger { rest() }
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
@@ -414,25 +411,18 @@ class GestureModifierTest {
     private fun gestureArea(): Rect =
         composeRule.onNodeWithTag(GESTURE_AREA_TAG).fetchSemanticsNode().boundsInRoot
 
-    /** Waits, in real time, until the bars are gone and the gesture area has stopped changing. */
-    private fun awaitFullScreen() {
-        var last = gestureArea()
-        var stableSince = System.currentTimeMillis()
-        composeRule.waitUntil(TIMEOUT_MS) {
-            composeRule.mainClock.advanceTimeByFrame()
+    /** True once the gesture area has not changed for a while. */
+    private fun gestureAreaHasStopped(): () -> Boolean {
+        var last: Rect? = null
+        var since = 0L
+        return {
             val now = gestureArea()
-            if (now != last || !barsAreGone(composeRule.activity.window.decorView)) {
+            if (now != last) {
                 last = now
-                stableSince = System.currentTimeMillis()
+                since = System.currentTimeMillis()
             }
-            System.currentTimeMillis() - stableSince >= STABLE_MS
+            System.currentTimeMillis() - since >= STABLE_MS
         }
-    }
-
-    private fun barsAreGone(decorView: View): Boolean = composeRule.runOnUiThread {
-        composeRule.activity.hasWindowFocus() &&
-            ViewCompat.getRootWindowInsets(decorView)
-                ?.getInsets(WindowInsetsCompat.Type.systemBars()) == Insets.NONE
     }
 
     private fun state(viewModel: GameViewModel): GameSnapshot = composeRule.runOnUiThread { viewModel.state.value }

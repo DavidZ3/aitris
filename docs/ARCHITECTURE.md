@@ -202,7 +202,7 @@ through that seam (#169).
 - The board takes touches only while PLAYING, and after a pause or a game over only once the time of a
   double tap has passed, so the second tap on "Resume" does not rotate a piece
   (`rememberBoardTakesTouches`). The screen stays on only while PLAYING.
-- The effects read the status from `viewModel.state.value`, not from the collected snapshot: collection
+- The music effect reads the status from `viewModel.state.value`, not from the collected snapshot: collection
   stops below STARTED, so on the way back the copy can still say PLAYING for a paused game.
 - The high score is written in `viewModelScope`, but started at once and not cancellable, because "Menu"
   right after game over cancels that scope (#34).

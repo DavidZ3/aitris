@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.stackfall.data.GameOverSummary
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.ui.theme.DuskPalette
@@ -31,7 +32,7 @@ class GameOverOverlayTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private var rank by mutableStateOf<Int?>(null)
+    private var summary by mutableStateOf<GameOverSummary>(GameOverSummary.None)
     private var playAgains = 0
     private var menus = 0
     private var clicksBehind = 0
@@ -44,7 +45,7 @@ class GameOverOverlayTest {
                 Box(Modifier.fillMaxSize().clickable { clicksBehind++ })
                 GameOverOverlay(
                     snapshot = snapshot,
-                    rank = rank,
+                    summary = summary,
                     palette = DuskPalette,
                     onPlayAgain = { playAgains++ },
                     onMenu = { menus++ },
@@ -54,7 +55,7 @@ class GameOverOverlayTest {
     }
 
     @Test
-    fun showsTheResultWithoutARank() {
+    fun showsTheResultWithoutASummary() {
         composeRule.onNodeWithTag("gameOverOverlay").assertExists()
         composeRule.onNodeWithText("Game over").assertExists()
         composeRule.onNodeWithText("12345").assertExists()
@@ -63,8 +64,16 @@ class GameOverOverlayTest {
     }
 
     @Test
+    fun showsNoRankLineForAScoreOutsideTheTable() {
+        summary = GameOverSummary.Score(null)
+
+        composeRule.onNodeWithText("Game over").assertExists()
+        composeRule.onNodeWithText("New high score", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun showsTheRankWhenThereIsOne() {
-        rank = 3
+        summary = GameOverSummary.Score(3)
 
         composeRule.onNodeWithText("New high score! #3").assertExists()
     }

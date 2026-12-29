@@ -24,15 +24,17 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
 | `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay` |
 | `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt` |
 | `dev.stackfall.feedback` | `Haptics`, `SoundEffects`, `Music` |
-| `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameRepository` |
+| `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph` |
 | `dev.stackfall.nav` | `StackfallNavHost`, `Routes` |
 | `dev.stackfall.ui.menu`, `.ui.scores`, `.ui.settings` | One screen each |
 
 - Dependencies come only from `gradle/libs.versions.toml`. Do not add libraries that are
   not already in the catalog unless the issue says to.
 - No dependency injection framework and no `Application` subclass. Repositories are cheap
-  wrappers around the single DataStore (section 10) and are constructed where needed, for
-  example `HighScoreRepository(LocalContext.current.applicationContext.dataStore)`.
+  wrappers around the single DataStore (section 10) and come from `AppGraph`
+  (`data/AppGraph.kt`), which `Context.appGraph()` builds once per process (main thread only).
+  The only other places that build one are the screens' default stores, `ScoresScreen(store = null)`
+  and `SettingsScreen(repository = null)`.
   ViewModels that need constructor arguments are built with
   `viewModel { GameViewModel(...) }` (the `initializer` overload from
   `androidx.lifecycle.viewmodel.compose`).
@@ -49,14 +51,18 @@ threads or `Dispatchers.Default` for game logic. DataStore calls are `suspend` a
 File `app/src/main/java/dev/stackfall/game/GameViewModel.kt`.
 
 ```kotlin
-class GameViewModel(private val configFactory: () -> GameConfig = { GameConfig(seed = System.nanoTime()) }) : ViewModel() {
+class GameViewModel(
+    private val configFactory: (previous: GameConfig?) -> GameConfig = { GameConfig(seed = System.nanoTime()) },
+    private val records: GameRecords = NoGameRecords,
+) : ViewModel() {
     val state: StateFlow<GameSnapshot>          // latest snapshot, replaced every frame
     val events: SharedFlow<GameEvent>           // MutableSharedFlow(extraBufferCapacity = 64), tryEmit each event
+    val gameOverSummary: StateFlow<GameOverSummary>  // None until the records answer, and after restart()
     fun onInput(input: Input)                   // appends to a pending list; applied on the next frame
     fun start()                                 // calls game.start() if READY
     fun pause()
-    fun resume()
-    fun restart()                               // clear pending inputs, new Game(configFactory()), then start()
+    fun resume()                                // from PAUSED, drops pending inputs first
+    fun restart()                               // clear pending inputs, new Game(configFactory(previous config)), then start()
     suspend fun runFrameLoop()                  // never returns normally; cancelled when the screen leaves
     internal fun advanceFrame(frameTimeNanos: Long)   // one frame of work; unit tests call this directly
 }
@@ -88,6 +94,27 @@ internal fun advanceFrame(frameTimeNanos: Long) {
 `start()`, `pause()`, `resume()` and `restart()` also set `_state.value = game.snapshot()`
 (and `start()`/`restart()` emit the events returned by `game.start()`), so the UI updates
 even before the next frame.
+
+`configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
+replaced.
+
+When the events of `start()` or of a frame include `GameEvent.GameOver`, the ViewModel calls
+`records.onGameOver(config, final snapshot, reason of that event)` once, in `viewModelScope`, started
+`UNDISPATCHED` and run `NonCancellable`, so "Menu" cannot cancel a write. The result becomes
+`gameOverSummary`, unless a new game has replaced the finished one in the meantime. What is
+written, and what a failed write gives, is in section 10.
+
+```kotlin
+interface GameRecords {                          // data/GameRecords.kt; NoGameRecords records nothing
+    suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary
+}
+sealed interface GameOverSummary {
+    data object None : GameOverSummary           // nothing to add, or not known yet
+    data class Score(val rank: Int?) : GameOverSummary   // Marathon; rank null: not in the table
+}
+```
+
+`GameOverOverlay` shows "New high score! #n" only for a `Score` with a rank.
 
 `withFrameNanos` needs a frame clock, so the loop is launched from the composable:
 `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }` inside `GameScreen`
@@ -393,6 +420,7 @@ same correction as its current point, also those recorded before the area moved,
 converts all of them with the layout of the moment it delivers the event.
 
 A change of `onInput` does not restart anything either; from then on the new one is called.
+A change of screen density does not end a gesture either: it finishes with the old density.
 A cancelled touch (`ACTION_CANCEL`) arrives as a consumed up: the pointer is no longer pressed but
 `changedToUp()` is false. The modifier then ends the gesture at once, without feeding the point.
 If the gesture ends without the first pointer going up (a cancel, or the coroutine being cancelled
@@ -453,14 +481,27 @@ fall back to that key's default. A read failure of the whole file (`IOException`
 empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
 in `DataStore.kt`), so that values can be stored again.
 
+Finished games are written by `StoredGameRecords(highScores, now)` (`data/StoredGameRecords.kt`),
+the `GameRecords` of the app:
+
+- By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
+  `Score(rank)`; `SPRINT` and `ZEN` write nothing and return `None`.
+- Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
+- An `IOException` from a store (a full disk, for example) gives `None`; other exceptions propagate.
+
+`AppGraph(dataStore, now)` holds `settings`, `highScores` and `records`.
+
 ## 11. Navigation
 
-`StackfallNavHost(navController: NavHostController = rememberNavController())` (tests may pass their
-own controller), with string routes from `object Routes`:
-`MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`, `SCORES = "scores"`,
-`SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored until the screen has
-finished opening (only a `RESUMED` destination navigates), so the second tap of a double tap does
-nothing.
+`StackfallNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
+LocalContext.current.appGraph(), createFeedback: (View) -> GameFeedback = ::DeviceFeedback)` (tests may
+pass their own controller, graph and feedback). Both game routes
+give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`. The routes are strings
+from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`,
+`SCORES = "scores"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
+until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
+double tap does nothing. A game route shows only the background until the stored settings have been read,
+so a game never starts with settings that change a moment later.
 
 ## 12. Testing
 

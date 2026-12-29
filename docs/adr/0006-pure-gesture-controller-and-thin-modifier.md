@@ -235,5 +235,6 @@ and changes neither Low, Normal nor a sideways swipe on High.
 - A gesture ends at a lift, a cancelled touch, or when the modifier is removed (pause, game over,
   leaving the screen). A new cell width or area width applies from the next gesture on, and a new
   place of the area is corrected for. None of them ends the running gesture.
+- A change of screen density does not end a gesture either: it finishes with the old density.
 - The thresholds are compile-time values. The sensitivity setting multiplies six of them
   (`GestureThresholds`), read when a gesture starts.

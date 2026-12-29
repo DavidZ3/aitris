@@ -57,6 +57,9 @@ private const val SETTLE_MS = 100L
 /** Longer than the transition from the menu, after which the game screen is resumed. */
 private const val OPENED_MS = 1_000L
 
+/** The whole countdown before a resume. */
+private const val COUNTDOWN_MS = 3 * COUNTDOWN_STEP_MS
+
 /** Longer than a double tap, after which the board takes touches again. */
 private const val AFTER_DOUBLE_TAP_MS = 500L
 
@@ -106,6 +109,9 @@ class PauseTest {
         composeRule.onNodeWithText("Resume").performClick()
         composeRule.settle()
         assertEquals(0, composeRule.count("Resume"))
+        composeRule.settle(COUNTDOWN_MS)
+        assertEquals(0, composeRule.count("Resume"))
+        assertTrue(keepsScreenOn())
     }
 
     @Test
@@ -166,7 +172,7 @@ class PauseTest {
         assertFalse(keepsScreenOn())
 
         composeRule.onNodeWithText("Resume").performClick()
-        composeRule.settle()
+        composeRule.settle(COUNTDOWN_MS + SETTLE_MS)
         assertTrue(keepsScreenOn())
     }
 
@@ -274,7 +280,7 @@ class PauseScreenTest {
         click("Pause")
         val paused = state()
 
-        click("Resume")
+        resume()
         composeRule.settle(HELD_AFTER_RESUME_MS)
 
         val after = state()
@@ -290,8 +296,7 @@ class PauseScreenTest {
         val before = checkNotNull(state().active)
         finger { down(center) }
         composeRule.settle()
-        click("Resume")
-        composeRule.settle(AFTER_DOUBLE_TAP_MS)
+        resume()
 
         finger { moveBy(Offset(cellWidth() * 3, 0f)) }
         finger { up() }
@@ -315,8 +320,7 @@ class PauseScreenTest {
     @Test
     fun newGestureWorksAfterResume() {
         click("Pause")
-        click("Resume")
-        composeRule.settle(AFTER_DOUBLE_TAP_MS)
+        resume()
         val before = checkNotNull(state().active)
 
         finger {
@@ -337,7 +341,7 @@ class PauseScreenTest {
         tap(resume)
         composeRule.settle(SECOND_TAP_MS)
         tap(resume)
-        composeRule.settle()
+        composeRule.settle(COUNTDOWN_MS)
 
         assertEquals(GameStatus.PLAYING, state().status)
         assertEquals(Rotation.SPAWN, checkNotNull(state().active).rotation)
@@ -422,7 +426,7 @@ class PauseScreenTest {
         click("Pause")
         assertEquals(GameStatus.PAUSED, feedback.status)
 
-        click("Resume")
+        resume()
         assertEquals(GameStatus.PLAYING, feedback.status)
 
         back()
@@ -465,8 +469,7 @@ class PauseScreenTest {
         finger { down(center) }
         composeRule.settle()
         click("Pause")
-        click("Resume")
-        composeRule.settle(AFTER_DOUBLE_TAP_MS)
+        resume()
         assertEquals(GameStatus.PLAYING, state().status)
         return checkNotNull(state().active)
     }
@@ -483,6 +486,12 @@ class PauseScreenTest {
         }
         node.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.settle()
+    }
+
+    /** Clicks "Resume" and waits for the countdown to end. */
+    private fun resume() {
+        click("Resume")
+        composeRule.settle(COUNTDOWN_MS)
     }
 
     private fun tap(position: Offset) {

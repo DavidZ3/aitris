@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +62,7 @@ fun GameScreen(
     createFeedback: (View) -> GameFeedback = ::DeviceFeedback,
 ) {
     val snapshot by viewModel.state.collectAsStateWithLifecycle()
+    val rank by viewModel.gameOverRank.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
     val view = LocalView.current
@@ -154,17 +154,7 @@ fun GameScreen(
         }
 
         if (snapshot.status == GameStatus.GAME_OVER) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(palette.background.copy(alpha = 0.85f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Game over", color = palette.text, fontSize = 28.sp)
-                    Button(onClick = { viewModel.restart() }) { Text("Play again") }
-                }
-            }
+            GameOverOverlay(snapshot, rank, palette, onPlayAgain = viewModel::restart, onMenu = onQuit)
         }
     }
 }
@@ -240,21 +230,21 @@ private fun PauseButton(palette: Palette, onPause: () -> Unit) {
 
 /**
  * Whether the board takes touches: only while the game is PLAYING. Turning this off ends a gesture
- * in progress, so a finger that was down at a pause does nothing after "Resume". After a pause the
- * board stays closed for the time of a double tap, so the second tap on "Resume" or "Restart" does
- * not rotate the piece.
+ * in progress, so a finger that was down at a pause does nothing after "Resume". After a pause or a
+ * game over the board stays closed for the time of a double tap, so the second tap on "Resume",
+ * "Restart" or "Play again" does not rotate the piece.
  */
 @Composable
 private fun rememberBoardTakesTouches(status: GameStatus): Boolean {
     val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
     var open by remember { mutableStateOf(false) }
-    var wasPaused by remember { mutableStateOf(false) }
+    var delayOpening by remember { mutableStateOf(false) }
     LaunchedEffect(status) {
         open = false
-        if (status == GameStatus.PAUSED) wasPaused = true
+        if (status == GameStatus.PAUSED || status == GameStatus.GAME_OVER) delayOpening = true
         if (status == GameStatus.PLAYING) {
-            if (wasPaused) delay(doubleTapMs)
-            wasPaused = false
+            if (delayOpening) delay(doubleTapMs)
+            delayOpening = false
             open = true
         }
     }

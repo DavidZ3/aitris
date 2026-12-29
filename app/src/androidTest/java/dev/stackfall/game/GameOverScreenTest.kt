@@ -13,16 +13,17 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
-import dev.stackfall.data.HighScore
-import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.GameOverSummary
+import dev.stackfall.data.GameRecords
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameOverReason
+import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.Rotation
 import dev.stackfall.feedback.GameFeedback
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
@@ -36,8 +37,8 @@ class GameOverScreenTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val store = GatedStore()
-    private val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) }, highScores = store)
+    private val records = GatedRecords()
+    private val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) }, records = records)
     private var quits = 0
 
     @Before
@@ -56,14 +57,14 @@ class GameOverScreenTest {
         }
         composeRule.runOnUiThread { repeat(HARD_DROPS) { viewModel.onInput(Input.HardDrop) } }
         composeRule.advanceFramesUntil("game over") { status() == GameStatus.GAME_OVER }
-        // Nothing may be left to recompose when a test answers the store.
+        // Nothing may be left to recompose when a test answers for the records.
         advance(AFTER_DOUBLE_TAP_MS)
     }
 
     @Test
-    fun theOverlayIsUpBeforeTheStoreAnswersAndTheRankAppearsWhenItDoes() {
+    fun theOverlayIsUpBeforeTheRecordsAnswerAndTheRankAppearsWhenTheyDo() {
         assertOverlayWithoutRank()
-        assertEquals(1, store.submits)
+        assertEquals(1, records.calls)
 
         answer(3)
 
@@ -88,7 +89,7 @@ class GameOverScreenTest {
 
         composeRule.onNodeWithTag("gameOverOverlay").assertDoesNotExist()
         assertEquals(0, quits)
-        assertEquals(1, store.submits)
+        assertEquals(1, records.calls)
     }
 
     @Test
@@ -98,7 +99,7 @@ class GameOverScreenTest {
 
         assertEquals(1, quits)
         assertEquals(GameStatus.GAME_OVER, status())
-        assertEquals(1, store.submits)
+        assertEquals(1, records.calls)
     }
 
     @Test
@@ -117,7 +118,7 @@ class GameOverScreenTest {
     }
 
     private fun answer(rank: Int?) {
-        composeRule.runOnUiThread { store.answer.complete(rank) }
+        composeRule.runOnUiThread { records.answer.complete(GameOverSummary.Score(rank)) }
         advance(SECOND_TAP_MS)
     }
 
@@ -150,14 +151,17 @@ class GameOverScreenTest {
             insets?.getInsets(WindowInsetsCompat.Type.systemBars()) == Insets.NONE
     }
 
-    /** Answers a submit only once [answer] is completed, as a disk write answers late. */
-    private class GatedStore : HighScoreStore {
-        val answer = CompletableDeferred<Int?>()
-        var submits = 0
-        override val scores = MutableStateFlow(emptyList<HighScore>())
+    /** Answers only once [answer] is completed, as a disk write answers late. */
+    private class GatedRecords : GameRecords {
+        val answer = CompletableDeferred<GameOverSummary>()
+        var calls = 0
 
-        override suspend fun submit(score: HighScore): Int? {
-            submits++
+        override suspend fun onGameOver(
+            config: GameConfig,
+            final: GameSnapshot,
+            reason: GameOverReason,
+        ): GameOverSummary {
+            calls++
             return answer.await()
         }
     }

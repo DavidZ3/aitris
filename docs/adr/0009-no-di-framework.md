@@ -4,6 +4,9 @@ Status: Accepted
 
 References: APP.md section 1.
 
+See also: [0015](0015-game-records-seam-and-app-graph.md) (#142) adds the hand-written `AppGraph`.
+Repositories are now built there instead of where needed. The rest of this decision stands.
+
 ## Context
 
 The app has one activity, one ViewModel and a few repositories over one DataStore. Implementer

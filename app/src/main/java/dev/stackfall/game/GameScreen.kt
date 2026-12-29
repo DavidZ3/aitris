@@ -62,7 +62,7 @@ fun GameScreen(
     createFeedback: (View) -> GameFeedback = ::DeviceFeedback,
 ) {
     val snapshot by viewModel.state.collectAsStateWithLifecycle()
-    val rank by viewModel.gameOverRank.collectAsStateWithLifecycle()
+    val summary by viewModel.gameOverSummary.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
     val view = LocalView.current
@@ -154,7 +154,7 @@ fun GameScreen(
         }
 
         if (snapshot.status == GameStatus.GAME_OVER) {
-            GameOverOverlay(snapshot, rank, palette, onPlayAgain = viewModel::restart, onMenu = onQuit)
+            GameOverOverlay(snapshot, summary, palette, onPlayAgain = viewModel::restart, onMenu = onQuit)
         }
     }
 }

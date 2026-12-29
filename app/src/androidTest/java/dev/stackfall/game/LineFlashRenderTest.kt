@@ -25,9 +25,9 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 
 /**
- * Draws [PlayfieldCanvas] with a fixed clock and checks the pixels of the flash against the blend
+ * Draws [Playfield] with a fixed flash age and checks the pixels of the flash against the blend
  * that APP.md and the issue describe: white over a flashed row at the flash alpha, and the accent
- * outline around the well for a quad. The clock is fixed, so the alpha is exact (0.36 at 100 ms)
+ * outline around the well for a quad. The age is fixed, so the alpha is exact (0.36 at 100 ms)
  * and the result does not depend on how long the emulator takes to draw.
  *
  * Sampled pixels are at the centre of a cell (away from the 1 px grid lines), or at a dp offset
@@ -44,7 +44,7 @@ class LineFlashRenderTest {
     @Test
     fun flashedRowIsWhiteBlendedAtTheFlashAlpha() {
         val before = captureWell(flash = null)
-        val after = captureWell(flash = LineFlash(rows = listOf(0), startNanos = 0L, quad = false))
+        val after = captureWell(flash = LineFlash(rows = listOf(0), quad = false))
 
         val cell = before.width / Board.WIDTH.toFloat()
         // Board row 0 is the bottom row, at screen row 19.
@@ -56,7 +56,7 @@ class LineFlashRenderTest {
     @Test
     fun rowThatWasNotFlashedDoesNotChange() {
         val before = captureWell(flash = null)
-        val after = captureWell(flash = LineFlash(rows = listOf(0), startNanos = 0L, quad = false))
+        val after = captureWell(flash = LineFlash(rows = listOf(0), quad = false))
 
         val cell = before.width / Board.WIDTH.toFloat()
         // Board row 10 is screen row 9. Only board row 0 is flashed.
@@ -67,7 +67,7 @@ class LineFlashRenderTest {
     @Test
     fun quadClearOutlinesTheWellInTheAccentColour() {
         val before = captureWell(flash = null)
-        val after = captureWell(flash = LineFlash(rows = listOf(0, 1, 2, 3), startNanos = 0L, quad = true))
+        val after = captureWell(flash = LineFlash(rows = listOf(0, 1, 2, 3), quad = true))
 
         val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         // Row 9 is not flashed, so the outline is the only change. 1.5 dp is inside the 4 dp stroke
@@ -80,7 +80,7 @@ class LineFlashRenderTest {
     @Test
     fun outlineStopsAtFourDpFromTheEdge() {
         val before = captureWell(flash = null)
-        val after = captureWell(flash = LineFlash(rows = listOf(0, 1, 2, 3), startNanos = 0L, quad = true))
+        val after = captureWell(flash = LineFlash(rows = listOf(0, 1, 2, 3), quad = true))
 
         val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         // 3 dp is past the 2 dp reach of a 4 dp stroke centred on the edge, so it must not change.
@@ -91,7 +91,7 @@ class LineFlashRenderTest {
     @Test
     fun aClearThatIsNotAQuadDoesNotOutlineTheWell() {
         val before = captureWell(flash = null)
-        val after = captureWell(flash = LineFlash(rows = listOf(0, 1, 2), startNanos = 0L, quad = false))
+        val after = captureWell(flash = LineFlash(rows = listOf(0, 1, 2), quad = false))
 
         val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         val edge = Sample(x = 1.5f * density, y = 9.5f * (before.width / Board.WIDTH.toFloat()))
@@ -112,13 +112,13 @@ class LineFlashRenderTest {
 
     @Composable
     private fun PlayfieldUnderTest() {
-        PlayfieldCanvas(
+        Playfield(
             snapshot = { EMPTY_SNAPSHOT },
             palette = DuskPalette,
             modifier = Modifier.size(200.dp, 400.dp),
             showGhost = true,
             flash = { flash.value },
-            nanoTime = { CLOCK_NANOS },
+            flashAgeMs = { FLASH_AGE_MS },
         )
     }
 
@@ -139,8 +139,8 @@ class LineFlashRenderTest {
     }
 
     private companion object {
-        /** The frame clock for the render: a flash that started at 0 is 100 ms old, so alpha is 0.36. */
-        const val CLOCK_NANOS = 100_000_000L
+        /** The age every flash is drawn at. */
+        const val FLASH_AGE_MS = 100f
 
         /** 0.6 * (1 - 100 / 250), from the issue. */
         const val FLASH_ALPHA_AT_100_MS = 0.36f

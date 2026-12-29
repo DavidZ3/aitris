@@ -284,7 +284,10 @@ class ModePickerTest {
         composeRule.onNodeWithText("Choose a mode").assertIsDisplayed()
         composeRule.onNodeWithText("Back").assertIsNotDisplayed()
 
+        // Scrolling runs on frames of the clock.
+        composeRule.mainClock.autoAdvance = true
         composeRule.onNodeWithText("Back").performScrollTo()
+        composeRule.mainClock.autoAdvance = false
         advance(AFTER_DOUBLE_TAP_MS)
 
         composeRule.onNodeWithText("Back").assertIsDisplayed()

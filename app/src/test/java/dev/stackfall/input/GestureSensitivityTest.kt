@@ -106,6 +106,16 @@ class GestureSensitivityTest {
     }
 
     @Test
+    fun theAxisIsNotDecidedVerticalShortOfTheScaledDistance() = forEachLevel { level, at ->
+        // A rise or dip just short of its action, then sideways: the gesture can still move.
+        for (y in listOf(-at.hold + NUDGE, at.softDrop - NUDGE)) {
+            val c = controller(level)
+            val out = c.onDown(0f, 0f, 0) + c.onMove(0f, y, 100) + c.onMove(200f, y, 200)
+            assertEquals("$level at $y", right, out.take(2))
+        }
+    }
+
+    @Test
     fun hardDropNeedsTheScaledDistance() = forEachLevel { level, at ->
         fun flick(y: Float) = controller(level).let { it.onDown(0f, 0f, 0) + it.onUp(0f, y, 50) }
         assertEquals(listOf<Input>(HardDrop), flick(at.flickDistance + NUDGE))

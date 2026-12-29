@@ -236,9 +236,20 @@ While the game status is `PLAYING`
 the screen is kept on (`Modifier.keepScreenOn()` or `FLAG_KEEP_SCREEN_ON`, tied to the status and
 cleared when paused, game over or when the screen leaves). The board takes no touches while the game
 status is not `PLAYING`, which also ends a gesture in progress at a pause, and for the double tap
-timeout after a resume or restart from the pause overlay and after "Play again", so the second tap of
+timeout after "Restart" from the pause overlay and after "Play again", so the second tap of
 a double tap does not rotate the piece. `ON_STOP` pauses too, because a screen that is
 still opening has not resumed and so gets no `ON_PAUSE`.
+
+Resume countdown (#159, `game/ResumeCountdown.kt`): "Resume" hides the pause overlay and shows "3",
+"2", "1" for `COUNTDOWN_STEP_MS` (600 ms) each, centered over the well (72.sp, `palette.text`,
+testTag `"countdown"`; nothing else is drawn over the board, hold or next pieces). After "1" the
+screen calls `viewModel.resume()`. Until then the game stays `PAUSED`: nothing falls, no time
+counts, the music stays off, and the board takes no swipes or taps. A finger already down when the
+game resumes is ignored until it lifts; a touch that starts after "1" counts at once. Back, the pause
+button, `ON_PAUSE` and `ON_STOP` cancel the countdown and show the pause overlay again, and the next
+"Resume" starts from 3. The countdown is UI state only and is not saved, so a recreated activity
+shows the pause overlay. A saved game opened with Continue (#57) starts paused and so counts down
+too. A new game, "Restart" and "Play again" have no countdown.
 
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).

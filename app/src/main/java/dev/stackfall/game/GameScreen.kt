@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
@@ -97,11 +99,24 @@ fun GameScreen(
         onPauseOrDispose { feedback.update(viewModel.state.value.status, resumed = false) }
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.pause() }
+    val countdown = rememberResumeCountdown(onDone = viewModel::resume)
+    // Also ends a countdown: the game is still paused then, and must stay so.
+    val pause = {
+        countdown.cancel()
+        viewModel.pause()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { pause() }
     // A screen that is still opening has not resumed, so it gets no ON_PAUSE, only ON_STOP.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.pause() }
-    BackHandler(enabled = snapshot.status == GameStatus.PLAYING) { viewModel.pause() }
-    val boardTakesTouches = rememberBoardTakesTouches(snapshot.status)
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { pause() }
+    BackHandler(enabled = snapshot.status == GameStatus.PLAYING || countdown.number != null) { pause() }
+    // Set by "Restart" and "Play again", whose buttons lie over the board.
+    val restarted = remember { mutableStateOf(false) }
+    val boardTakesTouches = rememberBoardTakesTouches(snapshot.status, restarted)
+    val restart = {
+        countdown.cancel()
+        restarted.value = true
+        viewModel.restart()
+    }
 
     HideSystemBars()
 
@@ -147,13 +162,17 @@ fun GameScreen(
                     .fillMaxWidth()
                     .height(TOP_BAR_HEIGHT)
                     .testTag("topBar"),
-                onPause = viewModel::pause,
+                onPause = pause,
             )
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag(GESTURE_AREA_TAG)
+                    // Always there, so that every finger that goes down belongs to the area, also
+                    // while the board is closed. Without it Compose forgets such a finger and can
+                    // hand its next move to the gestures as a new touch.
+                    .pointerInput(Unit) {}
                     .then(if (snapshot.status == GameStatus.PLAYING) Modifier.systemGestureExclusion() else Modifier)
                     .then(if (boardTakesTouches) Modifier.gameGestures({ cellPx }, viewModel::onInput) else Modifier),
                 contentAlignment = Alignment.Center,
@@ -168,20 +187,21 @@ fun GameScreen(
                         .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
                         .onSizeChanged { cellPx = it.width / 10f },
                 )
+                countdown.number?.let { CountdownNumber(it, palette) }
             }
         }
 
-        if (snapshot.status == GameStatus.PAUSED) {
+        if (snapshot.status == GameStatus.PAUSED && countdown.number == null) {
             PauseOverlay(
                 palette = palette,
-                onResume = viewModel::resume,
-                onRestart = viewModel::restart,
+                onResume = countdown::start,
+                onRestart = restart,
                 onQuit = onQuit,
             )
         }
 
         if (snapshot.status == GameStatus.GAME_OVER) {
-            GameOverOverlay(snapshot, summary, palette, onPlayAgain = viewModel::restart, onMenu = onQuit)
+            GameOverOverlay(snapshot, summary, palette, onPlayAgain = restart, onMenu = onQuit)
         }
     }
 }
@@ -257,23 +277,22 @@ private fun PauseButton(palette: Palette, onPause: () -> Unit) {
 
 /**
  * Whether the board takes touches: only while the game is PLAYING. Turning this off ends a gesture
- * in progress, so a finger that was down at a pause does nothing after "Resume". After a pause or a
- * game over the board stays closed for the time of a double tap, so the second tap on "Resume",
- * "Restart" or "Play again" does not rotate the piece.
+ * in progress, and a finger that is already down when it opens again is not picked up. After
+ * "Restart" and "Play again" ([restarted]) the board stays closed for the time of a double tap, so
+ * the second tap does not rotate the new piece. A resume needs no such delay: the countdown is
+ * longer than a double tap, and the first touch after "1" counts.
  */
 @Composable
-private fun rememberBoardTakesTouches(status: GameStatus): Boolean {
+private fun rememberBoardTakesTouches(status: GameStatus, restarted: MutableState<Boolean>): Boolean {
     val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
     var open by remember { mutableStateOf(false) }
-    var delayOpening by remember { mutableStateOf(false) }
     LaunchedEffect(status) {
         open = false
-        if (status == GameStatus.PAUSED || status == GameStatus.GAME_OVER) delayOpening = true
         if (status == GameStatus.PLAYING) {
-            if (delayOpening) delay(doubleTapMs)
-            delayOpening = false
+            if (restarted.value) delay(doubleTapMs)
             open = true
         }
+        restarted.value = false
     }
     return open && status == GameStatus.PLAYING
 }

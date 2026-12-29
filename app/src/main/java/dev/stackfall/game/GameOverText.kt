@@ -1,0 +1,40 @@
+package dev.stackfall.game
+
+import dev.stackfall.data.GameOverSummary
+import dev.stackfall.engine.GameMode
+import dev.stackfall.engine.GameOverReason
+import dev.stackfall.engine.GameSnapshot
+import dev.stackfall.ui.timeText
+
+/** The texts of the game over overlay, top to bottom. [note] is null when there is nothing to add. */
+internal data class GameOverText(val title: String, val result: String, val detail: String, val note: String?)
+
+/**
+ * The texts for the finished game [snapshot] (APP.md section 6). All but the note come from the
+ * snapshot, so they are right before [summary] is known.
+ */
+internal fun gameOverText(snapshot: GameSnapshot, summary: GameOverSummary): GameOverText =
+    when (snapshot.mode) {
+        // A Zen game never ends.
+        GameMode.MARATHON, GameMode.ZEN -> marathonText(snapshot, summary)
+        GameMode.SPRINT -> sprintText(snapshot, summary)
+    }
+
+private fun marathonText(snapshot: GameSnapshot, summary: GameOverSummary) = GameOverText(
+    title = "Game over",
+    result = "${snapshot.score}",
+    detail = "Level ${snapshot.level}  ·  ${snapshot.lines} lines",
+    note = (summary as? GameOverSummary.Score)?.rank?.let { "New high score! #$it" },
+)
+
+private fun sprintText(snapshot: GameSnapshot, summary: GameOverSummary): GameOverText =
+    if (snapshot.gameOverReason == GameOverReason.GOAL_REACHED) {
+        GameOverText(
+            title = "Sprint complete",
+            result = timeText(snapshot.elapsedMs),
+            detail = "${snapshot.lines} lines",
+            note = (summary as? GameOverSummary.SprintPlace)?.place?.let { "New best time! #$it" },
+        )
+    } else {
+        GameOverText(title = "Game over", result = "${snapshot.lines} lines", detail = "Goal not reached", note = null)
+    }

@@ -7,6 +7,8 @@ import dev.stackfall.data.GameOverSummary
 import dev.stackfall.data.GameRecords
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.SprintResult
+import dev.stackfall.data.SprintTimeStore
 import dev.stackfall.data.StoredGameRecords
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.GameConfig
@@ -738,7 +740,12 @@ class GameViewModelTest {
 
             override suspend fun submit(score: HighScore): Int = throw IOException("disk full")
         }
-        val vm = newViewModel(StoredGameRecords(store))
+        val sprintTimes = object : SprintTimeStore {
+            override val times = MutableStateFlow(emptyList<SprintResult>())
+
+            override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
+        }
+        val vm = newViewModel(StoredGameRecords(store, sprintTimes))
         vm.playToGameOver()
 
         assertEquals(GameOverSummary.None, vm.gameOverSummary.value)

@@ -17,6 +17,9 @@ sealed interface GameOverSummary {
 
     /** A Marathon score; [rank] is its place in the high score table, or null when it did not make it. */
     data class Score(val rank: Int?) : GameOverSummary
+
+    /** A Sprint that reached its goal; [place] is null when its time is not in the table. */
+    data class SprintPlace(val place: Int?) : GameOverSummary
 }
 
 /** Records nothing. */

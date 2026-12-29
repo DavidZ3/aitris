@@ -44,23 +44,13 @@ fun GameOverOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Game over", color = palette.text, fontSize = 28.sp)
-            Text("${snapshot.score}", color = palette.accent, fontSize = 40.sp)
-            Text("Level ${snapshot.level}  ·  ${snapshot.lines} lines", color = palette.textMuted)
-            SummaryLines(summary, palette)
+            val text = gameOverText(snapshot, summary)
+            Text(text.title, color = palette.text, fontSize = 28.sp)
+            Text(text.result, color = palette.accent, fontSize = 40.sp)
+            Text(text.detail, color = palette.textMuted)
+            text.note?.let { Text(it, color = palette.accent, fontSize = 18.sp) }
             Button(onClick = onPlayAgain, modifier = Modifier.width(BUTTON_WIDTH)) { Text("Play again") }
             Button(onClick = onMenu, modifier = Modifier.width(BUTTON_WIDTH)) { Text("Menu") }
-        }
-    }
-}
-
-/** The lines a [summary] adds under the result. A new kind of summary gets its lines here. */
-@Composable
-private fun SummaryLines(summary: GameOverSummary, palette: Palette) {
-    when (summary) {
-        GameOverSummary.None -> Unit
-        is GameOverSummary.Score -> summary.rank?.let {
-            Text("New high score! #$it", color = palette.accent, fontSize = 18.sp)
         }
     }
 }

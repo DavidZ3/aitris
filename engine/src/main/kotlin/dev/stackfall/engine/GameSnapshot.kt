@@ -8,6 +8,8 @@ package dev.stackfall.engine
  * @property next upcoming pieces, soonest first.
  * @property elapsedMs milliseconds of PLAYING time simulated so far.
  * @property stats pieces locked and lines cleared by kind.
+ * @property mode the rules the game is played by, [GameConfig.mode].
+ * @property gameOverReason why the game ended; set exactly when [status] is [GameStatus.GAME_OVER].
  */
 data class GameSnapshot(
     val status: GameStatus,
@@ -24,6 +26,8 @@ data class GameSnapshot(
     val backToBack: Boolean,
     val elapsedMs: Long,
     val stats: GameStats = GameStats(),
+    val mode: GameMode = GameMode.MARATHON,
+    val gameOverReason: GameOverReason? = null,
 )
 
 /** The snapshot after a call, with the events that happened during it, in order. */

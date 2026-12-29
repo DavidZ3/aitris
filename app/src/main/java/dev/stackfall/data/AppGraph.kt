@@ -6,11 +6,14 @@ import androidx.datastore.preferences.core.Preferences
 
 /** The app's repositories, built once per process. */
 class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::currentTimeMillis) {
+    /** The Sprint best times. */
+    val sprintTimes: SprintTimeStore = SprintTimesRepository(dataStore)
+
     /** The Marathon high score table. */
     val highScores: HighScoreStore = HighScoreRepository(dataStore)
 
     /** Where finished games are recorded. */
-    val records: GameRecords = StoredGameRecords(highScores, now)
+    val records: GameRecords = StoredGameRecords(highScores, sprintTimes, now)
 }
 
 private var processGraph: AppGraph? = null

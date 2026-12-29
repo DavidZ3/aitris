@@ -76,6 +76,7 @@ class GameOverOverlayTest {
     @Test
     fun showsNoRankLineForAScoreOutsideTheTable() {
         summary = GameOverSummary.Score(null)
+        composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithText("Game over").assertExists()
         composeRule.onNodeWithText("New high score", substring = true).assertDoesNotExist()
@@ -84,6 +85,7 @@ class GameOverOverlayTest {
     @Test
     fun showsTheRankWhenThereIsOne() {
         summary = GameOverSummary.Score(3)
+        composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithText("New high score! #3").assertExists()
     }

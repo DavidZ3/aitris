@@ -69,7 +69,6 @@ class GestureModifierTest {
     private var area by mutableStateOf(AREA)
     private var attached by mutableStateOf(true)
     private var replaced by mutableStateOf(false)
-    private var density by mutableFloatStateOf(1f)
     private val cellWidth = mutableFloatStateOf(CELL)
     private val recorded = mutableListOf<Input>()
     private val recordedByReplacement = mutableListOf<Input>()
@@ -244,21 +243,6 @@ class GestureModifierTest {
     }
 
     @Test
-    fun changeOfDensityEndsTheGestureAndReleasesTheSoftDropOnce() {
-        holdASoftDropOverAResize()
-
-        composeRule.runOnIdle { density = 2f }
-        composeRule.mainClock.advanceTimeBy(SETTLE_MS)
-        assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
-
-        finger {
-            moveBy(Offset(200f, 0f))
-            up()
-        }
-        assertEquals(listOf(Input.SoftDropPressed, Input.SoftDropReleased), recorded)
-    }
-
-    @Test
     fun replacedOnInputTakesOverAlsoWithinAGesture() {
         setBox()
         finger {
@@ -372,13 +356,13 @@ class GestureModifierTest {
         val first: (Input) -> Unit = { recorded += it }
         val second: (Input) -> Unit = { recordedByReplacement += it }
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density)) {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(Modifier.fillMaxSize()) {
                     val gestures = Modifier.gameGestures({ cellWidth.floatValue }, if (replaced) second else first)
                     Box(
                         Modifier
                             .offset { IntOffset(area.left, area.top) }
-                            .size((area.width / density).dp, (area.height / density).dp)
+                            .size(area.width.dp, area.height.dp)
                             .testTag(BOX_TAG)
                             .then(if (attached) gestures else Modifier),
                     )

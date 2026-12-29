@@ -54,6 +54,7 @@ File `app/src/main/java/dev/stackfall/game/GameViewModel.kt`.
 class GameViewModel(
     private val configFactory: (previous: GameConfig?) -> GameConfig = { GameConfig(seed = System.nanoTime()) },
     private val records: GameRecords = NoGameRecords,
+    initialGame: SavedGame? = null,          // Game.restore(initialGame), PAUSED; without it a new game
 ) : ViewModel() {
     val state: StateFlow<GameSnapshot>          // latest snapshot, replaced every frame
     val events: SharedFlow<GameEvent>           // MutableSharedFlow(extraBufferCapacity = 64), tryEmit each event
@@ -62,7 +63,7 @@ class GameViewModel(
     fun start()                                 // calls game.start() if READY
     fun pause()
     fun resume()                                // from PAUSED, drops pending inputs first
-    fun restart()                               // clear pending inputs, new Game(configFactory(previous config)), then start()
+    fun restart()                               // clear pending inputs, onAbandoned, new Game(configFactory(previous config)), then start()
     suspend fun runFrameLoop()                  // never returns normally; cancelled when the screen leaves
     internal fun advanceFrame(frameTimeNanos: Long)   // one frame of work; unit tests call this directly
 }
@@ -96,7 +97,11 @@ internal fun advanceFrame(frameTimeNanos: Long) {
 even before the next frame.
 
 `configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
-replaced.
+replaced. With `initialGame` it is not called until `restart()`.
+
+`pause()` calls `records.onPaused(game.save())` only when the game was PLAYING, so ON_PAUSE followed
+by ON_STOP saves once. `restart()` always calls `records.onAbandoned()`, before the new game starts.
+Every call to `records` is made in the way described next for `onGameOver`.
 
 When the events of `start()` or of a frame include `GameEvent.GameOver`, the ViewModel calls
 `records.onGameOver(config, final snapshot, reason of that event)` once, in `viewModelScope`, started
@@ -107,6 +112,8 @@ written, and what a failed write gives, is in section 10.
 ```kotlin
 interface GameRecords {                          // data/GameRecords.kt; NoGameRecords records nothing
     suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary
+    suspend fun onPaused(saved: SavedGame)       // keep it, to be continued later
+    suspend fun onAbandoned()                    // a restart, or a new game from the menu
 }
 sealed interface GameOverSummary {
     data object None : GameOverSummary           // nothing to add, or not known yet
@@ -435,15 +442,23 @@ fall back to that key's default. A read failure of the whole file (`IOException`
 empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
 in `DataStore.kt`), so that values can be stored again.
 
-Finished games are written by `StoredGameRecords(highScores, now)` (`data/StoredGameRecords.kt`),
-the `GameRecords` of the app:
+`saved_game` is read and written through `SavedGameStore` (`data/SavedGameStore.kt`), which
+`SavedGameRepository` implements. There is one saved game, whatever its mode.
+
+Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, now)`
+(`data/StoredGameRecords.kt`), the `GameRecords` of the app:
 
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
-  `Score(rank)`; `SPRINT` and `ZEN` write nothing and return `None`.
+  `Score(rank)`; `SPRINT` and `ZEN` record nothing and return `None`.
+- `onPaused` saves the game and `onAbandoned` removes the saved one. `onGameOver` removes it too,
+  in every mode, after the record, also when writing the record failed.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
-- An `IOException` from a store (a full disk, for example) gives `None`; other exceptions propagate.
+- An `IOException` from a store (a full disk, for example) loses that write; a lost score gives
+  `None`. Other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `settings`, `highScores` and `records`.
+`AppGraph(dataStore, now)` holds `settings`, `highScores` and `records`, and reads the saved game
+with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
+menu does not offer a game that has just ended and "Continue" does not load an older state.
 
 ## 11. Navigation
 
@@ -455,6 +470,20 @@ from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/c
 `SCORES = "scores"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
 double tap does nothing.
+
+**Continue.** The menu shows "Continue" above "Play" while `graph.hasSavedGame` is true, and no
+such button until the store has answered. "Continue" opens `GAME_CONTINUE`, which loads the saved
+game once, draws only the background while loading, and then shows it paused; when there turns out
+to be none, it starts a new game. "Play" calls `graph.records.onAbandoned()`, not cancellable, and
+then navigates. "Quit to menu" keeps the saved game.
+
+**Death of the process.** Android restores the back stack of a killed app, so a game destination can
+come back without its game. It must not start another one by itself: the player did not ask for it,
+and pausing it would overwrite the saved game. Each game destination has a `GameRouteViewModel`,
+which marks the destination's `SavedStateHandle` as soon as it is created. A recreated activity
+finds the same ViewModel, and the game goes on as before. A new one that finds the mark knows that
+the process (and with it the game) is gone: the app pops back to the menu, which offers "Continue"
+if a game is saved. This holds for both game routes, whether the game was paused or over.
 
 ## 12. Testing
 

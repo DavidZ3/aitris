@@ -116,7 +116,7 @@ class StoredGameRecordsTest {
         val store = FakeStore()
         val zen = GameConfig(seed = 1L, mode = GameMode.ZEN)
 
-        val summary = StoredGameRecords(store).onGameOver(zen, final(), GameOverReason.BLOCK_OUT)
+        val summary = StoredGameRecords(store, FakeSavedGames()).onGameOver(zen, final(), GameOverReason.BLOCK_OUT)
 
         assertEquals(GameOverSummary.None, summary)
         assertEquals(emptyList(), store.submitted)

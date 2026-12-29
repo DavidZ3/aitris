@@ -141,7 +141,7 @@ fun GameScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag(GESTURE_AREA_TAG)
-                    .systemGestureExclusion()
+                    .then(if (snapshot.status == GameStatus.PLAYING) Modifier.systemGestureExclusion() else Modifier)
                     .then(if (boardTakesTouches) Modifier.gameGestures({ cellPx }, viewModel::onInput) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {

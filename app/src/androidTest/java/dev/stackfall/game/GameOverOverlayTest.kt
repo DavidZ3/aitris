@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,6 +33,7 @@ class GameOverOverlayTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val restoration = StateRestorationTester(composeRule)
     private var summary by mutableStateOf<GameOverSummary>(GameOverSummary.None)
     private var playAgains = 0
     private var menus = 0
@@ -40,7 +42,8 @@ class GameOverOverlayTest {
     @Before
     fun showOverlay() {
         val snapshot = Game(GameConfig(seed = 1L)).snapshot().copy(score = 12345L, level = 4, lines = 31)
-        composeRule.setContent {
+        composeRule.mainClock.autoAdvance = false
+        restoration.setContent {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().clickable { clicksBehind++ })
                 GameOverOverlay(
@@ -52,6 +55,8 @@ class GameOverOverlayTest {
                 )
             }
         }
+        // The overlay is up from here, at time 0 of its wait.
+        composeRule.mainClock.advanceTimeByFrame()
     }
 
     @Test
@@ -79,7 +84,70 @@ class GameOverOverlayTest {
     }
 
     @Test
+    fun aTapOnEitherButtonAtOnceDoesNothing() {
+        tapBoth()
+
+        assertCalls(playAgains = 0, menus = 0)
+    }
+
+    @Test
+    fun aTapOnEitherButtonJustBefore600MillisDoesNothing() {
+        advance(JUST_BEFORE_MS)
+
+        tapBoth()
+
+        assertCalls(playAgains = 0, menus = 0)
+    }
+
+    @Test
+    fun eachButtonWorksOncePerTapJustAfter600Millis() {
+        advance(JUST_AFTER_MS)
+
+        tapBoth()
+
+        assertCalls(playAgains = 1, menus = 1)
+    }
+
+    @Test
+    fun aFingerPutOnPlayAgainDuringTheWaitAndLiftedAfterItDoesNotClick() {
+        holdThroughTheEndOfTheWait("Play again")
+
+        assertCalls(playAgains = 0, menus = 0)
+    }
+
+    @Test
+    fun aFingerPutOnMenuDuringTheWaitAndLiftedAfterItDoesNotClick() {
+        holdThroughTheEndOfTheWait("Menu")
+
+        assertCalls(playAgains = 0, menus = 0)
+    }
+
+    @Test
+    fun theRankArrivingDuringTheWaitDoesNotStartItAgain() {
+        advance(RANK_ARRIVES_MS)
+        summary = GameOverSummary.Score(2)
+        advance(JUST_AFTER_MS - RANK_ARRIVES_MS)
+        composeRule.onNodeWithText("New high score! #2").assertExists()
+
+        tapBoth()
+
+        assertCalls(playAgains = 1, menus = 1)
+    }
+
+    @Test
+    fun theButtonsOpenAfterTheOverlayIsRecreatedDuringTheWait() {
+        advance(RANK_ARRIVES_MS)
+        restoration.emulateSavedInstanceStateRestore()
+        advance(JUST_AFTER_MS)
+
+        tapBoth()
+
+        assertCalls(playAgains = 1, menus = 1)
+    }
+
+    @Test
     fun playAgainCallsOnlyOnPlayAgain() {
+        advance(JUST_AFTER_MS)
         composeRule.onNodeWithText("Play again").performClick()
 
         assertCalls(playAgains = 1, menus = 0)
@@ -87,6 +155,7 @@ class GameOverOverlayTest {
 
     @Test
     fun menuCallsOnlyOnMenu() {
+        advance(JUST_AFTER_MS)
         composeRule.onNodeWithText("Menu").performClick()
 
         assertCalls(playAgains = 0, menus = 1)
@@ -94,6 +163,7 @@ class GameOverOverlayTest {
 
     @Test
     fun touchesBesideTheButtonsDoNotReachWhatIsUnderneath() {
+        advance(JUST_AFTER_MS)
         composeRule.onRoot().performTouchInput {
             click(Offset(1f, 1f))
             advanceEventTime(500L)
@@ -104,10 +174,35 @@ class GameOverOverlayTest {
         assertCalls(playAgains = 0, menus = 0)
     }
 
+    private fun advance(millis: Long) {
+        composeRule.mainClock.advanceTimeBy(millis)
+        composeRule.waitForIdle()
+    }
+
+    private fun tapBoth() {
+        composeRule.onNodeWithText("Play again").performClick()
+        composeRule.onNodeWithText("Menu").performClick()
+    }
+
+    private fun holdThroughTheEndOfTheWait(button: String) {
+        advance(RANK_ARRIVES_MS)
+        composeRule.onNodeWithText(button).performTouchInput { down(center) }
+        advance(JUST_AFTER_MS)
+        composeRule.onNodeWithText(button).performTouchInput { up() }
+    }
+
     private fun assertCalls(playAgains: Int, menus: Int) {
         composeRule.waitForIdle()
         assertEquals("onPlayAgain", playAgains, this.playAgains)
         assertEquals("onMenu", menus, this.menus)
         assertEquals("clicks behind", 0, clicksBehind)
+    }
+
+    private companion object {
+        const val JUST_BEFORE_MS = 576L
+
+        /** 600 ms, the frame the wait starts on, and the frame that shows its end. */
+        const val JUST_AFTER_MS = 656L
+        const val RANK_ARRIVES_MS = 500L
     }
 }

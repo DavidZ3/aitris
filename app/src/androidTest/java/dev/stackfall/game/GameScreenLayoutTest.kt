@@ -39,7 +39,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import dev.stackfall.MainActivity
 import dev.stackfall.PLAYFIELD_TAG
+import dev.stackfall.advanceFramesUntil
 import dev.stackfall.awaitSystemBars
+import dev.stackfall.engine.GameStatus
+import dev.stackfall.engine.Input
 import dev.stackfall.startGameFromMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -286,6 +289,36 @@ class GameScreenSizeTest {
         assertRect(area, excluded.single())
     }
 
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.Q)
+    @Test
+    fun theExclusionIsThereOnlyWhilePlaying() {
+        val viewModel = GameViewModel()
+        show(384.dp, 774.dp, viewModel)
+        val area = composeRule.rectOf(GESTURE_AREA_TAG)
+
+        fun expect(status: GameStatus, change: () -> Unit) {
+            composeRule.runOnUiThread(change)
+            composeRule.advanceFramesUntil("$status") {
+                composeRule.runOnUiThread { viewModel.state.value.status } == status
+            }
+            composeRule.mainClock.advanceTimeBy(SETTLE_MS)
+            assertEquals("the gesture area while $status", area, composeRule.rectOf(GESTURE_AREA_TAG))
+            val excluded = composeRule.runOnIdle { view.systemGestureExclusionRects.toList() }
+            if (status == GameStatus.PLAYING) {
+                assertEquals("excluded while $status", 1, excluded.size)
+                assertRect(area, excluded.single())
+            } else {
+                assertEquals("excluded while $status", emptyList<ViewRect>(), excluded)
+            }
+        }
+
+        expect(GameStatus.PLAYING) {}
+        expect(GameStatus.PAUSED) { viewModel.pause() }
+        expect(GameStatus.PLAYING) { viewModel.resume() }
+        expect(GameStatus.GAME_OVER) { repeat(HARD_DROPS) { viewModel.onInput(Input.HardDrop) } }
+        expect(GameStatus.PLAYING) { viewModel.restart() }
+    }
+
     private fun assertRect(expected: Rect, actual: ViewRect) {
         val topLeft = Offset(actual.left.toFloat(), actual.top.toFloat())
         val bottomRight = Offset(actual.right.toFloat(), actual.bottom.toFloat())
@@ -295,7 +328,7 @@ class GameScreenSizeTest {
         assertEquals("bottom", expected.bottom, bottomRight.y, 1f)
     }
 
-    private fun show(width: Dp, height: Dp) {
+    private fun show(width: Dp, height: Dp, viewModel: GameViewModel? = null) {
         composeRule.setContent {
             view = LocalView.current
             Box(
@@ -304,7 +337,7 @@ class GameScreenSizeTest {
                     .consumeWindowInsets(WindowInsets.safeDrawing)
                     .testTag("screen"),
             ) {
-                GameScreen(onQuit = {})
+                if (viewModel == null) GameScreen(onQuit = {}) else GameScreen(onQuit = {}, viewModel = viewModel)
             }
         }
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
@@ -312,6 +345,7 @@ class GameScreenSizeTest {
     }
 
     private companion object {
+        const val HARD_DROPS = 60
         const val CUTOUT_PX = 120
         const val SETTLE_MS = 100L
     }

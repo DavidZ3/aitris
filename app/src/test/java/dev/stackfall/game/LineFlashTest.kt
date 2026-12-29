@@ -2,6 +2,8 @@ package dev.stackfall.game
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -39,8 +41,8 @@ class LineFlashTest {
     @Test
     fun clearedRowsAreDrawnAtTheirScreenRowsAtTheCurrentAlpha() {
         // Rows 0 and 3 at 100 ms: alpha 0.6 * (1 - 100 / 250) = 0.36. Screen rows 19 and 16, cell 10.
-        val flash = LineFlash(rows = listOf(0, 3), startNanos = 0L, quad = false)
-        val rects = flashRows(flash, nowNanos = 100_000_000L, cell = 10f)
+        val flash = LineFlash(rows = listOf(0, 3), quad = false)
+        val rects = flashRows(flash, ageMs = 100f, cell = 10f)
         assertEquals(2, rects.size)
         assertRect(FlashRect(top = 190f, height = 10f, alpha = 0.36f), rects[0])
         assertRect(FlashRect(top = 160f, height = 10f, alpha = 0.36f), rects[1])
@@ -48,90 +50,102 @@ class LineFlashTest {
 
     @Test
     fun topVisibleRowIsDrawnAtTheTopOfTheWell() {
-        val flash = LineFlash(rows = listOf(19), startNanos = 0L, quad = false)
-        val rects = flashRows(flash, nowNanos = 0L, cell = 10f)
+        val flash = LineFlash(rows = listOf(19), quad = false)
+        val rects = flashRows(flash, ageMs = 0f, cell = 10f)
         assertRect(FlashRect(top = 0f, height = 10f, alpha = 0.6f), rects.single())
     }
 
     @Test
     fun rowsAtOrAboveTheVisibleHeightAreSkipped() {
-        val flash = LineFlash(rows = listOf(19, 20, 25), startNanos = 0L, quad = false)
-        val rects = flashRows(flash, nowNanos = 0L, cell = 10f)
+        val flash = LineFlash(rows = listOf(19, 20, 25), quad = false)
+        val rects = flashRows(flash, ageMs = 0f, cell = 10f)
         assertEquals(1, rects.size)
         assertRect(FlashRect(top = 0f, height = 10f, alpha = 0.6f), rects.single())
     }
 
     @Test
     fun rectHeightAndTopScaleWithTheCellSize() {
-        val flash = LineFlash(rows = listOf(0), startNanos = 0L, quad = false)
-        val rects = flashRows(flash, nowNanos = 0L, cell = 32f)
+        val flash = LineFlash(rows = listOf(0), quad = false)
+        val rects = flashRows(flash, ageMs = 0f, cell = 32f)
         assertRect(FlashRect(top = 608f, height = 32f, alpha = 0.6f), rects.single())
     }
 
     @Test
     fun noRectsWhenThereIsNoFlash() {
-        assertTrue(flashRows(null, nowNanos = 0L, cell = 10f).isEmpty())
+        assertTrue(flashRows(null, ageMs = 0f, cell = 10f).isEmpty())
     }
 
     @Test
     fun noRectsOnceTheFlashHasExpired() {
-        val flash = LineFlash(rows = listOf(0), startNanos = 0L, quad = false)
-        assertTrue(flashRows(flash, nowNanos = 300_000_000L, cell = 10f).isEmpty())
+        val flash = LineFlash(rows = listOf(0), quad = false)
+        assertTrue(flashRows(flash, ageMs = 300f, cell = 10f).isEmpty())
     }
 
     @Test
     fun noRectsExactlyAtTheEndOfTheFlashBecauseAlphaIsZero() {
-        val flash = LineFlash(rows = listOf(0), startNanos = 0L, quad = false)
-        assertTrue(flashRows(flash, nowNanos = 250_000_000L, cell = 10f).isEmpty())
+        val flash = LineFlash(rows = listOf(0), quad = false)
+        assertTrue(flashRows(flash, ageMs = 250f, cell = 10f).isEmpty())
     }
 
     @Test
-    fun noRectsWhenTheFlashStartsInTheFuture() {
-        val flash = LineFlash(rows = listOf(0), startNanos = 1_000_000_000L, quad = false)
-        assertTrue(flashRows(flash, nowNanos = 0L, cell = 10f).isEmpty())
+    fun noRectsBeforeTheFlashStarts() {
+        val flash = LineFlash(rows = listOf(0), quad = false)
+        assertTrue(flashRows(flash, ageMs = -1000f, cell = 10f).isEmpty())
     }
 
     @Test
     fun quadBorderFadesWithTheFlashForAFourLineClear() {
-        val flash = LineFlash(rows = listOf(0, 1, 2, 3), startNanos = 0L, quad = true)
-        assertEquals(0.36f, quadBorderAlpha(flash, nowNanos = 100_000_000L), TOLERANCE)
+        val flash = LineFlash(rows = listOf(0, 1, 2, 3), quad = true)
+        assertEquals(0.36f, quadBorderAlpha(flash, ageMs = 100f), TOLERANCE)
     }
 
     @Test
     fun quadBorderIsNotDrawnForAClearThatIsNotAQuad() {
-        val flash = LineFlash(rows = listOf(0, 1, 2), startNanos = 0L, quad = false)
-        assertEquals(0f, quadBorderAlpha(flash, nowNanos = 100_000_000L), 0f)
+        val flash = LineFlash(rows = listOf(0, 1, 2), quad = false)
+        assertEquals(0f, quadBorderAlpha(flash, ageMs = 100f), 0f)
     }
 
     @Test
     fun quadBorderIsNotDrawnWithoutAFlash() {
-        assertEquals(0f, quadBorderAlpha(null, nowNanos = 100_000_000L), 0f)
+        assertEquals(0f, quadBorderAlpha(null, ageMs = 100f), 0f)
     }
 
     @Test
     fun quadBorderIsGoneOnceTheFlashHasExpired() {
-        val flash = LineFlash(rows = listOf(0, 1, 2, 3), startNanos = 0L, quad = true)
-        assertEquals(0f, quadBorderAlpha(flash, nowNanos = 300_000_000L), 0f)
+        val flash = LineFlash(rows = listOf(0, 1, 2, 3), quad = true)
+        assertEquals(0f, quadBorderAlpha(flash, ageMs = 300f), 0f)
     }
 
     @Test
-    fun fourClearedRowsMakeAQuadFlashStartingNow() {
-        assertEquals(LineFlash(listOf(0, 1, 2, 3), 500L, quad = true), lineFlashFor(listOf(0, 1, 2, 3), 500L))
+    fun fourClearedRowsMakeAQuadFlash() {
+        assertFlash(listOf(0, 1, 2, 3), quad = true, lineFlashFor(listOf(0, 1, 2, 3)))
     }
 
     @Test
     fun threeClearedRowsMakeAFlashThatIsNotAQuad() {
-        assertEquals(LineFlash(listOf(0, 1, 2), 500L, quad = false), lineFlashFor(listOf(0, 1, 2), 500L))
+        assertFlash(listOf(0, 1, 2), quad = false, lineFlashFor(listOf(0, 1, 2)))
     }
 
     @Test
     fun oneClearedRowMakesAFlashThatIsNotAQuad() {
-        assertEquals(LineFlash(listOf(7), 500L, quad = false), lineFlashFor(listOf(7), 500L))
+        assertFlash(listOf(7), quad = false, lineFlashFor(listOf(7)))
     }
 
     @Test
     fun noClearedRowsMakeNoFlash() {
-        assertNull(lineFlashFor(emptyList(), 500L))
+        assertNull(lineFlashFor(emptyList()))
+    }
+
+    @Test
+    fun twoClearsOfTheSameRowAreTwoFlashes() {
+        // The screen restarts the fade when the flash changes, so equal flashes would hide the second.
+        assertNotEquals(lineFlashFor(listOf(0)), lineFlashFor(listOf(0)))
+    }
+
+    private fun assertFlash(rows: List<Int>, quad: Boolean, flash: LineFlash?) {
+        assertNotNull(flash)
+        assertEquals(rows, flash.rows)
+        assertEquals(quad, flash.quad)
     }
 
     private fun assertRect(expected: FlashRect, actual: FlashRect) {

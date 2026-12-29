@@ -31,6 +31,8 @@ fun StackfallNavHost(
                 onPlay = entry.whenResumed { navController.navigate(Routes.GAME) },
                 onScores = entry.whenResumed { navController.navigate(Routes.SCORES) },
                 onSettings = entry.whenResumed { navController.navigate(Routes.SETTINGS) },
+                hasSavedGame = false,
+                onContinue = {},
             )
         }
         composable(Routes.GAME) { entry ->

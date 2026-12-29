@@ -251,6 +251,20 @@ class GestureModifierTest {
         assertEquals(rights(5), recorded)
     }
 
+    /** How a user changes it: on the Settings screen, with no finger on the board. */
+    @Test
+    fun aChangeWithNoFingerDownAppliesToTheVeryNextSwipe() {
+        setBox()
+        swipeRight()
+        assertEquals(rights(3), recorded)
+        recorded.clear()
+
+        choose(SwipeSensitivity.HIGH)
+        swipeRight()
+
+        assertEquals(rights(5), recorded)
+    }
+
     @Test
     fun theSensitivityTheModifierStartsWithIsUsed() {
         sensitivity = SwipeSensitivity.HIGH

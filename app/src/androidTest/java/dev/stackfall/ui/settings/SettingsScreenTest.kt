@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -321,7 +322,8 @@ class SettingsScreenTest {
         showScreen()
 
         composeRule.onAllNodes(isSelectable()).assertCountEquals(3)
-        composeRule.onAllNodes(isSelectable() and hasAnyAncestor(keyIsDefined(SemanticsProperties.SelectableGroup))).assertCountEquals(3)
+        val namedGroup = keyIsDefined(SemanticsProperties.SelectableGroup) and hasContentDescription("Swipe sensitivity")
+        composeRule.onAllNodes(isSelectable() and hasAnyAncestor(namedGroup)).assertCountEquals(3)
         SENSITIVITY_LABELS.forEach {
             row(it).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         }

@@ -193,15 +193,21 @@ on all levels, except that intended slides are scaled with the step. "High, all"
 | Slide then flick, 35 to 50 dp down: drop in the right column | 86 | 100 | 100 | 100 |
 | Slide then flick, slanted 15 to 30 degrees: right / wrong column | 57 / 0 | 57 / 0 | 55 / 0.1 | 55 / 0.1 |
 | Slide then flick, very round corner: right / wrong column | 65 / 0.7 | 61 / 1.2 | 55 / 2.7 | 55 / 2.7 |
+| Slide then flick, very round corner, slanted 15 to 30 degrees: right / wrong column | 27 / 15 | 24 / 19 | 22 / 22 | 22 / 22 |
 
 What short steps cost is left on High: more wrong columns, and a drifting tap moves the piece.
+
+**The table is for 34 dp cells, and High is worse at smaller ones.** The owner's phone has cells of
+about 35 dp. At 30 dp, Normal / High: an intended slide aimed 5 dp off lands in the wrong column in
+2.7 / 9.5%, a drifting tap moves the piece in 40 / 100%, the slanted hold above holds in 44 / 32%, and
+a very round corner drops in the wrong column in 1.7 / 3.5%.
 
 **Open: the axis decision on High.** The axis is decided by whichever of the first step and the
 action distance comes first. A first step of 0.3 cell against an unchanged hold distance therefore
 wins more often, so a hold that starts slanted, or a flick that starts off vertical, moves the piece
-more often than on Normal. A possible fix, not implemented: decide HORIZONTAL short of 0.4 cell only
-when `sideways >= vertical`. In the simulation it gives Normal's figures for both rows (50 and 55)
-and changes neither Low, Normal nor a sideways swipe on High.
+more often than on Normal. Considered and not applied: deciding HORIZONTAL short of 0.4 cell only
+when `sideways >= vertical`. In the simulation it gives Normal's figures for both rows (50 and 55%),
+but it is not neutral on High: a very round corner drops in the wrong column in 3.2% instead of 2.7%.
 
 ## Alternatives considered
 

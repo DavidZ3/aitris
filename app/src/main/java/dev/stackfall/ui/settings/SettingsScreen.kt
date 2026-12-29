@@ -33,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +49,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val SENSITIVITY_TITLE = "Swipe sensitivity"
 
 /** Test tag of the switch in the row labelled [label]. */
 internal fun switchTag(label: String): String = "switch $label"
@@ -161,9 +165,9 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
 @Composable
 private fun SensitivityRow(selected: SwipeSensitivity, onSelect: (SwipeSensitivity) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Text("Swipe sensitivity", Modifier.padding(top = 8.dp), color = DuskPalette.text, fontSize = 16.sp)
+        Text(SENSITIVITY_TITLE, Modifier.padding(top = 8.dp), color = DuskPalette.text, fontSize = 16.sp)
         FlowRow(
-            Modifier.fillMaxWidth().selectableGroup(),
+            Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = SENSITIVITY_TITLE },
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             SwipeSensitivity.entries.forEach { level ->

@@ -22,7 +22,7 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
 | `dev.stackfall` | `MainActivity` |
 | `dev.stackfall.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
 | `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay` |
-| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt` |
+| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.stackfall.feedback` | `Haptics`, `SoundEffects`, `Music` |
 | `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph` |
 | `dev.stackfall.nav` | `StackfallNavHost`, `Routes` |

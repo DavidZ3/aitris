@@ -3,6 +3,7 @@ package dev.stackfall.input
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.Input.HardDrop
 import dev.stackfall.engine.Input.Hold
+import dev.stackfall.engine.Input.MoveLeftPressed
 import dev.stackfall.engine.Input.MoveRightPressed
 import dev.stackfall.engine.Input.MoveRightReleased
 import dev.stackfall.engine.Input.RotateCw
@@ -202,21 +203,26 @@ class GestureSensitivityTest {
     }
 
     @Test
-    fun curvedSidewaysSwipesNeverDropOnAnyLevelAndHardlyEverHold() = forEachLevel { level, _ ->
+    fun curvedSidewaysSwipesMoveAndNeverDropAndHardlyEverHoldOnAnyLevel() = forEachLevel { level, _ ->
         val random = Random(SEED)
+        var moved = 0
         val results = List(SWIPES) {
-            val up = it % 2 == 0
-            play(
+            val side = if (random.nextBoolean()) 1f else -1f
+            val out = play(
                 level,
                 arc(
                     dp = 50f + random.nextFloat() * 60f,
                     ms = random.nextInt(100, 300),
                     fromDeg = random.nextFloat() * 65f,
-                    side = if (random.nextBoolean()) 1f else -1f,
-                    up = up,
+                    side = side,
+                    up = it % 2 == 0,
                 ),
             )
+            if ((if (side > 0f) MoveRightPressed else MoveLeftPressed) in out) moved++
+            out
         }
+        println("$level moved $moved")
+        assertTrue("$level moved $moved", moved >= SWIPES * 98 / 100)
         assertEquals(0, results.count { HardDrop in it })
         val held = results.count { Hold in it }
         assertTrue("$level held $held", held <= SWIPES / 200)

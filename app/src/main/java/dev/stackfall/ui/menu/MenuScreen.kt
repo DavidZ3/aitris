@@ -16,9 +16,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.stackfall.ui.theme.DuskPalette
 
-/** The main menu shown at launch: Play, High scores and Settings. See APP.md section 11. */
+/**
+ * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores and Settings.
+ * See APP.md section 11.
+ */
 @Composable
-fun MenuScreen(onPlay: () -> Unit, onScores: () -> Unit, onSettings: () -> Unit) {
+fun MenuScreen(
+    onPlay: () -> Unit,
+    onScores: () -> Unit,
+    onSettings: () -> Unit,
+    hasSavedGame: Boolean,
+    onContinue: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -32,6 +41,9 @@ fun MenuScreen(onPlay: () -> Unit, onScores: () -> Unit, onSettings: () -> Unit)
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (hasSavedGame) {
+                Button(onClick = onContinue, modifier = Modifier.width(240.dp)) { Text("Continue") }
+            }
             Button(onClick = onPlay, modifier = Modifier.width(240.dp)) { Text("Play") }
             Button(onClick = onScores, modifier = Modifier.width(240.dp)) { Text("High scores") }
             Button(onClick = onSettings, modifier = Modifier.width(240.dp)) { Text("Settings") }

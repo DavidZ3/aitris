@@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
@@ -25,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -32,8 +34,8 @@ import org.junit.runner.RunWith
 
 /**
  * Checks what [GameScreen] tells its [GameFeedback], with a recording fake: the events, the game
- * status with the screen's lifecycle state, the release, and a change of view. The frame clock is
- * manual and the lifecycle is driven by the test.
+ * status with the screen's lifecycle state, the settings, the release, and a change of view. The
+ * frame clock is manual and the lifecycle is driven by the test.
  */
 @RunWith(AndroidJUnit4::class)
 class GameScreenFeedbackTest {
@@ -49,6 +51,7 @@ class GameScreenFeedbackTest {
     private var replacedView by mutableStateOf<View?>(null)
     private var created = 0
     private var shown by mutableStateOf(true)
+    private var settings by mutableStateOf(FIRST_SETTINGS)
     private val testScope = CoroutineScope(Dispatchers.Unconfined)
 
     @Before
@@ -61,7 +64,12 @@ class GameScreenFeedbackTest {
                 LocalView provides (replacedView ?: LocalView.current),
             ) {
                 if (shown) {
-                    GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = ::createFeedback)
+                    GameScreen(
+                        onQuit = {},
+                        viewModel = viewModel,
+                        settings = settings,
+                        createFeedback = ::createFeedback,
+                    )
                 }
             }
         }
@@ -71,6 +79,55 @@ class GameScreenFeedbackTest {
     @After
     fun stopCollecting() {
         testScope.cancel()
+    }
+
+    @Test
+    fun applyComesFirstBeforeAnyUpdateAndEvent() {
+        play(Input.HardDrop)
+
+        val calls = onMain { feedback.calls.toList() }
+        assertEquals(Call.Apply(FIRST_SETTINGS), calls.first())
+        assertEquals(1, calls.count { it is Call.Apply })
+        assertTrue("no update: $calls", calls.any { it is Call.Update })
+        assertTrue("no event: $calls", calls.any { it is Call.Event })
+    }
+
+    @Test
+    fun applyIsNotRepeatedWhileTheSettingsStayTheSame() {
+        // Every frame of a running game recomposes the screen.
+        repeat(MANY_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
+        // An equal copy is no change.
+        onMain { settings = FIRST_SETTINGS.copy() }
+        advanceFrames()
+
+        assertEquals(listOf(FIRST_SETTINGS), applied(feedback))
+    }
+
+    @Test
+    fun changedSettingsAreAppliedOnceToTheSameFeedback() {
+        val changed = GameSettings(music = false, ghost = false)
+
+        onMain { settings = changed }
+        advanceFrames()
+        assertEquals(listOf(FIRST_SETTINGS, changed), applied(feedback))
+
+        onMain { settings = FIRST_SETTINGS }
+        advanceFrames()
+        assertEquals(listOf(FIRST_SETTINGS, changed, FIRST_SETTINGS), applied(feedback))
+        assertEquals(1, onMain { created })
+    }
+
+    @Test
+    fun aNewFeedbackGetsTheSettingsBeforeAnythingElse() {
+        onMain { replacedView = View(instrumentation.targetContext) }
+        advanceFrames()
+        play(Input.HardDrop)
+
+        val calls = onMain { replacement.calls.toList() }
+        assertEquals(Call.Apply(FIRST_SETTINGS), calls.first())
+        assertEquals(listOf(FIRST_SETTINGS), applied(replacement))
+        assertTrue("no update: $calls", calls.any { it is Call.Update })
+        assertTrue("no event: $calls", calls.any { it is Call.Event })
     }
 
     @Test
@@ -198,6 +255,9 @@ class GameScreenFeedbackTest {
 
     private fun lastUpdate(): Pair<GameStatus, Boolean> = onMain { feedback.updates.last() }
 
+    private fun applied(recording: RecordingFeedback): List<GameSettings> =
+        onMain { recording.calls.filterIsInstance<Call.Apply>().map { it.settings } }
+
     private fun moveTo(state: Lifecycle.State) {
         onMain { owner.registry.currentState = state }
     }
@@ -214,16 +274,30 @@ class GameScreenFeedbackTest {
         return result!!.getOrThrow()
     }
 
+    /** One call to the feedback, so that a test can check the order of the calls. */
+    private sealed interface Call {
+        data class Apply(val settings: GameSettings) : Call
+        data object Update : Call
+        data object Event : Call
+    }
+
     private class RecordingFeedback : GameFeedback {
+        val calls = mutableListOf<Call>()
         val events = mutableListOf<GameEvent>()
         val updates = mutableListOf<Pair<GameStatus, Boolean>>()
         var releases = 0
 
+        override fun apply(settings: GameSettings) {
+            calls += Call.Apply(settings)
+        }
+
         override fun onEvent(event: GameEvent) {
+            calls += Call.Event
             events += event
         }
 
         override fun update(status: GameStatus, resumed: Boolean) {
+            calls += Call.Update
             updates += status to resumed
         }
 
@@ -240,5 +314,9 @@ class GameScreenFeedbackTest {
     private companion object {
         const val FRAMES = 3
         const val MAX_DROPS = 40
+        const val MANY_FRAMES = 30
+
+        /** Not the default, so a screen that applies the default instead is noticed. */
+        val FIRST_SETTINGS = GameSettings(haptics = false, sound = false)
     }
 }

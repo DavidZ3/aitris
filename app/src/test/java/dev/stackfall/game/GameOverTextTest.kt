@@ -57,6 +57,13 @@ class GameOverTextTest {
     }
 
     @Test
+    fun aClearThatPassesTheGoalShowsAllItsLines() {
+        val text = gameOverText(reached.copy(lines = 43), GameOverSummary.SprintPlace(null))
+
+        assertEquals("43 lines", text.detail)
+    }
+
+    @Test
     fun aMissedGoalShowsTheLines() {
         val expected = GameOverText("Game over", "27 lines", "Goal not reached", null)
 

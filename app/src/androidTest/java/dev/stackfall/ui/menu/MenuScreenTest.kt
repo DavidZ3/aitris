@@ -42,6 +42,7 @@ class MenuScreenTest {
                         onSettings = {},
                         hasSavedGame = true,
                         onContinue = {},
+                        dailyBest = { "Best today: 99999999" },
                     )
                 }
             }
@@ -90,7 +91,7 @@ class MenuScreenTest {
         composeRule.onNodeWithText("Play").performClick()
         composeRule.waitForIdle()
 
-        assertFits(listOf("Choose a mode", "Marathon", "Zen", "Back"))
+        assertFits(listOf("Choose a mode", "Marathon", "Zen", "Daily challenge", "Best today: 99999999", "Back"))
     }
 
     @Test

@@ -282,7 +282,7 @@ class ModesTest {
         showApp()
         val menu = boundsOf("Stackfall", "Play", "High scores", "Settings")
         openPicker()
-        val picker = boundsOf("Choose a mode", "Marathon", "Zen", "Back")
+        val picker = boundsOf("Choose a mode", "Marathon", "Zen", "Daily challenge", "Back")
         assertEquals("Continue before the store has answered", 0, count("Continue"))
 
         store.readGate.complete(Unit)
@@ -290,7 +290,7 @@ class ModesTest {
         composeRule.waitForIdle()
 
         assertEquals("the menu moved", menu, boundsOf("Stackfall", "Play", "High scores", "Settings"))
-        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Zen", "Back"))
+        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Zen", "Daily challenge", "Back"))
         composeRule.onNodeWithText("Back").performClick()
         await("the picker closed") { pickers() == 0 }
         assertEquals("the menu moved", menu, boundsOf("Stackfall", "Play", "High scores", "Settings"))

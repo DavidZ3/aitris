@@ -65,6 +65,7 @@ class ModePickerTest {
     private var clicksBehind = 0
 
     private var shown by mutableStateOf(true)
+    private var dailyBest by mutableStateOf<String?>(null)
 
     @Before
     fun holdTheClock() {
@@ -82,7 +83,9 @@ class ModePickerTest {
             ) {
                 Box(if (width == null) Modifier.fillMaxSize() else Modifier.size(width.dp, height.dp)) {
                     Box(Modifier.fillMaxSize().testTag("behind").clickable { clicksBehind++ })
-                    if (shown) ModePicker(onMode = { modes.add(it) }, onBack = { backs++ })
+                    if (shown) {
+                        ModePicker(onMode = { modes.add(it) }, onBack = { backs++ }, dailyBest = { dailyBest })
+                    }
                 }
             }
         }
@@ -118,9 +121,9 @@ class ModePickerTest {
         assertEquals("clicks behind", 0, clicksBehind)
     }
 
-    /** The title and the three buttons, top to bottom, none over another. */
+    /** The title and the four buttons, top to bottom, none over another. */
     private fun assertInOrder() {
-        val items = listOf("Choose a mode", "Marathon", "Zen", "Back").map { bounds(it) }
+        val items = listOf("Choose a mode", "Marathon", "Zen", "Daily challenge", "Back").map { bounds(it) }
         items.zipWithNext().forEach { (above, below) ->
             assertTrue("out of order: $items", above.bottom <= below.top)
         }
@@ -134,15 +137,16 @@ class ModePickerTest {
         assertInOrder()
         composeRule.onNodeWithText("Marathon").assertWidthIsEqualTo(240.dp)
         composeRule.onNodeWithText("Zen").assertWidthIsEqualTo(240.dp)
+        composeRule.onNodeWithText("Daily challenge").assertWidthIsEqualTo(240.dp)
     }
 
-    /** Sprint comes with #49 part 2: Marathon, Zen and "Back" are all there is. */
+    /** Sprint comes with #49 part 2: Marathon, Zen, Daily and "Back" are all there is. */
     @Test
     fun offersNothingElse() {
         show()
 
         composeRule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(MODE_PICKER_TAG)))
-            .assertCountEquals(3)
+            .assertCountEquals(4)
     }
 
     @Test
@@ -163,6 +167,53 @@ class ModePickerTest {
         tap("Zen")
 
         assertCalls(modes = listOf(GameMode.ZEN), backs = 0)
+    }
+
+    @Test
+    fun dailyChallengeChoosesDailyOnce() {
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+
+        tap("Daily challenge")
+
+        assertCalls(modes = listOf(GameMode.DAILY), backs = 0)
+    }
+
+    private fun lineBounds(): Rect = composeRule.onNodeWithTag(DAILY_BEST_TAG).fetchSemanticsNode().boundsInRoot
+
+    private fun items(): List<Rect> =
+        listOf("Choose a mode", "Marathon", "Zen", "Daily challenge", "Back").map { bounds(it) }
+
+    /** The empty line keeps the height of its text, so that no button moves when the store answers. */
+    @Test
+    fun theLineUnderDailyIsEmptyButAsHighAsItsTextAndNothingMovesWhenTheTextArrives() {
+        show()
+        val empty = lineBounds()
+        val before = items()
+        composeRule.onNodeWithText("Not played yet").assertDoesNotExist()
+
+        dailyBest = "Not played yet"
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Not played yet").assertIsDisplayed()
+        assertEquals("moved", before, items())
+        assertTrue("no height while empty: $empty", empty.height > 0f)
+        assertEquals("height", empty.height, lineBounds().height, 0f)
+    }
+
+    @Test
+    fun theLineIsMutedAndStandsBetweenDailyAndBack() {
+        dailyBest = "Best today: 12345"
+        show()
+
+        val line = lineBounds()
+        assertTrue(bounds("Daily challenge").bottom <= line.top)
+        assertTrue(line.bottom <= bounds("Back").top)
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("Best today: 12345").fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        assertEquals(DuskPalette.textMuted, layouts.first().layoutInput.style.color)
     }
 
     @Test
@@ -270,7 +321,7 @@ class ModePickerTest {
         show(width = 384)
 
         assertInOrder()
-        for (label in listOf("Choose a mode", "Marathon", "Zen", "Back")) {
+        for (label in listOf("Choose a mode", "Marathon", "Zen", "Daily challenge", "Back")) {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             assertEquals("lines of $label", 1, linesOf(label))
         }
@@ -284,7 +335,7 @@ class ModePickerTest {
 
         assertInOrder()
         composeRule.onNodeWithText("Choose a mode").assertIsDisplayed()
-        for (label in listOf("Marathon", "Zen", "Back")) {
+        for (label in listOf("Marathon", "Zen", "Daily challenge", "Back")) {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             assertEquals("lines of $label", 1, linesOf(label))
         }

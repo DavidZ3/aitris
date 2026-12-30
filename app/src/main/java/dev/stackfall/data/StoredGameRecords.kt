@@ -26,7 +26,10 @@ class StoredGameRecords(
 
     private val mutex = Mutex()
 
-    /** Records the result, then removes the saved game: a finished game is never continued. */
+    /**
+     * Records the result, then removes the saved game. These are two writes: a process that dies
+     * between them, or a removal that fails, leaves the finished game to be continued.
+     */
     override suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary =
         mutex.withLock {
             val summary = unlessIoFails(GameOverSummary.None) {

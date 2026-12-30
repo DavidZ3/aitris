@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -67,6 +68,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -198,6 +200,8 @@ class ContinueTest {
         playAndQuit()
         continueFromMenu()
         composeRule.onNodeWithText("Resume").performClick()
+        // The game stays paused while the countdown runs.
+        await("a running game") { snapshot(Routes.GAME_CONTINUE).status == GameStatus.PLAYING }
 
         finishGame(Routes.GAME_CONTINUE)
         val score = snapshot(Routes.GAME_CONTINUE).score
@@ -245,10 +249,48 @@ class ContinueTest {
         showApp()
 
         assertNoContinueAfterAWhile()
-        composeRule.onNodeWithText("Play").assertExists()
+        val before = otherMenuBounds()
 
         store.readGate.complete(Unit)
         awaitContinue()
+        assertEquals("nothing else on the menu should move", before, otherMenuBounds())
+        val continueButton = composeRule.onNodeWithText("Continue").fetchSemanticsNode().boundsInRoot
+        val playButton = composeRule.onNodeWithText("Play").fetchSemanticsNode().boundsInRoot
+        assertTrue("Continue should stand above Play", continueButton.bottom <= playButton.top)
+    }
+
+    @Test
+    fun aPlayTapWhileTheMenuIsBeingLeftKeepsTheSavedGame() {
+        createStore()
+        val saved = seed()
+        showApp()
+        awaitContinue()
+
+        // No frame between the taps: the menu is still there, but no longer resumed.
+        composeRule.onNodeWithText("High scores").performClick()
+        composeRule.onNodeWithText("Play").performClick()
+
+        awaitRoute(Routes.SCORES)
+        passTime()
+        assertEquals(saved, stored())
+    }
+
+    @Test
+    fun aDoubleTapOnContinueOpensOneGame() {
+        createStore()
+        seed()
+        showApp()
+        awaitContinue()
+
+        composeRule.onNodeWithText("Continue").performClick()
+        composeRule.onNodeWithText("Continue").performClick()
+
+        awaitRoute(Routes.GAME_CONTINUE)
+        assertEquals(
+            "one game entry should lie on the menu",
+            Routes.MENU,
+            composeRule.runOnUiThread { navController.previousBackStackEntry?.destination?.route },
+        )
     }
 
     @Test
@@ -456,6 +498,11 @@ class ContinueTest {
     private fun assertNoContinueAfterAWhile() {
         passTime()
         assertEquals(0, count("Continue"))
+    }
+
+    /** Where the title and the buttons other than "Continue" are. */
+    private fun otherMenuBounds(): List<Rect> = listOf("Stackfall", "Play", "High scores", "Settings").map {
+        composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
     }
 
     /** Lets [HELD_MS] of real time pass, with frames. */

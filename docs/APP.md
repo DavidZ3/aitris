@@ -241,9 +241,20 @@ game over (ENGINE.md section 17); it is left with "Quit to menu". `GameOverOverl
 the screen is kept on (`Modifier.keepScreenOn()` or `FLAG_KEEP_SCREEN_ON`, tied to the status and
 cleared when paused, game over or when the screen leaves). The board takes no touches while the game
 status is not `PLAYING`, which also ends a gesture in progress at a pause, and for the double tap
-timeout after a resume or restart from the pause overlay and after "Play again", so the second tap of
+timeout after "Restart" from the pause overlay and after "Play again", so the second tap of
 a double tap does not rotate the piece. `ON_STOP` pauses too, because a screen that is
 still opening has not resumed and so gets no `ON_PAUSE`.
+
+Resume countdown (#159, `game/ResumeCountdown.kt`): "Resume" hides the pause overlay and shows "3",
+"2", "1" for `COUNTDOWN_STEP_MS` (600 ms) each, centered over the well (72.sp, `palette.text`,
+testTag `"countdown"`; nothing else is drawn over the board, hold or next pieces). After "1" the
+screen calls `viewModel.resume()`. Until then the game stays `PAUSED`: nothing falls, no time
+counts, the music stays off, and the board takes no swipes or taps. A finger already down when the
+game resumes is ignored until it lifts; a touch that starts after "1" counts at once. Back, the pause
+button, `ON_PAUSE` and `ON_STOP` cancel the countdown and show the pause overlay again, and the next
+"Resume" starts from 3. The countdown is UI state only and is not saved, so a recreated activity
+shows the pause overlay. A saved game opened with Continue (#57) starts paused and so counts down
+too. A new game, "Restart" and "Play again" have no countdown.
 
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).
@@ -470,7 +481,9 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
   `Score(rank)`; `SPRINT` and `ZEN` record nothing and return `None`.
 - `onPaused` saves the game and `onAbandoned` removes the saved one. `onGameOver` removes it too,
-  in every mode, after the record, also when writing the record failed.
+  in every mode, after the record, also when writing the record failed. These are two writes: if
+  the process dies between them, or the removal fails, the finished game is still offered by
+  "Continue", as of its last pause, and can be recorded a second time. A score is never lost this way.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
 - An `IOException` from a store (a full disk, for example) loses that write; a lost score gives
   `None`. Other exceptions propagate.
@@ -492,7 +505,7 @@ double tap does nothing. A game route shows only the background until the stored
 so a game never starts with settings that change a moment later.
 
 **Continue.** The menu shows "Continue" above "Play" while `graph.hasSavedGame` is true, and no
-such button until the store has answered. "Continue" opens `GAME_CONTINUE`, which loads the saved
+such button until the store has answered. The place of the button stays free above "Play" also while there is nothing to continue (empty, with nothing to tap or to read out), so that neither the other buttons nor the title move when it appears. "Continue" opens `GAME_CONTINUE`, which loads the saved
 game once, draws only the background while loading, and then shows it paused; when there turns out
 to be none, it starts a new game. "Quit to menu" keeps the saved game.
 

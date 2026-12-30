@@ -2,23 +2,39 @@ package dev.stackfall.ui.menu
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import dev.stackfall.ui.theme.DuskPalette
 
-/** The main menu shown at launch: Play, High scores and Settings. See APP.md section 11. */
+/**
+ * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores and Settings.
+ * See APP.md section 11.
+ */
 @Composable
-fun MenuScreen(onPlay: () -> Unit, onScores: () -> Unit, onSettings: () -> Unit) {
+fun MenuScreen(
+    onPlay: () -> Unit,
+    onScores: () -> Unit,
+    onSettings: () -> Unit,
+    hasSavedGame: Boolean,
+    onContinue: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -32,9 +48,28 @@ fun MenuScreen(onPlay: () -> Unit, onScores: () -> Unit, onSettings: () -> Unit)
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ContinueSlot(hasSavedGame, onContinue)
             Button(onClick = onPlay, modifier = Modifier.width(240.dp)) { Text("Play") }
             Button(onClick = onScores, modifier = Modifier.width(240.dp)) { Text("High scores") }
             Button(onClick = onSettings, modifier = Modifier.width(240.dp)) { Text("Settings") }
+        }
+    }
+}
+
+/**
+ * The place of "Continue". It has the height of the button also when there is nothing to continue, so
+ * that nothing else on the menu moves when the button appears. Without a saved game it is empty.
+ */
+@Composable
+private fun ContinueSlot(hasSavedGame: Boolean, onContinue: () -> Unit) {
+    // The height a Button with a one-line label takes: its label and padding, or the touch target.
+    val padding = ButtonDefaults.ContentPadding.calculateTopPadding() +
+        ButtonDefaults.ContentPadding.calculateBottomPadding()
+    val labelHeight = with(LocalDensity.current) { MaterialTheme.typography.labelLarge.lineHeight.toDp() }
+    val height = max(LocalMinimumInteractiveComponentSize.current, labelHeight + padding)
+    Box(Modifier.heightIn(min = height), contentAlignment = Alignment.Center) {
+        if (hasSavedGame) {
+            Button(onClick = onContinue, modifier = Modifier.width(240.dp)) { Text("Continue") }
         }
     }
 }

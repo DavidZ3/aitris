@@ -5,8 +5,8 @@ Status: Accepted
 References: APP.md section 10, #104, #105, #106.
 
 Implementation: the repositories exist and are tested. The high score
-table is written and read (#34, #35), and the settings are written and take effect in the game (#187,
-#36). Saved games follow (#57).
+table is written and read (#34, #35), the settings are written and take effect in the game (#187,
+#36), and a paused game is saved and continued (#57).
 
 ## Context
 
@@ -52,3 +52,5 @@ build is updated in place many times; a bad or old stored value must never crash
   `HighScoreRepository`, `as?` casts in `SettingsRepository`, a caught `ClassCastException` in
   `SavedGameRepository`); unify when next touched.
 - `allowBackup="false"`, so data does not survive an uninstall.
+- A game over writes the score and then removes the saved game, in two edits. A process that dies
+  between them leaves the finished game to be continued and recorded again, but never loses the score.

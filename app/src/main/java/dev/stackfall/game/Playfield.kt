@@ -2,6 +2,10 @@ package dev.stackfall.game
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -10,14 +14,15 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.ui.theme.Palette
 
 /**
  * The well: the visible bottom [Board.VISIBLE_HEIGHT] rows of the board, drawn in one [Canvas].
- * The snapshot, the flash and its age are read inside the draw lambda so new frames redraw without
- * recomposition. See APP.md section 4.
+ * The draw lambda reads only the [WellState] of the snapshot, and the flash and its age, so a new
+ * snapshot that looks the same draws nothing, and nothing here recomposes. See APP.md section 4.
  */
 @Composable
 fun Playfield(
@@ -28,11 +33,14 @@ fun Playfield(
     flash: () -> LineFlash?,
     flashAgeMs: () -> Float,
 ) {
+    val latestSnapshot by rememberUpdatedState(snapshot)
+    // Invalidates the drawing only when the result differs, not with every new snapshot.
+    val well by remember { derivedStateOf { latestSnapshot().toWellState() } }
     Canvas(modifier.testTag("playfield")) {
         val cell = size.width / Board.WIDTH
         drawRect(palette.wellBackground)
         drawGrid(cell, palette)
-        visibleCells(snapshot(), cell, palette, showGhost).forEach {
+        visibleCells(well, cell, palette, showGhost).forEach {
             if (it.ghost) {
                 drawGhost(it.origin.x, it.origin.y, cell, it.color)
             } else {
@@ -64,6 +72,12 @@ fun Playfield(
     }
 }
 
+/** What the well draws of a [GameSnapshot]: two equal states give the same picture. */
+internal data class WellState(val board: Board, val active: ActivePiece?, val ghost: ActivePiece?)
+
+/** The part of this snapshot that the well draws. */
+internal fun GameSnapshot.toWellState() = WellState(board, active, ghost)
+
 /**
  * One block to draw: its top-left screen position and its color. [ghost] is true for a landing
  * ghost cell, which is drawn as an outline instead of a filled block.
@@ -71,12 +85,12 @@ fun Playfield(
 internal data class CellDraw(val origin: Offset, val color: Color, val ghost: Boolean = false)
 
 /**
- * Every block that belongs in the well for [snapshot], in draw order: locked cells first (row by
+ * Every block that belongs in the well for [well], in draw order: locked cells first (row by
  * row from the floor, left to right), then the ghost (when [showGhost]), then the active piece.
  * Cells at `y >= VISIBLE_HEIGHT` are hidden and skipped.
  */
 internal fun visibleCells(
-    snapshot: GameSnapshot,
+    well: WellState,
     cell: Float,
     palette: Palette,
     showGhost: Boolean,
@@ -84,12 +98,12 @@ internal fun visibleCells(
     val draws = mutableListOf<CellDraw>()
     for (y in 0 until Board.VISIBLE_HEIGHT) {
         for (x in 0 until Board.WIDTH) {
-            val type = snapshot.board[x, y] ?: continue
+            val type = well.board[x, y] ?: continue
             draws += CellDraw(cellOrigin(x, y, cell), palette.pieces.getValue(type))
         }
     }
-    draws += ghostCells(snapshot, showGhost, cell, palette)
-    snapshot.active?.let { piece ->
+    draws += ghostCells(well, showGhost, cell, palette)
+    well.active?.let { piece ->
         val color = palette.pieces.getValue(piece.type)
         piece.cells()
             .filter { it.y < Board.VISIBLE_HEIGHT }
@@ -99,19 +113,19 @@ internal fun visibleCells(
 }
 
 /**
- * The landing ghost cells for [snapshot], drawn in the active piece's color. Empty when
+ * The landing ghost cells for [well], drawn in the active piece's color. Empty when
  * [showGhost] is false, when there is no active piece or ghost, or when a ghost cell is
  * occupied by the active piece (a resting piece hides its own ghost). Cells at
  * `y >= VISIBLE_HEIGHT` are skipped.
  */
 internal fun ghostCells(
-    snapshot: GameSnapshot,
+    well: WellState,
     showGhost: Boolean,
     cell: Float,
     palette: Palette,
 ): List<CellDraw> {
-    val active = snapshot.active ?: return emptyList()
-    val ghost = snapshot.ghost ?: return emptyList()
+    val active = well.active ?: return emptyList()
+    val ghost = well.ghost ?: return emptyList()
     if (!showGhost) return emptyList()
     val color = palette.pieces.getValue(active.type)
     val activeCells = active.cells().toSet()

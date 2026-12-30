@@ -4,8 +4,8 @@ Status: Accepted
 
 References: APP.md sections 1, 3, 10 and 11; ADRs 0007 and 0009; #34, #142.
 
-Implementation: `StoredGameRecords` records the Marathon score only. The other methods and modes come
-with #57 (saved games), #49 (Sprint times), #160 (daily challenge) and #53 (statistics).
+Implementation: `StoredGameRecords` records the Marathon score and keeps the saved game (#57). The
+other modes come with #49 (Sprint times), #160 (daily challenge) and #53 (statistics).
 
 ## Context
 

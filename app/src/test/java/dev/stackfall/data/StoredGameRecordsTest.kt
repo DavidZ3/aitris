@@ -1,21 +1,32 @@
 package dev.stackfall.data
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameOverReason
+import dev.stackfall.engine.Input
+import dev.stackfall.engine.SavedGame
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -71,7 +82,7 @@ class StoredGameRecordsTest {
     @Test
     fun aMarathonGameSubmitsItsResultAtTheTimeOfNowAndReturnsTheRank() = runTest {
         val store = FakeStore(rank = 4)
-        val records = StoredGameRecords(store, FakeSprintTimes(), now = { 987_654L })
+        val records = StoredGameRecords(store, FakeSavedGames(), FakeSprintTimes(), now = { 987_654L })
 
         val summary = records.marathonOver()
 
@@ -81,7 +92,7 @@ class StoredGameRecordsTest {
 
     @Test
     fun aMarathonGameOutsideTheTableHasAScoreWithoutARank() = runTest {
-        val records = StoredGameRecords(FakeStore(rank = null), FakeSprintTimes())
+        val records = StoredGameRecords(FakeStore(rank = null), FakeSavedGames(), FakeSprintTimes())
 
         assertEquals(GameOverSummary.Score(null), records.marathonOver())
     }
@@ -89,7 +100,7 @@ class StoredGameRecordsTest {
     @Test
     fun aMarathonGameThatLocksOutSubmitsItsResultToo() = runTest {
         val store = FakeStore(rank = 3)
-        val records = StoredGameRecords(store, FakeSprintTimes(), now = { 987_654L })
+        val records = StoredGameRecords(store, FakeSavedGames(), FakeSprintTimes(), now = { 987_654L })
 
         val summary = records.onGameOver(marathon, final(), GameOverReason.LOCK_OUT)
 
@@ -101,7 +112,7 @@ class StoredGameRecordsTest {
     fun eachRecordIsStampedWithTheTimeAtWhichItIsMade() = runTest {
         val store = FakeStore()
         var time = 1L
-        val records = StoredGameRecords(store, FakeSprintTimes(), now = { time })
+        val records = StoredGameRecords(store, FakeSavedGames(), FakeSprintTimes(), now = { time })
 
         time = 100L
         records.marathonOver()
@@ -114,7 +125,7 @@ class StoredGameRecordsTest {
     @Test
     fun byDefaultARecordIsStampedWithTheSystemClock() = runTest {
         val store = FakeStore()
-        val records = StoredGameRecords(store, FakeSprintTimes())
+        val records = StoredGameRecords(store, FakeSavedGames(), FakeSprintTimes())
         val before = System.currentTimeMillis()
 
         records.marathonOver()
@@ -128,7 +139,7 @@ class StoredGameRecordsTest {
     fun aSprintThatReachesItsGoalSubmitsItsTimeAndReturnsThePlace() = runTest {
         val store = FakeStore()
         val sprintTimes = FakeSprintTimes(place = 3)
-        val records = StoredGameRecords(store, sprintTimes, now = { 987_654L })
+        val records = StoredGameRecords(store, FakeSavedGames(), sprintTimes, now = { 987_654L })
 
         val summary = records.onGameOver(sprint, finalSprint(), GameOverReason.GOAL_REACHED)
 
@@ -139,7 +150,7 @@ class StoredGameRecordsTest {
 
     @Test
     fun aSprintTimeOutsideTheTableHasNoPlace() = runTest {
-        val records = StoredGameRecords(FakeStore(), FakeSprintTimes(place = null))
+        val records = StoredGameRecords(FakeStore(), FakeSavedGames(), FakeSprintTimes(place = null))
 
         val summary = records.onGameOver(sprint, finalSprint(), GameOverReason.GOAL_REACHED)
 
@@ -152,7 +163,7 @@ class StoredGameRecordsTest {
             val store = FakeStore()
             val sprintTimes = FakeSprintTimes()
 
-            val summary = StoredGameRecords(store, sprintTimes).onGameOver(sprint, finalSprint(), reason)
+            val summary = StoredGameRecords(store, FakeSavedGames(), sprintTimes).onGameOver(sprint, finalSprint(), reason)
 
             assertEquals(GameOverSummary.None, summary)
             assertEquals(emptyList(), store.submitted)
@@ -165,7 +176,7 @@ class StoredGameRecordsTest {
         for (reason in GameOverReason.entries) {
             val sprintTimes = FakeSprintTimes()
 
-            StoredGameRecords(FakeStore(), sprintTimes).onGameOver(marathon, final(), reason)
+            StoredGameRecords(FakeStore(), FakeSavedGames(), sprintTimes).onGameOver(marathon, final(), reason)
 
             assertEquals(emptyList(), sprintTimes.submitted)
         }
@@ -174,7 +185,7 @@ class StoredGameRecordsTest {
     @Test
     fun aFailedSprintWriteGivesNoSummaryAndTheNextCallStillWorks() = runTest {
         val sprintTimes = FakeSprintTimes(place = 2, failure = IOException("disk full"))
-        val records = StoredGameRecords(FakeStore(), sprintTimes)
+        val records = StoredGameRecords(FakeStore(), FakeSavedGames(), sprintTimes)
 
         assertEquals(GameOverSummary.None, records.onGameOver(sprint, finalSprint(), GameOverReason.GOAL_REACHED))
 
@@ -192,7 +203,7 @@ class StoredGameRecordsTest {
 
         val sprintTimes = FakeSprintTimes()
 
-        val summary = StoredGameRecords(store, sprintTimes).onGameOver(zen, final(), GameOverReason.BLOCK_OUT)
+        val summary = StoredGameRecords(store, FakeSavedGames(), sprintTimes).onGameOver(zen, final(), GameOverReason.BLOCK_OUT)
 
         assertEquals(GameOverSummary.None, summary)
         assertEquals(emptyList(), store.submitted)
@@ -203,7 +214,7 @@ class StoredGameRecordsTest {
     fun callsWaitForTheWriteBeforeThemAndTakeEffectInOrder() = runTest {
         val gate = CompletableDeferred<Unit>()
         val store = FakeStore(gate = gate)
-        val records = StoredGameRecords(store, FakeSprintTimes())
+        val records = StoredGameRecords(store, FakeSavedGames(), FakeSprintTimes())
 
         val first = async { records.marathonOver(score = 1L) }
         val second = async { records.marathonOver(score = 2L) }
@@ -223,7 +234,7 @@ class StoredGameRecordsTest {
     @Test
     fun aFailedWriteGivesNoSummaryAndTheNextCallStillWorks() = runTest {
         val store = FakeStore(rank = 2, failure = IOException("disk full"))
-        val records = StoredGameRecords(store, FakeSprintTimes())
+        val records = StoredGameRecords(store, FakeSavedGames(), FakeSprintTimes())
 
         assertEquals(GameOverSummary.None, records.marathonOver())
 
@@ -234,7 +245,7 @@ class StoredGameRecordsTest {
     @Test
     fun otherFailuresPropagateAndTheNextCallStillWorks() = runTest {
         val store = FakeStore(rank = 2, failure = IllegalStateException("bug"))
-        val records = StoredGameRecords(store, FakeSprintTimes())
+        val records = StoredGameRecords(store, FakeSavedGames(), FakeSprintTimes())
 
         val failure = assertFailsWith<IllegalStateException> { records.marathonOver() }
         assertEquals("bug", failure.message)
@@ -259,5 +270,320 @@ class StoredGameRecordsTest {
 
         assertEquals(listOf(SprintResult(61_230L, 555L)), graph.sprintTimes.times.first())
         assertEquals(listOf(SprintResult(61_230L, 555L)), SprintTimesRepository(dataStore).times.first())
+    }
+
+    /**
+     * A saved game store in memory. It notes each write in [log], then waits for [gate] and throws
+     * [failure] if they are set; only then has the write taken effect.
+     */
+    private class FakeSavedGames(
+        var gate: CompletableDeferred<Unit>? = null,
+        var failure: Throwable? = null,
+        val log: MutableList<String> = mutableListOf(),
+    ) : SavedGameStore {
+        var stored: SavedGame? = null
+        override val hasSavedGame: Flow<Boolean> get() = MutableStateFlow(stored != null)
+
+        override suspend fun save(game: SavedGame) {
+            write("save")
+            stored = game
+        }
+
+        override suspend fun load(): SavedGame? = stored
+
+        override suspend fun clear() {
+            write("clear")
+            stored = null
+        }
+
+        private suspend fun write(name: String) {
+            log += name
+            gate?.await()
+            failure?.let { throw it }
+        }
+    }
+
+    /** A running game after [drops] hard drops, as a pause saves it. */
+    private fun saved(drops: Int = 1): SavedGame {
+        val game = Game(marathon)
+        game.start()
+        repeat(drops) { game.tick(16, listOf(Input.HardDrop)) }
+        return game.save()
+    }
+
+    /** Runs nothing until [runQueued] is called, like a UI dispatcher between two frames. */
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val queued = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            queued.addLast(block)
+        }
+
+        fun runQueued() {
+            while (queued.isNotEmpty()) queued.removeFirst().run()
+        }
+    }
+
+    /** A DataStore whose writes wait for [gate] while it is set. */
+    private class GatedDataStore(private val real: DataStore<Preferences>) : DataStore<Preferences> {
+        var gate: CompletableDeferred<Unit>? = null
+        override val data: Flow<Preferences> get() = real.data
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            gate?.await()
+            return real.updateData(transform)
+        }
+    }
+
+    private fun TestScope.newDataStore(name: String): DataStore<Preferences> {
+        val file = File(tempFolder.root, "$name.preferences_pb")
+        return PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
+    }
+
+    @Test
+    fun aPausedGameIsSavedAndLoadsBackEqual() = runTest {
+        val repository = SavedGameRepository(newDataStore("saved"))
+        val records = StoredGameRecords(FakeStore(), repository, FakeSprintTimes())
+        val game = saved(drops = 3)
+
+        records.onPaused(game)
+
+        assertEquals(game, repository.load())
+    }
+
+    @Test
+    fun aGameOverRecordsTheScoreAndOnlyThenRemovesTheSave() = runTest {
+        val log = mutableListOf<String>()
+        val savedGames = FakeSavedGames(log = log)
+        val gate = CompletableDeferred<Unit>()
+        val store = FakeStore(gate = gate)
+        val records = StoredGameRecords(store, savedGames, FakeSprintTimes())
+        records.onPaused(saved())
+        log.clear()
+
+        val over = async { records.marathonOver() }
+        runCurrent()
+
+        // While the score is being written the save is still there: a killed process loses neither.
+        assertEquals(1, store.submitted.size)
+        assertEquals(emptyList(), log)
+
+        gate.complete(Unit)
+
+        assertEquals(GameOverSummary.Score(1), over.await())
+        assertEquals(listOf("clear"), log)
+        assertNull(savedGames.stored)
+    }
+
+    @Test
+    fun aReachedSprintGoalRemovesTheSaveAlsoWhenItsTimeCannotBeWritten() = runTest {
+        for (failure in listOf(null, IOException("disk full"))) {
+            val savedGames = FakeSavedGames()
+            val records = StoredGameRecords(FakeStore(), savedGames, FakeSprintTimes(failure = failure))
+            records.onPaused(saved())
+
+            records.onGameOver(sprint, finalSprint(), GameOverReason.GOAL_REACHED)
+
+            assertNull(savedGames.stored, "save left, failure $failure")
+        }
+    }
+
+    @Test
+    fun aGameOverRemovesTheSaveInEveryMode() = runTest {
+        for (mode in GameMode.entries) {
+            val savedGames = FakeSavedGames()
+            val records = StoredGameRecords(FakeStore(), savedGames, FakeSprintTimes())
+            records.onPaused(saved())
+
+            records.onGameOver(GameConfig(seed = 1L, mode = mode), final(), GameOverReason.BLOCK_OUT)
+
+            assertNull(savedGames.stored, "save left after a $mode game")
+        }
+    }
+
+    @Test
+    fun aGameOverRemovesTheSaveEvenWhenTheScoreCannotBeWritten() = runTest {
+        val savedGames = FakeSavedGames()
+        val records = StoredGameRecords(FakeStore(failure = IOException("disk full")), savedGames, FakeSprintTimes())
+        records.onPaused(saved())
+
+        assertEquals(GameOverSummary.None, records.marathonOver())
+
+        assertNull(savedGames.stored)
+    }
+
+    @Test
+    fun aSaveThatCannotBeRemovedDoesNotLoseTheScore() = runTest {
+        val savedGames = FakeSavedGames(failure = IOException("disk full"))
+        val store = FakeStore(rank = 3)
+        val records = StoredGameRecords(store, savedGames, FakeSprintTimes())
+
+        assertEquals(GameOverSummary.Score(3), records.marathonOver())
+
+        assertEquals(1, store.submitted.size)
+        assertEquals(listOf("clear"), savedGames.log)
+    }
+
+    @Test
+    fun abandoningRemovesTheSaveAndSubmitsNoScore() = runTest {
+        val store = FakeStore()
+        val savedGames = FakeSavedGames()
+        val records = StoredGameRecords(store, savedGames, FakeSprintTimes())
+        records.onPaused(saved())
+
+        records.onAbandoned()
+
+        assertNull(savedGames.stored)
+        assertEquals(emptyList(), store.submitted)
+    }
+
+    @Test
+    fun theSaveOfTheNextGameSurvivesAGameOverThatIsStillBeingWritten() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val savedGames = FakeSavedGames()
+        val records = StoredGameRecords(FakeStore(gate = gate), savedGames, FakeSprintTimes())
+        val next = saved(drops = 2)
+
+        launch { records.marathonOver() }
+        launch { records.onPaused(next) }
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(next, savedGames.stored)
+    }
+
+    @Test
+    fun aPauseStillBeingWrittenDoesNotBringBackAFinishedGame() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val savedGames = FakeSavedGames(gate = gate)
+        val records = StoredGameRecords(FakeStore(), savedGames, FakeSprintTimes())
+
+        launch { records.onPaused(saved()) }
+        launch { records.marathonOver() }
+        runCurrent()
+        assertEquals(listOf("save"), savedGames.log)
+        savedGames.gate = null
+        gate.complete(Unit)
+        runCurrent()
+
+        assertNull(savedGames.stored)
+    }
+
+    @Test
+    fun aPauseStillBeingWrittenDoesNotBringBackAnAbandonedGame() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val savedGames = FakeSavedGames(gate = gate)
+        val records = StoredGameRecords(FakeStore(), savedGames, FakeSprintTimes())
+
+        launch { records.onPaused(saved()) }
+        launch { records.onAbandoned() }
+        runCurrent()
+        assertEquals(listOf("save"), savedGames.log)
+        savedGames.gate = null
+        gate.complete(Unit)
+        runCurrent()
+
+        assertNull(savedGames.stored)
+    }
+
+    @Test
+    fun aSaveOrARemovalThatFailsWithAnIoExceptionDoesNotThrowAndTheNextCallWorks() = runTest {
+        val savedGames = FakeSavedGames(failure = IOException("disk full"))
+        val records = StoredGameRecords(FakeStore(), savedGames, FakeSprintTimes())
+
+        records.onPaused(saved())
+        records.onAbandoned()
+        savedGames.failure = null
+        records.onPaused(saved())
+
+        assertEquals(saved(), savedGames.stored)
+    }
+
+    @Test
+    fun otherFailuresOfASavePropagate() = runTest {
+        val records = StoredGameRecords(FakeStore(), FakeSavedGames(failure = IllegalStateException("bug")), FakeSprintTimes())
+
+        assertEquals("bug", assertFailsWith<IllegalStateException> { records.onPaused(saved()) }.message)
+        assertEquals("bug", assertFailsWith<IllegalStateException> { records.onAbandoned() }.message)
+    }
+
+    @Test
+    fun theGraphLoadsTheGameItsRecordsSaved() = runTest {
+        val graph = AppGraph(newDataStore("graph-save"))
+        assertFalse(graph.hasSavedGame.first())
+        assertNull(graph.loadSavedGame())
+        val game = saved(drops = 2)
+
+        graph.records.onPaused(game)
+
+        assertTrue(graph.hasSavedGame.first())
+        assertEquals(game, graph.loadSavedGame())
+    }
+
+    @Test
+    fun theGraphDoesNotAnswerForASaveThatIsStillBeingRemoved() = runTest {
+        val dataStore = GatedDataStore(newDataStore("graph-gated"))
+        val graph = AppGraph(dataStore)
+        graph.records.onPaused(saved())
+        val gate = CompletableDeferred<Unit>()
+        dataStore.gate = gate
+
+        // The game is over and "Menu" is tapped at once: the stored game is still in the file.
+        launch { graph.records.marathonOver() }
+        val offered = async { graph.hasSavedGame.first() }
+        val loaded = async { graph.loadSavedGame() }
+        runCurrent()
+        assertFalse(offered.isCompleted)
+        assertFalse(loaded.isCompleted)
+
+        dataStore.gate = null
+        gate.complete(Unit)
+
+        assertFalse(offered.await())
+        assertNull(loaded.await())
+    }
+
+    @Test
+    fun aCollectorThatHasNotHadItsTurnDoesNotHoldUpTheRecords() = runTest {
+        val dataStore = GatedDataStore(newDataStore("graph-collector"))
+        val graph = AppGraph(dataStore)
+        val gate = CompletableDeferred<Unit>()
+        dataStore.gate = gate
+        launch { graph.records.onPaused(saved()) }
+        runCurrent()
+        // The menu, on a dispatcher that gets no turn: it waits for the write that is running.
+        val menu = QueuedDispatcher()
+        val collector = launch(menu) { graph.hasSavedGame.first() }
+        menu.runQueued()
+
+        dataStore.gate = null
+        gate.complete(Unit)
+        val later = async { graph.records.onAbandoned() }
+        runCurrent()
+        val completed = later.isCompleted
+        // Gives the collector its turns before the assertion: a lock it held would hang the test.
+        collector.cancel()
+        menu.runQueued()
+
+        assertTrue(completed)
+    }
+
+    @Test
+    fun theGraphLoadsTheSaveThatIsStillBeingWritten() = runTest {
+        val dataStore = GatedDataStore(newDataStore("graph-pending"))
+        val graph = AppGraph(dataStore)
+        graph.records.onPaused(saved(drops = 1))
+        val gate = CompletableDeferred<Unit>()
+        dataStore.gate = gate
+        val newer = saved(drops = 2)
+
+        launch { graph.records.onPaused(newer) }
+        val loaded = async { graph.loadSavedGame() }
+        runCurrent()
+        dataStore.gate = null
+        gate.complete(Unit)
+
+        assertEquals(newer, loaded.await())
     }
 }

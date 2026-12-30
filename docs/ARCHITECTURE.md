@@ -176,7 +176,7 @@ through that seam (#169).
    (auto-shift, gravity, lock delay). Events accumulate in order and are returned with a fresh
    snapshot (`Game.kt`).
 5. **Rendering.** `GameScreen` collects `state` with `collectAsStateWithLifecycle()`. `Playfield`
-   receives `snapshot = { snapshot }` and reads it inside the `Canvas` draw lambda.
+   receives `snapshot = { snapshot.value }` and reads it inside the `Canvas` draw lambda.
 6. **Feedback.** One `LaunchedEffect(viewModel) { viewModel.events.collect { ... } }` in
    `GameScreen` turns `LinesCleared` into a `LineFlash` (`lineFlashFor(event.rows, System.nanoTime())`).
    It also forwards every event to `Haptics` (`remember(view) { Haptics(view) }` with `view = LocalView.current`,
@@ -297,12 +297,10 @@ through that seam (#169).
 - Time for animations: the flash takes its start and "now" from `System.nanoTime()`
   (`PlayfieldCanvas` has a `nanoTime` parameter so `LineFlashRenderTest` can fix the clock). It is
   not the frame clock and not game time.
-- Recomposition: `GameScreen` reads `status` from the snapshot during composition and passes the whole
-  snapshot to `TopBar`, which reads `score`, `level`, `lines`, `hold`, `holdAvailable` and `next`.
-  Every snapshot differs while playing (`elapsedMs` grows), so both `GameScreen` and `TopBar` recompose
-  on every frame. `Hud` and the previews are skipped when their arguments are unchanged (strong skipping
-  is the default with this Kotlin version). This is weaker than the APP.md section 4
-  intent ("new frames redraw without recomposing"), which today holds only for the `Playfield`.
+- Recomposition: `GameScreen` does not read the snapshot while composing. It reads `status` and a
+  `TopBarState` (what `TopBar.kt` shows) through `derivedStateOf`, so a falling piece recomposes neither
+  the screen nor the top bar, while the well redraws in every frame (APP.md section 4, #141).
+  `GameScreenRecompositionTest` counts the runs.
 
 ## 8. Testing architecture
 
@@ -366,8 +364,7 @@ Notes:
 
 | Risk | Where | Tracking |
 |---|---|---|
-| `GameScreen` is where everything on the game screen meets, so most app issues edit it. Most edits are small and far apart: at this review the branches of #142, #36, #114 and #202 merged without a conflict in it. The exception was #159, which conflicted with #142, #36 and #57 at the `GameOverOverlay` call. Whoever merges second may have to resolve a conflict, and always has to build and test the merged tree | `game/GameScreen.kt`, #57, #141, #159, #205 | Feedback (#169) and the overlays (#33, #34) are already out. #141 moves `TopBar` to its own file. No further split planned |
-| `GameScreen` recomposes on every frame (section 7). Not measured; the owner plays a debug build | `game/GameScreen.kt` | #141 |
+| `GameScreen` is where everything on the game screen meets, so most app issues edit it. Most edits are small and far apart: at this review the branches of #142, #36, #114 and #202 merged without a conflict in it. The exception was #159, which conflicted with #142, #36 and #57 at the `GameOverOverlay` call. Whoever merges second may have to resolve a conflict, and always has to build and test the merged tree | `game/GameScreen.kt`, #57, #141, #159, #205 | Feedback (#169) and the overlays (#33, #34) are already out. `TopBar` has its own file (#141). No further split planned |
 | Every new feature adds to what a finished or abandoned game writes, and writes can depend on their order. `GameRecords` is the one seam for this, so `GameViewModel` gets no repository parameters (ADR 0015) | `data/GameRecords.kt`, `data/StoredGameRecords.kt`, #57, #49, #50, #53, #160 | #142 |
 | Counts for lifetime statistics must survive Continue, and Zen games never end | #53, #57, #50 | #189 (the engine counts), #142, #53 |
 | Save/restore is kept complete by hand: new `Game` state and new `GameConfig` fields must be added in several places (ENGINE.md section 15, "State checklist"). `restoreAtManyCheckpointsContinuesIdentically` compares private state by reflection at 684 save points, so a forgotten field fails if the scripts change it | `engine/Game.kt`, `data/SavedGameRepository.kt` | Accepted (#140) |
@@ -414,8 +411,8 @@ Design positions. What an issue number marks as planned is not on `main` yet:
   `configFactory` takes no argument on `main`. Planned (#142): it will receive the config of the game it
   replaces, so Restart will keep the mode, also after Continue (#57), and the daily challenge will take its
   day from the saved seed (#160). `GameViewModel` will then need no mode logic.
-- **Planned (#49): the snapshot says which mode it shows and why the game ended.** The top bar and the game over
-  overlay get the snapshot already. So neither `GameScreen` nor the ViewModel will pass a mode along, and
+- **Planned (#49): the snapshot says which mode it shows and why the game ended.** The game over overlay gets the
+  snapshot already, and the top bar gets its part of it through `TopBarState`. So neither `GameScreen` nor the ViewModel will pass a mode along, and
   the result will be on the screen before the store has answered.
 - **Planned (#49): one helper for "one JSON value with a default".** The stores for Sprint times, statistics and
   daily scores will share it instead of repeating the read rules of ADR 0008 a fourth time.

@@ -37,6 +37,7 @@ import dev.stackfall.ui.theme.DuskPalette
  *
  * @param leaving true while another screen is opening over the menu. Back then belongs to that
  *   screen, not to the picker, which is still shown.
+ * @param dailyBest the line under "Daily challenge" in the picker, or null while it is not known.
  */
 @Composable
 fun MenuScreen(
@@ -47,6 +48,7 @@ fun MenuScreen(
     hasSavedGame: Boolean,
     onContinue: () -> Unit,
     leaving: Boolean = false,
+    dailyBest: () -> String? = { null },
 ) {
     // Not saveable: navigation would restore it, and the picker would be open again after a game.
     var picking by remember { mutableStateOf(false) }
@@ -59,7 +61,7 @@ fun MenuScreen(
     BackHandler(enabled = picking && !leaving) { picking = false }
     Box(Modifier.fillMaxSize()) {
         MenuButtons(hasSavedGame, onContinue, onPlay = { picking = true }, onScores, onStats, onSettings)
-        if (picking) ModePicker(onMode = onPlay, onBack = { picking = false })
+        if (picking) ModePicker(onMode = onPlay, onBack = { picking = false }, dailyBest = dailyBest)
     }
 }
 

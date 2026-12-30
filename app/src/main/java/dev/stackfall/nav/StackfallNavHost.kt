@@ -23,6 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.stackfall.data.AppGraph
+import dev.stackfall.data.DailyScore
 import dev.stackfall.data.GameRecords
 import dev.stackfall.data.GameSettings
 import dev.stackfall.data.appGraph
@@ -34,6 +35,7 @@ import dev.stackfall.game.GameScreen
 import dev.stackfall.game.GameViewModel
 import dev.stackfall.game.newGameConfig
 import dev.stackfall.ui.menu.MenuScreen
+import dev.stackfall.ui.menu.dailyBestText
 import dev.stackfall.ui.scores.ScoresScreen
 import dev.stackfall.ui.settings.SettingsScreen
 import dev.stackfall.ui.stats.StatsScreen
@@ -62,6 +64,8 @@ fun StackfallNavHost(
         composable(Routes.MENU) { entry ->
             val hasSavedGame by graph.hasSavedGame.collectAsStateWithLifecycle(initialValue = false)
             val current by navController.currentBackStackEntryAsState()
+            val dailyScores by graph.dailyScores.scores
+                .collectAsStateWithLifecycle(initialValue = null as List<DailyScore>?)
             MenuScreen(
                 onPlay = { mode ->
                     entry.whenResumed {
@@ -76,6 +80,7 @@ fun StackfallNavHost(
                 hasSavedGame = hasSavedGame,
                 onContinue = entry.whenResumed { navController.navigate(Routes.GAME_CONTINUE) },
                 leaving = current.let { it != null && it.id != entry.id },
+                dailyBest = { dailyBestText(dailyScores, graph.today()) },
             )
         }
         composable(Routes.GAME) { entry ->
@@ -100,7 +105,11 @@ fun StackfallNavHost(
             )
         }
         composable(Routes.SCORES) { entry ->
-            ScoresScreen(onBack = entry.whenResumed { navController.popBackStack() }, store = graph.highScores)
+            ScoresScreen(
+                onBack = entry.whenResumed { navController.popBackStack() },
+                store = graph.highScores,
+                daily = graph.dailyScores,
+            )
         }
         composable(Routes.STATS) { entry ->
             StatsScreen(onBack = entry.whenResumed { navController.popBackStack() }, store = graph.stats)
@@ -152,7 +161,7 @@ private fun GameDestination(
             onQuit = onQuit,
             viewModel = viewModel {
                 GameViewModel(
-                    configFactory = { previous -> newGameConfig(mode, previous) },
+                    configFactory = { previous -> newGameConfig(mode, previous, today = graph.today) },
                     records = graph.records,
                     initialGame = opening.saved,
                 )

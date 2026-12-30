@@ -14,6 +14,7 @@ import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -94,16 +98,31 @@ class GameViewModel(
         publish(game.start().events, game.snapshot())
     }
 
-    /** Runs one frame of work per display frame. Never returns normally; cancelled when the screen leaves. */
+    /**
+     * Runs one frame of work per display frame while the game is PLAYING, and asks for no frames
+     * otherwise, so a game that stands still costs no battery. Never returns normally; cancelled when
+     * the screen leaves.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun runFrameLoop() {
-        lastNanos = -1L
-        while (true) withFrameNanos { advanceFrame(it) }
+        state.map { it.status == GameStatus.PLAYING }.distinctUntilChanged().collectLatest { playing ->
+            if (!playing) return@collectLatest
+            // The time spent stopped must not reach the engine.
+            lastNanos = -1L
+            // Cancelled by the next change of `playing`, which also withdraws the pending frame.
+            while (true) withFrameNanos { advanceFrame(it) }
+        }
     }
 
-    /** One frame of work: advances the game by the elapsed time, clamped to 100 ms. */
+    /**
+     * One frame of work: advances the game by the elapsed time, clamped to 100 ms. The first frame
+     * after a start or a stop has no elapsed time: it sets the clock, and applies the queued inputs
+     * so that none of them waits for a second frame.
+     */
     internal fun advanceFrame(frameTimeNanos: Long) {
         if (lastNanos < 0) {
             lastNanos = frameTimeNanos
+            if (pending.isNotEmpty()) tick(0)
             return
         }
         val total = frameTimeNanos - lastNanos + remainderNanos
@@ -114,6 +133,10 @@ class GameViewModel(
             dtMs = MAX_FRAME_MS
             remainderNanos = 0
         }
+        tick(dtMs)
+    }
+
+    private fun tick(dtMs: Long) {
         val inputs = pending.toList()
         pending.clear()
         val result = game.tick(dtMs, inputs)

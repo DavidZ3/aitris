@@ -55,6 +55,7 @@ File `app/src/main/java/dev/stackfall/game/GameViewModel.kt`.
 class GameViewModel(
     private val configFactory: (previous: GameConfig?) -> GameConfig = { GameConfig(seed = System.nanoTime()) },
     private val records: GameRecords = NoGameRecords,
+    initialGame: SavedGame? = null,          // Game.restore(initialGame), PAUSED; without it a new game
 ) : ViewModel() {
     val state: StateFlow<GameSnapshot>          // latest snapshot, replaced every frame
     val events: SharedFlow<GameEvent>           // MutableSharedFlow(extraBufferCapacity = 64), tryEmit each event
@@ -63,7 +64,7 @@ class GameViewModel(
     fun start()                                 // calls game.start() if READY
     fun pause()
     fun resume()                                // from PAUSED, drops pending inputs first
-    fun restart()                               // clear pending inputs, new Game(configFactory(previous config)), then start()
+    fun restart()                               // clear pending inputs, onAbandoned, new Game(configFactory(previous config)), then start()
     suspend fun runFrameLoop()                  // never returns normally; cancelled when the screen leaves
     internal fun advanceFrame(frameTimeNanos: Long)   // one frame of work; unit tests call this directly
 }
@@ -97,7 +98,11 @@ internal fun advanceFrame(frameTimeNanos: Long) {
 even before the next frame.
 
 `configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
-replaced.
+replaced. With `initialGame` it is not called until `restart()`.
+
+`pause()` calls `records.onPaused(game.save())` only when the game was PLAYING, so ON_PAUSE followed
+by ON_STOP saves once. `restart()` always calls `records.onAbandoned()`, before the new game starts.
+Every call to `records` is made in the way described next for `onGameOver`.
 
 When the events of `start()` or of a frame include `GameEvent.GameOver`, the ViewModel calls
 `records.onGameOver(config, final snapshot, reason of that event)` once, in `viewModelScope`, started
@@ -108,6 +113,8 @@ written, and what a failed write gives, is in section 10.
 ```kotlin
 interface GameRecords {                          // data/GameRecords.kt; NoGameRecords records nothing
     suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary
+    suspend fun onPaused(saved: SavedGame)       // keep it, to be continued later
+    suspend fun onAbandoned()                    // a restart, or a new game from the menu
 }
 sealed interface GameOverSummary {
     data object None : GameOverSummary           // nothing to add, or not known yet
@@ -195,7 +202,7 @@ Column(fillMaxSize, background = palette.background, padding 8.dp, verticalArran
  │   │                          3 next pieces: PiecePreview 44.dp, 30.dp, 30.dp (square)
  │   └─ Pause button (#33)      last child, after the NEXT column: Box 40.dp square, glyph "II" (palette.text, 18.sp),
  │                              testTag "pauseButton", contentDescription "Pause", clickable { viewModel.pause() }
- └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).systemGestureExclusion()
+ └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).systemGestureExclusion() (PLAYING only)
         .gameGestures(...), contentAlignment = Alignment.Center)              the gesture area (#117)
      └─ Playfield               aspectRatio(0.5f, matchHeightConstraintsFirst = true), testTag "playfield",
                                 Modifier.onSizeChanged { cellPx = it.width / 10f }
@@ -219,22 +226,27 @@ swipes and taps, not only the well itself (section 8 says how `widthPx` and `cel
 `GESTURE_AREA_TAG` is `"gestureArea"` (`internal const val` in `GameScreen.kt`).
 
 The wide board brings sideways swipes close to the screen edges, inside Android's back gesture zone.
-Hiding the bars keeps a single swipe in the game; the gesture area also has
-`Modifier.systemGestureExclusion()`, which covers a second swipe made while the bars are showing
+Hiding the bars keeps a single swipe in the game; while the game is `PLAYING` the gesture area also
+has `Modifier.systemGestureExclusion()`, which covers a second swipe made while the bars are showing
 (measured on the emulator: without it, two quick swipes from the board's edge went Back; with it they
 moved the piece, at every height). The 8 dp of padding at the screen edge is not excluded, so two
-quick swipes that start there still go Back.
+quick swipes that start there still go Back. When the game is paused or over nothing is excluded, so
+a back swipe over an overlay works.
 
 Overlays: `PauseOverlay` (#33) and `GameOverOverlay` (#34) are full-screen and drawn over the
 whole screen, consuming all touches. Paused: `PauseOverlay` with three buttons ("Resume",
 "Restart", "Quit to menu"); it also appears when the activity is paused (auto-pause) and when
 Back is pressed while playing. "Quit to menu" keeps the saved game (#57), so the menu offers
 Continue; game over, "Restart" and "Play" clear it. `GameOverOverlay` has testTag
-`"gameOverOverlay"` and the buttons "Play again" and "Menu". While the game status is `PLAYING`
+`"gameOverOverlay"` and the buttons "Play again" and "Menu". Both buttons ignore touches for the
+first 600 ms after the overlay appears (`BUTTONS_CLOSED_MS`), and a finger that went down before the
+end of that time never clicks them, so a tap meant for the board does not leave the result. They look
+the same during that time. Back is not delayed, and the rank arriving does not start the time again.
+While the game status is `PLAYING`
 the screen is kept on (`Modifier.keepScreenOn()` or `FLAG_KEEP_SCREEN_ON`, tied to the status and
 cleared when paused, game over or when the screen leaves). The board takes no touches while the game
 status is not `PLAYING`, which also ends a gesture in progress at a pause, and for the double tap
-timeout after a resume or restart from the pause overlay and after "Play again", so the second tap of
+timeout after "Restart" from the pause overlay and after "Play again", so the second tap of
 a double tap does not rotate the piece. `ON_STOP` pauses too, because a screen that is
 still opening has not resumed and so gets no `ON_PAUSE`.
 
@@ -252,6 +264,17 @@ so they are right before the records have answered, and when the write fails.
 A time is written by `timeText(ms)` (`ui/TimeText.kt`) as `m:ss.cc`: minutes without a leading zero
 and without an upper limit, hundredths cut off, not rounded. It does not use `String.format`, which
 follows the phone's language.
+
+Resume countdown (#159, `game/ResumeCountdown.kt`): "Resume" hides the pause overlay and shows "3",
+"2", "1" for `COUNTDOWN_STEP_MS` (600 ms) each, centered over the well (72.sp, `palette.text`,
+testTag `"countdown"`; nothing else is drawn over the board, hold or next pieces). After "1" the
+screen calls `viewModel.resume()`. Until then the game stays `PAUSED`: nothing falls, no time
+counts, the music stays off, and the board takes no swipes or taps. A finger already down when the
+game resumes is ignored until it lifts; a touch that starts after "1" counts at once. Back, the pause
+button, `ON_PAUSE` and `ON_STOP` cancel the countdown and show the pause overlay again, and the next
+"Resume" starts from 3. The countdown is UI state only and is not saved, so a recreated activity
+shows the pause overlay. A saved game opened with Continue (#57) starts paused and so counts down
+too. A new game, "Restart" and "Play again" have no countdown.
 
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).
@@ -480,19 +503,31 @@ equals the old one.
 then `epochMillis`, then the entry that was there first. Times are compared in milliseconds, although
 the screen shows hundredths. `submit` returns the 1-based place, or null.
 
-Finished games are written by `StoredGameRecords(highScores, sprintTimes, stats, now)` (`data/StoredGameRecords.kt`),
-the `GameRecords` of the app:
+`saved_game` is read and written through `SavedGameStore` (`data/SavedGameStore.kt`), which
+`SavedGameRepository` implements. There is one saved game, whatever its mode.
+
+Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, sprintTimes, stats, now)`
+(`data/StoredGameRecords.kt`), the `GameRecords` of the app:
 
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
   `Score(rank)`. `SPRINT` with `GOAL_REACHED` submits `SprintResult(elapsedMs, now())` and returns
-  `SprintPlace(place)`; with any other reason it writes nothing and returns `None`. `ZEN` writes
+  `SprintPlace(place)`; with any other reason it records nothing and returns `None`. `ZEN` records
   nothing and returns `None`.
-- After that, in every mode and for every reason, `stats.record(config.mode, final)`.
+- `onPaused` saves the game. `onGameOver` records the result, then `stats.record(config.mode, final)` in
+  every mode and for every reason, then removes the saved game, also when a record failed. These are
+  separate writes: if the process dies between them, or the removal fails, the finished game is still
+  offered by "Continue", as of its last pause, and can be recorded a second time. A score is never lost
+  this way.
+- `onAbandoned` loads the stored game. If its mode is `ZEN`, it records `Game.restore(saved).snapshot()`:
+  a Zen game never ends by itself, so it counts when it is abandoned. An abandoned Marathon or Sprint
+  game does not count. Then it removes the saved game, also when the statistics cannot be written.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
 - Each write catches `IOException` (a full disk, for example) by itself, so one failing store does not
-  stop the other. A failed score or time gives `None`; other exceptions propagate.
+  stop the others. A failed score or time gives `None`; other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes`, `stats` and `records`.
+`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes`, `stats` and `records`, and reads the saved game
+with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
+menu does not offer a game that has just ended and "Continue" does not load an older state.
 
 `LifetimeStats` (`data/LifetimeStats.kt`) holds the totals `gamesPlayed`, `totalScore`, `bestScore`,
 `totalLines`, `singles`, `doubles`, `triples`, `quads`, `totalPieces` and `totalPlayMs`. `StatsStore`
@@ -526,6 +561,20 @@ from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/c
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
 double tap does nothing. A game route shows only the background until the stored settings have been read,
 so a game never starts with settings that change a moment later.
+
+**Continue.** The menu shows "Continue" above "Play" while `graph.hasSavedGame` is true, and no
+such button until the store has answered. The place of the button stays free above "Play" also while there is nothing to continue (empty, with nothing to tap or to read out), so that neither the other buttons nor the title move when it appears. "Continue" opens `GAME_CONTINUE`, which loads the saved
+game once, draws only the background while loading, and then shows it paused; when there turns out
+to be none, it starts a new game. "Play" calls `graph.records.onAbandoned()`, not cancellable, and
+then navigates. "Quit to menu" keeps the saved game.
+
+**Death of the process.** Android restores the back stack of a killed app, so a game destination can
+come back without its game. It must not start another one by itself: the player did not ask for it,
+and pausing it would overwrite the saved game. Each game destination has a `GameRouteViewModel`,
+which marks the destination's `SavedStateHandle` as soon as it is created. A recreated activity
+finds the same ViewModel, and the game goes on as before. A new one that finds the mark knows that
+the process (and with it the game) is gone: the app pops back to the menu, which offers "Continue"
+if a game is saved. This holds for both game routes, whether the game was paused or over.
 
 ## 12. Testing
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import org.junit.Rule
@@ -108,6 +109,26 @@ class JsonPreferenceTest {
         val preference = preference(FailingDataStore(IllegalStateException("bug")))
 
         assertFailsWith<IllegalStateException> { preference.values.first() }
+    }
+
+    /** A value its class refuses is bad data too, although decoding it throws no SerializationException. */
+    @Test
+    fun aValueThatBreaksARequireOfItsClassReadsAsTheDefault() = runTest {
+        val store = newDataStore()
+        val preference = JsonPreference(store, "numbers", Positive.serializer(), Positive(1))
+        store.edit { it[key] = """{"value":-5}""" }
+
+        assertEquals(Positive(1), preference.values.first())
+        preference.update { Positive(it.value + 1) }
+
+        assertEquals(Positive(2), preference.values.first())
+    }
+
+    @Serializable
+    private data class Positive(val value: Int) {
+        init {
+            require(value > 0) { "value must be positive, was $value" }
+        }
     }
 
     /** A DataStore whose reads always fail with [error]. */

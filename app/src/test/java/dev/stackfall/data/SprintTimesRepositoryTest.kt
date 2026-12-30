@@ -38,6 +38,20 @@ class SprintTimesRepositoryTest {
         assertEquals(listOf(SprintResult(61_230, 1_700_000_000_000)), times)
     }
 
+    /** A later build may store more; an older one installed over it must not lose the table. */
+    @Test
+    fun anUnknownFieldIsIgnoredAndItsEntrySurvivesASubmit() = runTest {
+        val store = newDataStore()
+        store.edit { it[key] = """[{"elapsedMs":61230,"epochMillis":1700000000000,"later":1}]""" }
+        val repository = SprintTimesRepository(store)
+        val old = SprintResult(61_230, 1_700_000_000_000)
+
+        assertEquals(listOf(old), repository.times.first())
+        assertEquals(2, repository.submit(SprintResult(70_000, 1_700_000_000_001)))
+
+        assertEquals(listOf(old, SprintResult(70_000, 1_700_000_000_001)), repository.times.first())
+    }
+
     @Test
     fun aSubmittedResultIsStoredAsThatText() = runTest {
         val store = newDataStore()

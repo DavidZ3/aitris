@@ -1,9 +1,11 @@
 package dev.stackfall.data
 
+import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.GameSnapshot
+import dev.stackfall.engine.SavedGame
 import java.io.IOException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,12 +16,14 @@ import kotlinx.coroutines.sync.withLock
  * [GameOverSummary.None].
  *
  * @property highScores the Marathon high score table.
+ * @property savedGames the game that can be continued.
  * @property sprintTimes the Sprint best times.
- * @property stats the lifetime statistics, which count every finished game.
+ * @property stats the lifetime statistics, which count every finished game and abandoned Zen games.
  * @property now the time of a record, in milliseconds since the epoch.
  */
 class StoredGameRecords(
     private val highScores: HighScoreStore,
+    private val savedGames: SavedGameStore,
     private val sprintTimes: SprintTimeStore,
     private val stats: StatsStore,
     private val now: () -> Long = System::currentTimeMillis,
@@ -27,7 +31,11 @@ class StoredGameRecords(
 
     private val mutex = Mutex()
 
-    /** Records the mode's result, then the statistics. Either is written also when the other cannot be. */
+    /**
+     * Records the result and the statistics, then removes the saved game. Each is written also when
+     * another cannot be. These are separate writes: a process that dies between them, or a removal
+     * that fails, leaves the finished game to be continued.
+     */
     override suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary =
         mutex.withLock {
             val summary = unlessIoFails(GameOverSummary.None) {
@@ -39,8 +47,32 @@ class StoredGameRecords(
                 }
             }
             unlessIoFails(Unit) { stats.record(config.mode, final) }
+            // Also after a failed record: the game is over all the same.
+            unlessIoFails(Unit) { savedGames.clear() }
             summary
         }
+
+    override suspend fun onPaused(saved: SavedGame) = mutex.withLock {
+        unlessIoFails(Unit) { savedGames.save(saved) }
+    }
+
+    /** Counts the stored game if it is a Zen game, then removes it, also when it cannot be counted. */
+    override suspend fun onAbandoned() = mutex.withLock {
+        unlessIoFails(Unit) { countAbandoned() }
+        unlessIoFails(Unit) { savedGames.clear() }
+    }
+
+    /**
+     * A Zen game never ends by itself, so it counts when it is abandoned. A Marathon or Sprint game
+     * that is abandoned does not count.
+     */
+    private suspend fun countAbandoned() {
+        val saved = savedGames.load() ?: return
+        if (saved.config.mode == GameMode.ZEN) stats.record(GameMode.ZEN, Game.restore(saved).snapshot())
+    }
+
+    /** Runs [read] once every record call made before this one has taken effect. */
+    suspend fun <T> afterRecords(read: suspend () -> T): T = mutex.withLock { read() }
 
     /** Only a Sprint that reached its goal has a time. */
     private suspend fun submitTime(final: GameSnapshot, reason: GameOverReason): GameOverSummary =

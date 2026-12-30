@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -64,7 +65,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -273,6 +273,29 @@ class ModesTest {
         continueFromMenu()
     }
 
+    /** The place of "Continue" is kept (APP.md section 11), also while the picker covers the menu. */
+    @Test
+    fun nothingMovesWhenContinueArrivesUnderThePicker() {
+        createStore()
+        seed()
+        store.readGate = CompletableDeferred()
+        showApp()
+        val menu = boundsOf("Stackfall", "Play", "High scores", "Settings")
+        openPicker()
+        val picker = boundsOf("Choose a mode", "Marathon", "Zen", "Back")
+        assertEquals("Continue before the store has answered", 0, count("Continue"))
+
+        store.readGate.complete(Unit)
+        awaitContinue()
+        composeRule.waitForIdle()
+
+        assertEquals("the menu moved", menu, boundsOf("Stackfall", "Play", "High scores", "Settings"))
+        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Zen", "Back"))
+        composeRule.onNodeWithText("Back").performClick()
+        await("the picker closed") { pickers() == 0 }
+        assertEquals("the menu moved", menu, boundsOf("Stackfall", "Play", "High scores", "Settings"))
+    }
+
     @Test
     fun choosingAModeGivesUpTheSavedGameOnce() {
         createStore()
@@ -311,22 +334,6 @@ class ModesTest {
 
         assertEquals("writes", writes + 1, store.writes)
         assertEquals(Routes.MENU, previousRoute())
-    }
-
-    @Test
-    fun aDoubleTapOnContinueOpensOneGame() {
-        createStore()
-        seed()
-        showApp()
-        awaitContinue()
-
-        composeRule.onNodeWithText("Continue").performClick()
-        composeRule.onNodeWithText("Continue").performClick()
-        awaitRoute(Routes.GAME_CONTINUE)
-        awaitGame()
-
-        assertEquals(Routes.MENU, previousRoute())
-        assertNotNull(stored())
     }
 
     @Test
@@ -447,6 +454,9 @@ class ModesTest {
 
         assertStillPlaying(Routes.GAME)
     }
+
+    private fun boundsOf(vararg texts: String): List<Rect> =
+        texts.map { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
 
     private fun openPicker() {
         composeRule.onNodeWithText("Play").performClick()

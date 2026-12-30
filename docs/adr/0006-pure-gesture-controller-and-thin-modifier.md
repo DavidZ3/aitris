@@ -159,6 +159,56 @@ Rejected:
 - **Other windows (6, 16 dp) and angles (30, 55 degrees), or a switch ratio of 1.5 to 1.73.** None
   brings very round slants under 2% wrong, and the ratios cost steps or cause holds on long drags.
 
+## Sensitivity levels (#158)
+
+Low multiplies all six distances and speeds of APP.md section 8 by 1.3. High multiplies the two
+sideways step distances by 0.75 and leaves the other four alone. The other figures in this record
+hold for Normal.
+
+**Why High is not 0.75 of everything** (the issue's first table). Scaling hold, soft drop and flick
+too made High fire on movements that were not meant: an upward twitch of 12 to 28 dp held in 18%
+(Normal 0%), and a nudge of 22 to 40 dp hard dropped in 56% (Normal 20%). An accidental hold is the
+owner's main complaint. The gain was small: every flick already hard drops and every upright hold of
+45 dp or more already holds on Normal. What it gave up: a hold of 30 to 45 dp held in 100% instead
+of 86%, and a drop held 100 ms hard dropped in 17% instead of 33%.
+
+Synthetic traces, 4000 per cell, 34 dp cell, shares in per cent. The finger movements are the same
+on all levels, except that intended slides are scaled with the step. "High, all" is the rejected
+0.75 of all six.
+
+| Movement: share of | Low | Normal | High | High, all |
+|---|---|---|---|---|
+| Sideways swipe, steep start: hold | 0 | 0 | 0 | 0.8 |
+| Upright hold, 30 to 45 dp: hold | 22 | 86 | 86 | 100 |
+| Hold starting 40 to 60 degrees up, ending upright: hold | 66 | 50 | 37 | |
+| Upward twitch of 12 to 28 dp, not meant: hold | 0 | 0 | 0 | 18 |
+| Flick of 30 to 45 dp: hard drop | 58 | 100 | 100 | 100 |
+| Swipe, held 100 ms: hard drop (mistake) | 47 | 33 | 33 | 17 |
+| Swipe, held 150 ms or more: hard drop (mistake) | 0 | 0 | 0 | 0 |
+| Nudge of 22 to 40 dp in 150 to 350 ms: hard drop (mistake) | 3 | 20 | 20 | 56 |
+| Nudge of 25 to 60 dp in 300 to 600 ms: hard drop (mistake) | 0 | 5 | 5 | 9 |
+| Intended slide, aim off by 5 dp (standard deviation): wrong column | 0.1 | 1.6 | 5.8 | 5.8 |
+| Tap drifting 10 to 14 dp: moves the piece | 0 | 6 | 88 | 88 |
+| Flick starting 40 to 50 degrees off vertical: moves the piece | 33 | 55 | 72 | 72 |
+| Slide then flick, 35 to 50 dp down: drop in the right column | 86 | 100 | 100 | 100 |
+| Slide then flick, slanted 15 to 30 degrees: right / wrong column | 57 / 0 | 57 / 0 | 55 / 0.1 | 55 / 0.1 |
+| Slide then flick, very round corner: right / wrong column | 65 / 0.7 | 61 / 1.2 | 55 / 2.7 | 55 / 2.7 |
+| Slide then flick, very round corner, slanted 15 to 30 degrees: right / wrong column | 27 / 15 | 24 / 19 | 22 / 22 | 22 / 22 |
+
+What short steps cost is left on High: more wrong columns, and a drifting tap moves the piece.
+
+**The table is for 34 dp cells, and High is worse at smaller ones.** The owner's phone has cells of
+about 35 dp. At 30 dp, Normal / High: an intended slide aimed 5 dp off lands in the wrong column in
+2.7 / 9.5%, a drifting tap moves the piece in 40 / 100%, the slanted hold above holds in 44 / 32%, and
+a very round corner drops in the wrong column in 1.7 / 3.5%.
+
+**Open: the axis decision on High.** The axis is decided by whichever of the first step and the
+action distance comes first. A first step of 0.3 cell against an unchanged hold distance therefore
+wins more often, so a hold that starts slanted, or a flick that starts off vertical, moves the piece
+more often than on Normal. Considered and not applied: deciding HORIZONTAL short of 0.4 cell only
+when `sideways >= vertical`. In the simulation it gives Normal's figures for both rows (50 and 55%),
+but it is not neutral on High: a very round corner drops in the wrong column in 3.2% instead of 2.7%.
+
 ## Alternatives considered
 
 - **Compose's built-in detectors (`detectDragGestures`, `detectTapGestures`, `VelocityTracker`).**
@@ -177,8 +227,9 @@ Rejected:
   98% and 93%, with 0.1% false hard drops on slow drags and none after a hold of 200 ms or more (57%
   after a 100 ms pause). The figures come from synthetic traces, good for comparing rules; the
   owner's playtest decides.
-- **A user setting for sensitivity.** Moves the tuning work to the player and needs settings wiring
-  that does not exist yet; fix the defaults first.
+- **A user setting for sensitivity** (first rejected, added by #158 when the owner asked for it;
+  see below). It moved the tuning work to the player and needed settings wiring
+  that did not exist yet, so the defaults were fixed first.
 
 ## Consequences
 
@@ -191,4 +242,5 @@ Rejected:
   leaving the screen). A new cell width or area width applies from the next gesture on, and a new
   place of the area is corrected for. None of them ends the running gesture.
 - A change of screen density does not end a gesture either: it finishes with the old density.
-- Thresholds are compile-time constants; making them settings would need a constructor change.
+- The thresholds are compile-time values. The sensitivity setting multiplies six of them
+  (`GestureThresholds`), read when a gesture starts.

@@ -781,7 +781,7 @@ In `lockActive()`, `TSpinDetector.detect` runs with the board before the lock. A
 File: `GameMode.kt`. `GameConfig.mode` picks the rules of a game.
 
 ```kotlin
-enum class GameMode { MARATHON, SPRINT, ZEN }
+enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
 ```
 
 - **MARATHON** (default): the rules of sections 1 to 16. `sprintGoal` is ignored.
@@ -815,6 +815,10 @@ enum class GameMode { MARATHON, SPRINT, ZEN }
     and leaves with the board. No rows are cleared or counted, and there is no `TSpin` or
     `LinesCleared`, even if rows were full (hard drop and soft drop points stay). A Zen lock-out is a
     lock, so hold is available again afterwards, as after every lock.
+
+- **DAILY**: the daily challenge. Exactly the rules of MARATHON: the level rises and a top-out ends
+  the game. The engine does not know the day; the app passes it as `config.seed` (APP.md section 11),
+  so all games of one day get the same piece order.
 
 ## 18. Not in v1
 

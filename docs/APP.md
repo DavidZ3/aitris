@@ -263,6 +263,17 @@ so they are right before the records have answered, and when the write fails.
 | Marathon, and Zen (which never gets here) | `Game over` | `12345` | `Level 4  ·  31 lines` | `New high score! #3` for `Score(3)` |
 | Sprint, `GOAL_REACHED` | `Sprint complete` | `1:01.23` | `40 lines` | `New best time! #1` for `SprintPlace(1)` |
 | Sprint, any other reason | `Game over` | `27 lines` | `Goal not reached` | none |
+| Daily | as Marathon | as Marathon | as Marathon | see below |
+
+The note of a daily game comes from `Daily(best, isNewBest, isToday)` and there is none without it (not
+known yet, or the write failed):
+
+| Daily summary | note |
+|---|---|
+| new best, today | `New best today!` |
+| new best, earlier day | `New best for that day!` |
+| not a new best, today | `Best today: 20000` |
+| not a new best, earlier day | `Best that day: 20000` |
 
 A time is written by `timeText(ms)` (`ui/TimeText.kt`) as `m:ss.cc`: minutes without a leading zero
 and without an upper limit, hundredths cut off, not rounded. It does not use `String.format`, which
@@ -488,6 +499,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 | `sprint_times` | String (JSON list of `SprintResult`) | `[]` | SprintTimesRepository |
 | `lifetime_stats` | String (JSON `LifetimeStats`) | every number 0 | StatsRepository |
+| `daily_scores` | String (JSON list of `DailyScore`) | `[]` | DailyScoreRepository |
 
 JSON uses `kotlinx.serialization` (`Json { ignoreUnknownKeys = true }`).
 
@@ -497,7 +509,8 @@ fall back to that key's default. A read failure of the whole file (`IOException`
 empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
 in `DataStore.kt`), so that values can be stored again.
 
-`SprintTimesRepository` and `StatsRepository` read and write their keys through `JsonPreference`
+`SprintTimesRepository`, `StatsRepository` and `DailyScoreRepository` read and write their keys through
+`JsonPreference`
 (`data/JsonPreference.kt`), a
 helper for one JSON value: it follows the rules above, and `update` writes nothing when the new value
 equals the old one.
@@ -506,16 +519,23 @@ equals the old one.
 then `epochMillis`, then the entry that was there first. Times are compared in milliseconds, although
 the screen shows hundredths. `submit` returns the 1-based place, or null.
 
+`DailyScoreStore` holds one `DailyScore(epochDay, score, lines, level)` per day, the best one, newest
+day first, for the 60 most recent days. A lower or equal score never replaces an entry. `submit`
+returns `DailyResult(best, isNewBest)`: the first game of a day is a new best, also with a score of 0,
+and an equal score is not. `epochDay` is the local date as an epoch day.
+
 `saved_game` is read and written through `SavedGameStore` (`data/SavedGameStore.kt`), which
 `SavedGameRepository` implements. There is one saved game, whatever its mode.
 
-Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, sprintTimes, stats, now)`
+Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, sprintTimes, stats, dailyScores, now, today)`
 (`data/StoredGameRecords.kt`), the `GameRecords` of the app:
 
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
   `Score(rank)`. `SPRINT` with `GOAL_REACHED` submits `SprintResult(elapsedMs, now())` and returns
   `SprintPlace(place)`; with any other reason it records nothing and returns `None`. `ZEN` records
-  nothing and returns `None`.
+  nothing and returns `None`. `DAILY` submits `DailyScore(config.seed, score, lines, level)`, only to
+  the daily scores, and returns `Daily(best, isNewBest, isToday = config.seed == today())`. The day is
+  the seed of the game, never the clock: a game finished after midnight stays on the day it started.
 - `onPaused` saves the game. `onGameOver` records the result, then `stats.record(config.mode, final)` in
   every mode and for every reason, then removes the saved game, also when a record failed. These are
   separate writes: if the process dies between them, or the removal fails, the finished game is still
@@ -523,13 +543,13 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
   this way.
 - `onAbandoned` loads the stored game. If its mode is `ZEN`, it records `Game.restore(saved).snapshot()`:
   a Zen game never ends by itself, so it counts when it is abandoned. An abandoned Marathon or Sprint
-  game does not count. Then it removes the saved game, also when the statistics cannot be written.
+  game does not count, and neither does a daily one. Then it removes the saved game, also when the statistics cannot be written.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
 - Each write catches `IOException` (a full disk, for example) by itself, so one failing store does not
   stop the others. A failed score or time gives `None`; other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes`, `stats` and `records`, and reads the saved game
-with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
+`AppGraph(dataStore, now, today)` holds `settings`, `highScores`, `sprintTimes`, `stats`, `dailyScores`, `today` and
+`records`, and reads the saved game with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
 menu does not offer a game that has just ended and "Continue" does not load an older state.
 
 `LifetimeStats` (`data/LifetimeStats.kt`) holds the totals `gamesPlayed`, `totalScore`, `bestScore`,
@@ -547,18 +567,20 @@ the store has answered. Whole numbers are plain, without grouping. `playTimeText
 minutes, cut off: `34 min` below an hour, `12 h 34 min` from then on. `piecesPerSecondText` gives 2
 decimals with a point, rounded half up, and `-` for null. Neither follows the phone's language.
 
-`ScoresScreen(onBack, store, sprintTimes)` shows the high score table. When `sprintTimes` is given (not
-yet by the app), a `PrimaryTabRow` under the title has the tabs "Marathon" and "Sprint". It opens on
-Marathon, the choice survives recreation, and only the chosen tab is composed. A Sprint row is place,
-time (`timeText`) and local date; an empty table says "No times yet". Until a store has emitted,
-neither its rows nor its empty text are shown.
+`ScoresScreen(onBack, store, sprintTimes, daily)` shows the high score table. When `sprintTimes` (not
+yet given by the app) or `daily` is given, a `PrimaryTabRow` under the title has the tabs "Marathon",
+"Sprint" and "Daily", each only with its store. It opens on Marathon, the choice survives recreation,
+and only the chosen tab is composed. A Sprint row is place, time (`timeText`) and local date; an empty
+table says "No times yet". A Daily row is the date and the score, newest day first; the date is
+`LocalDate.ofEpochDay(epochDay)` (`2026-12-29`), with no time zone involved; an empty table says
+"No daily games yet". Until a store has emitted, neither its rows nor its empty text are shown.
 
 ## 11. Navigation
 
 `StackfallNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
 LocalContext.current.appGraph(), createFeedback: (View) -> GameFeedback = ::DeviceFeedback)` (tests may
 pass their own controller, graph and feedback). Both game routes
-give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`, `STATS` shows `graph.stats`. The routes are strings
+give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores` and `graph.dailyScores`, `STATS` shows `graph.stats`. The routes are strings
 from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`,
 `SCORES = "scores"`, `STATS = "stats"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
@@ -574,7 +596,7 @@ to be none, it starts a new game. "Quit to menu" keeps the saved game.
 "Settings". "Statistics" opens `STATS`, and "Back" returns to the menu.
 
 **Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
-window: "Choose a mode", "Marathon", "Zen" and "Back" (testTag `"modePicker"`). Its buttons lie where
+window: "Choose a mode", "Marathon", "Zen", "Daily challenge" and "Back" (testTag `"modePicker"`). Its buttons lie where
 "Play" was, so they take taps only once the double tap timeout has passed. Opening and closing it
 ("Back" or the system Back) changes nothing. Choosing a mode calls `onPlay(mode)`, which, only while
 the menu is `RESUMED`, keeps it in the saveable `newGameMode` of the host, calls
@@ -583,6 +605,14 @@ state, not saveable, so the picker is closed after a game or the death of the pr
 screen is opening over the menu, Back belongs to that screen, not to the picker; a menu that comes
 back before that transition has ended closes the picker. `GAME_CONTINUE` passes Marathon to
 `newGameConfig`, which only matters when nothing could be continued.
+
+**Daily challenge.** The rules of Marathon, with the day as the seed. `newGameConfig(mode, previous,
+today, seed)` (`game/NewGameConfig.kt`) keeps the mode of the game it replaces; a daily game is seeded
+with `today()` when it is created from the menu and keeps the seed of the game it replaces after that,
+so "Restart" and "Play again" replay the same day, also after midnight and after "Continue". The host
+passes `graph.today`. Under the button "Daily challenge" stands one muted line, `dailyBestText`:
+`Best today: 12345`, or `Not played yet`. It is read while the picker is composed, and is empty, at its
+full height, until the store has answered.
 
 **Death of the process.** Android restores the back stack of a killed app, so a game destination can
 come back without its game. It must not start another one by itself: the player did not ask for it,

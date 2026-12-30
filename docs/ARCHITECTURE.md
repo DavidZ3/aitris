@@ -168,7 +168,8 @@ through that seam (#169).
    is therefore quantized to a frame boundary: up to one frame of latency, and its simulated time is
    the start of the frame, not the moment of the touch.
 3. **Frame loop.** `GameScreen` runs `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }`.
-   `runFrameLoop` is `while (true) withFrameNanos { advanceFrame(it) }`. `advanceFrame` converts the
+   `runFrameLoop` requests frames only while the game is PLAYING (#217): a pause, a countdown and game over
+   cost no frames, and the first frame after a stop only sets the clock. `advanceFrame` converts the
    frame delta to whole milliseconds, carries the sub-millisecond remainder, clamps a frame to
    `MAX_FRAME_MS = 100`, drains `pending`, calls `game.tick(dtMs, inputs)`, emits each event with
    `tryEmit`, then sets `_state.value = result.snapshot` (APP.md section 3).
@@ -200,8 +201,9 @@ through that seam (#169).
   it is scoped to that back-stack entry: each Play starts a fresh game, and leaving the game drops it
   until #57 saves it. "Quit to menu" in `PauseOverlay` calls the `onQuit` that `GameScreen` takes.
 - The frame loop runs inside a composition `LaunchedEffect`, so it is cancelled when `GameScreen`
-  leaves composition, and it only advances when Compose produces frames. `runFrameLoop` resets
-  `lastNanos` so a re-entered loop does not see a huge gap; `MAX_FRAME_MS` bounds any gap that slips
+  leaves composition, and it only advances when Compose produces frames. It asks for them only while the
+  game is PLAYING; `runFrameLoop` resets
+  `lastNanos` whenever it starts again, so neither a re-entered screen nor a pause reaches the engine; `MAX_FRAME_MS` bounds any gap that slips
   through. While the app is in the background no frames are produced, so simulated time stops.
   `GameScreen` also pauses the game on ON_PAUSE and ON_STOP (`LifecycleEventEffect`).
 - `Music` owns a `MediaPlayer` and is released by a `DisposableEffect` when the screen leaves. It asks for
@@ -285,8 +287,8 @@ through that seam (#169).
 
 - One `Canvas` per drawn thing: `Playfield` (the well) and `PiecePreview` (hold and next). No
   Views, no `SurfaceView`, no game engine (ADR 0004).
-- `Playfield` reads the snapshot and the flash only inside the draw lambda (APP.md section 4), so a
-  new snapshot invalidates drawing. Draw order: well background, grid, locked cells, ghost, active
+- `Playfield` reads the flash and a `WellState` (board, active piece, ghost) only inside the draw lambda
+  (APP.md section 4), so only a snapshot that looks different invalidates the drawing (#217). Draw order: well background, grid, locked cells, ghost, active
   piece, border, line flash rows, quad border (`PlayfieldCanvas`).
 - Pure geometry is separated from drawing and tested on the JVM (ADR 0005): `visibleCells`,
   `ghostCells`, `cellOrigin` (`Playfield.kt`), `previewBlocks`, `previewCellOrigins`,
@@ -299,7 +301,7 @@ through that seam (#169).
   not the frame clock and not game time.
 - Recomposition: `GameScreen` does not read the snapshot while composing. It reads `status` and a
   `TopBarState` (what `TopBar.kt` shows) through `derivedStateOf`, so a falling piece recomposes neither
-  the screen nor the top bar, while the well redraws in every frame (APP.md section 4, #141).
+  the screen nor the top bar (APP.md section 4, #141). The well draws only when `WellState` changes (#217).
   `GameScreenRecompositionTest` counts the runs.
 
 ## 8. Testing architecture
@@ -315,7 +317,7 @@ Notes:
 - No Robolectric. Anything that needs Android at runtime is either kept out of the tested function
   (`soundFor` returns `R.raw` ids, which exist in local unit tests; Haptics' `hapticFor` uses
   compile-time constants) or tested on the emulator.
-- The frame loop requests frames forever, so Compose is never idle. Every instrumented test that
+- The frame loop requests frames while the game is PLAYING, so Compose is not idle then. Every instrumented test that
   shows `GameScreen` sets `composeRule.mainClock.autoAdvance = false` and advances the clock by hand
   (APP.md section 12). Tests that depend on the first piece must check it and restart (bounded),
   because the screen's seed is random.

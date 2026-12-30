@@ -29,6 +29,7 @@ production code.
   boundary conditions (`<` vs `<=`), what happens on invalid input, what is public.
 - Only the files the issue lists were changed, or the PR explains why.
 - No behavior the spec does not describe. No dead code, no commented-out code.
+- Battery: nothing may run or draw per frame while nothing on the screen changes, and a PR that adds a per-frame loop or a timer says when it stops (APP.md section 4).
 - Style per AGENTS.md section 3.7 (KDoc on public types, no wildcard imports, small functions).
 
 ## 3. Review the tests as code

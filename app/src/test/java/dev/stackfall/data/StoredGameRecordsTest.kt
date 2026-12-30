@@ -473,8 +473,8 @@ class StoredGameRecordsTest {
     }
 
     /** A running game after [drops] hard drops, as a pause saves it. */
-    private fun saved(drops: Int = 1): SavedGame {
-        val game = Game(marathon)
+    private fun saved(drops: Int = 1, mode: GameMode = GameMode.MARATHON): SavedGame {
+        val game = Game(GameConfig(seed = 1L, mode = mode))
         game.start()
         repeat(drops) { game.tick(16, listOf(Input.HardDrop)) }
         return game.save()
@@ -754,5 +754,107 @@ class StoredGameRecordsTest {
         gate.complete(Unit)
 
         assertEquals(newer, loaded.await())
+    }
+
+    private fun recordsWith(savedGames: SavedGameStore, stats: StatsStore) =
+        StoredGameRecords(FakeStore(), savedGames, FakeSprintTimes(), stats)
+
+    @Test
+    fun anAbandonedZenGameIsCountedOnceFromItsSaveAndTheSaveIsGone() = runTest {
+        val savedGames = FakeSavedGames()
+        val stats = FakeStats()
+        val records = recordsWith(savedGames, stats)
+        val game = saved(drops = 3, mode = GameMode.ZEN)
+        records.onPaused(game)
+
+        records.onAbandoned()
+        records.onAbandoned()
+
+        assertEquals(listOf(GameMode.ZEN to Game.restore(game).snapshot()), stats.recorded)
+        assertEquals(3, stats.recorded.single().second.stats.pieces)
+        assertNull(savedGames.stored)
+    }
+
+    @Test
+    fun anAbandonedGameThatIsNotZenIsNotCounted() = runTest {
+        for (mode in GameMode.entries.filter { it != GameMode.ZEN }) {
+            val savedGames = FakeSavedGames()
+            val stats = FakeStats()
+            val records = recordsWith(savedGames, stats)
+            records.onPaused(saved(mode = mode))
+
+            records.onAbandoned()
+
+            assertEquals(emptyList(), stats.recorded, "$mode")
+            assertNull(savedGames.stored, "save left, $mode")
+        }
+    }
+
+    @Test
+    fun abandoningWithNothingStoredCountsNothing() = runTest {
+        val stats = FakeStats()
+
+        recordsWith(FakeSavedGames(), stats).onAbandoned()
+
+        assertEquals(emptyList(), stats.recorded)
+    }
+
+    @Test
+    fun theZenSaveIsRemovedAlsoWhenTheGameCannotBeCounted() = runTest {
+        val savedGames = FakeSavedGames()
+        val records = recordsWith(savedGames, FakeStats(failure = IOException("disk full")))
+        records.onPaused(saved(mode = GameMode.ZEN))
+
+        records.onAbandoned()
+
+        assertNull(savedGames.stored)
+    }
+
+    @Test
+    fun theZenSaveIsKeptUntilTheStatisticsAreWritten() = runTest {
+        val savedGames = FakeSavedGames()
+        val gate = CompletableDeferred<Unit>()
+        val records = recordsWith(savedGames, FakeStats(gate = gate))
+        records.onPaused(saved(mode = GameMode.ZEN))
+
+        val abandoned = async { records.onAbandoned() }
+        runCurrent()
+        assertEquals(listOf("save"), savedGames.log)
+
+        gate.complete(Unit)
+        abandoned.await()
+        assertEquals(listOf("save", "clear"), savedGames.log)
+    }
+
+    @Test
+    fun aZenGameAbandonedWhileItsPauseIsStillBeingWrittenIsCounted() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val savedGames = FakeSavedGames(gate = gate)
+        val stats = FakeStats()
+        val records = recordsWith(savedGames, stats)
+
+        launch { records.onPaused(saved(mode = GameMode.ZEN)) }
+        launch { records.onAbandoned() }
+        runCurrent()
+        savedGames.gate = null
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, stats.recorded.size)
+        assertNull(savedGames.stored)
+    }
+
+    @Test
+    fun theGraphCountsItsAbandonedZenGame() = runTest {
+        val graph = AppGraph(newDataStore("graph-zen"))
+        graph.records.onPaused(saved(drops = 2, mode = GameMode.ZEN))
+
+        graph.records.onAbandoned()
+
+        val stats = graph.stats.stats.first()
+        assertEquals(1, stats.gamesPlayed)
+        assertEquals(2, stats.totalPieces)
+        assertEquals(0L, stats.bestScore)
+        assertNull(graph.loadSavedGame())
     }
 }

@@ -42,7 +42,7 @@ class StoredGameRecords(
                 when (config.mode) {
                     GameMode.MARATHON -> submitScore(final)
                     GameMode.SPRINT -> submitTime(final, reason)
-                    // Zen has nothing to record yet (#50).
+                    // A Zen game never ends by itself (#50), so it has no result here.
                     GameMode.ZEN -> GameOverSummary.None
                 }
             }

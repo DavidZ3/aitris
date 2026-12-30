@@ -1,5 +1,6 @@
 package dev.stackfall.ui.menu
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,25 +16,62 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
+import dev.stackfall.engine.GameMode
 import dev.stackfall.ui.theme.DuskPalette
 
 /**
- * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores and Settings.
- * See APP.md section 11.
+ * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores, Statistics
+ * and Settings.
+ * "Play" opens the mode picker over the menu, and [onPlay] gets the chosen mode. See APP.md section 11.
+ *
+ * @param leaving true while another screen is opening over the menu. Back then belongs to that
+ *   screen, not to the picker, which is still shown.
  */
 @Composable
 fun MenuScreen(
-    onPlay: () -> Unit,
+    onPlay: (GameMode) -> Unit,
     onScores: () -> Unit,
+    onStats: () -> Unit,
     onSettings: () -> Unit,
     hasSavedGame: Boolean,
     onContinue: () -> Unit,
+    leaving: Boolean = false,
+) {
+    // Not saveable: navigation would restore it, and the picker would be open again after a game.
+    var picking by remember { mutableStateOf(false) }
+    var left by remember { mutableStateOf(false) }
+    // A menu that comes back before its transition has ended was never disposed: close the picker.
+    LaunchedEffect(leaving) {
+        if (left && !leaving) picking = false
+        left = leaving
+    }
+    BackHandler(enabled = picking && !leaving) { picking = false }
+    Box(Modifier.fillMaxSize()) {
+        MenuButtons(hasSavedGame, onContinue, onPlay = { picking = true }, onScores, onStats, onSettings)
+        if (picking) ModePicker(onMode = onPlay, onBack = { picking = false })
+    }
+}
+
+/** The title and the menu's buttons. */
+@Composable
+private fun MenuButtons(
+    hasSavedGame: Boolean,
+    onContinue: () -> Unit,
+    onPlay: () -> Unit,
+    onScores: () -> Unit,
+    onStats: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     Column(
         Modifier
@@ -51,6 +89,7 @@ fun MenuScreen(
             ContinueSlot(hasSavedGame, onContinue)
             Button(onClick = onPlay, modifier = Modifier.width(240.dp)) { Text("Play") }
             Button(onClick = onScores, modifier = Modifier.width(240.dp)) { Text("High scores") }
+            Button(onClick = onStats, modifier = Modifier.width(240.dp)) { Text("Statistics") }
             Button(onClick = onSettings, modifier = Modifier.width(240.dp)) { Text("Settings") }
         }
     }

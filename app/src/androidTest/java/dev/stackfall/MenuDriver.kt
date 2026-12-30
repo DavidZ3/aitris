@@ -13,13 +13,24 @@ private const val MAX_FRAMES = 300
 /** Real time for the game to appear: its settings load on an IO thread first. */
 private const val PLAYFIELD_TIMEOUT_MS = 10_000L
 
-/**
- * Starts a game the way a player does: with the clock under manual control, click "Play" on the menu,
- * then advance frames until the playfield exists. See APP.md section 12.
- */
-internal fun ComposeTestRule.startGameFromMenu() {
-    mainClock.autoAdvance = false
+/** Longer than the double tap timeout, after which the mode picker takes taps. */
+private const val AFTER_DOUBLE_TAP_MS = 500L
+
+/** "Play", then [mode] once the picker takes taps. The clock must be under manual control. */
+internal fun ComposeTestRule.chooseMode(mode: String = "Marathon") {
     onNodeWithText("Play").performClick()
+    mainClock.advanceTimeBy(AFTER_DOUBLE_TAP_MS)
+    waitForIdle()
+    onNodeWithText(mode).performClick()
+}
+
+/**
+ * Starts a game the way a player does: with the clock under manual control, "Play" on the menu and
+ * [mode] in the picker, then advance frames until the playfield exists. See APP.md section 12.
+ */
+internal fun ComposeTestRule.startGameFromMenu(mode: String = "Marathon") {
+    mainClock.autoAdvance = false
+    chooseMode(mode)
     advanceFramesUntilPlayfield()
 }
 

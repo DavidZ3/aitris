@@ -515,9 +515,9 @@ window: "Choose a mode", "Marathon", "Zen" and "Back" (testTag `"modePicker"`). 
 ("Back" or the system Back) changes nothing. Choosing a mode calls `onPlay(mode)`, which, only while
 the menu is `RESUMED`, keeps it in the saveable `newGameMode` of the host, calls
 `graph.records.onAbandoned()`, not cancellable, and navigates to `GAME`. "Picker open" is `remember`
-state, not saveable, so the picker is closed after a game or the death of the process. While another
-screen is opening over the menu, Back belongs to that screen, not to the picker; a menu that comes
-back before that transition has ended closes the picker. `GAME_CONTINUE` passes Marathon to
+state, not saveable, so the picker is closed after a game or the death of the process. Back during the
+transition into a game returns to the menu, and a menu that comes back before that transition has
+ended closes the picker. `GAME_CONTINUE` passes Marathon to
 `newGameConfig`, which only matters when nothing could be continued.
 
 **Death of the process.** Android restores the back stack of a killed app, so a game destination can

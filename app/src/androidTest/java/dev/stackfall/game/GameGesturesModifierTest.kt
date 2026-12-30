@@ -284,7 +284,7 @@ class GameGesturesModifierTest {
                 Modifier
                     .testTag(HOST_TAG)
                     .size(width = width, height = HOST_HEIGHT)
-                    .gameGestures({ cellWidth.floatValue }) { recorded += it },
+                    .gameGestures({ cellWidth.floatValue }, { recorded += it }),
             )
         }
         composeRule.setContent {

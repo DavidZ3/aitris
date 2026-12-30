@@ -298,8 +298,9 @@ through that seam (#169).
   (`PlayfieldCanvas` has a `nanoTime` parameter so `LineFlashRenderTest` can fix the clock). It is
   not the frame clock and not game time.
 - Recomposition: `GameScreen` does not read the snapshot while composing. It reads `status` and a
-  `TopBarState` (what `TopBar.kt` shows) through `derivedStateOf`, so a falling piece recomposes neither
-  the screen nor the top bar, while the well redraws in every frame (APP.md section 4, #141).
+  `TopBarState` (what `TopBar.kt` shows) through `derivedStateOf`, the latter read in a small
+  wrapper around the bar. So a falling piece recomposes neither the screen nor the top bar, and a soft
+  drop's score only the bar, while the well redraws in every frame (APP.md section 4, #141).
   `GameScreenRecompositionTest` counts the runs.
 
 ## 8. Testing architecture

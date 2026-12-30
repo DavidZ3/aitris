@@ -195,7 +195,7 @@ Column(fillMaxSize, background = palette.background, padding 8.dp, verticalArran
  │   │                          3 next pieces: PiecePreview 44.dp, 30.dp, 30.dp (square)
  │   └─ Pause button (#33)      last child, after the NEXT column: Box 40.dp square, glyph "II" (palette.text, 18.sp),
  │                              testTag "pauseButton", contentDescription "Pause", clickable { viewModel.pause() }
- └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).systemGestureExclusion()
+ └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).systemGestureExclusion() (PLAYING only)
         .gameGestures(...), contentAlignment = Alignment.Center)              the gesture area (#117)
      └─ Playfield               aspectRatio(0.5f, matchHeightConstraintsFirst = true), testTag "playfield",
                                 Modifier.onSizeChanged { cellPx = it.width / 10f }
@@ -219,22 +219,27 @@ swipes and taps, not only the well itself (section 8 says how `widthPx` and `cel
 `GESTURE_AREA_TAG` is `"gestureArea"` (`internal const val` in `GameScreen.kt`).
 
 The wide board brings sideways swipes close to the screen edges, inside Android's back gesture zone.
-Hiding the bars keeps a single swipe in the game; the gesture area also has
-`Modifier.systemGestureExclusion()`, which covers a second swipe made while the bars are showing
+Hiding the bars keeps a single swipe in the game; while the game is `PLAYING` the gesture area also
+has `Modifier.systemGestureExclusion()`, which covers a second swipe made while the bars are showing
 (measured on the emulator: without it, two quick swipes from the board's edge went Back; with it they
 moved the piece, at every height). The 8 dp of padding at the screen edge is not excluded, so two
-quick swipes that start there still go Back.
+quick swipes that start there still go Back. When the game is paused or over nothing is excluded, so
+a back swipe over an overlay works.
 
 Overlays: `PauseOverlay` (#33) and `GameOverOverlay` (#34) are full-screen and drawn over the
 whole screen, consuming all touches. Paused: `PauseOverlay` with three buttons ("Resume",
 "Restart", "Quit to menu"); it also appears when the activity is paused (auto-pause) and when
 Back is pressed while playing. "Quit to menu" keeps the saved game (#57), so the menu offers
 Continue; game over, "Restart" and "Play" clear it. `GameOverOverlay` has testTag
-`"gameOverOverlay"` and the buttons "Play again" and "Menu". While the game status is `PLAYING`
+`"gameOverOverlay"` and the buttons "Play again" and "Menu". Both buttons ignore touches for the
+first 600 ms after the overlay appears (`BUTTONS_CLOSED_MS`), and a finger that went down before the
+end of that time never clicks them, so a tap meant for the board does not leave the result. They look
+the same during that time. Back is not delayed, and the rank arriving does not start the time again.
+While the game status is `PLAYING`
 the screen is kept on (`Modifier.keepScreenOn()` or `FLAG_KEEP_SCREEN_ON`, tied to the status and
 cleared when paused, game over or when the screen leaves). The board takes no touches while the game
 status is not `PLAYING`, which also ends a gesture in progress at a pause, and for the double tap
-timeout after a resume or restart from the pause overlay and after "Play again", so the second tap of
+timeout after "Restart" from the pause overlay and after "Play again", so the second tap of
 a double tap does not rotate the piece. `ON_STOP` pauses too, because a screen that is
 still opening has not resumed and so gets no `ON_PAUSE`.
 
@@ -252,6 +257,17 @@ so they are right before the records have answered, and when the write fails.
 A time is written by `timeText(ms)` (`ui/TimeText.kt`) as `m:ss.cc`: minutes without a leading zero
 and without an upper limit, hundredths cut off, not rounded. It does not use `String.format`, which
 follows the phone's language.
+
+Resume countdown (#159, `game/ResumeCountdown.kt`): "Resume" hides the pause overlay and shows "3",
+"2", "1" for `COUNTDOWN_STEP_MS` (600 ms) each, centered over the well (72.sp, `palette.text`,
+testTag `"countdown"`; nothing else is drawn over the board, hold or next pieces). After "1" the
+screen calls `viewModel.resume()`. Until then the game stays `PAUSED`: nothing falls, no time
+counts, the music stays off, and the board takes no swipes or taps. A finger already down when the
+game resumes is ignored until it lifts; a touch that starts after "1" counts at once. Back, the pause
+button, `ON_PAUSE` and `ON_STOP` cancel the countdown and show the pause overlay again, and the next
+"Resume" starts from 3. The countdown is UI state only and is not saved, so a recreated activity
+shows the pause overlay. A saved game opened with Continue (#57) starts paused and so counts down
+too. A new game, "Restart" and "Play again" have no countdown.
 
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).

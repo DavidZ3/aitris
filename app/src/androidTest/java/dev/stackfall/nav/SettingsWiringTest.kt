@@ -3,6 +3,7 @@ package dev.stackfall.nav
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -33,7 +36,9 @@ import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.feedback.GameFeedback
+import dev.stackfall.game.GESTURE_AREA_TAG
 import dev.stackfall.game.GameViewModel
+import dev.stackfall.input.SwipeSensitivity
 import dev.stackfall.isPlayfieldShown
 import dev.stackfall.ui.theme.DuskPalette
 import java.io.File
@@ -221,6 +226,48 @@ class SettingsWiringTest {
 
         assertEquals(listOf(listOf(GameSettings()), listOf(GameSettings(music = false))), applied())
     }
+
+    /** 0.35 of a cell is a step on High (0.3) and none on Normal (0.4). */
+    @Test
+    fun highSensitivityChosenOnTheSettingsScreenReachesTheGesturesOfTheGame() {
+        open("Settings", Routes.SETTINGS)
+        await("the switches") { composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size == 4 }
+        composeRule.onNodeWithText("High").performScrollTo().performClick()
+        await("High in the store of the graph") { stored().swipeSensitivity == SwipeSensitivity.HIGH }
+        composeRule.onNodeWithText("Back").performClick()
+        awaitRoute(Routes.MENU)
+        play()
+
+        assertEquals(1, columnsMovedByAShortDrag())
+    }
+
+    @Test
+    fun theSameShortDragMovesNothingOnNormalSensitivity() {
+        play()
+
+        assertEquals(0, columnsMovedByAShortDrag())
+    }
+
+    /** Drags 0.35 of a cell to the right and returns how far that moved the piece. */
+    private fun columnsMovedByAShortDrag(): Int {
+        val cell = composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().size.width / Board.WIDTH.toFloat()
+        val drag = cell * 0.35f
+        val slop = 10f * composeRule.activity.resources.displayMetrics.density
+        assertTrue("cells too small for this test: $cell px", drag > slop)
+        val before = pieceColumn()
+
+        composeRule.onNodeWithTag(GESTURE_AREA_TAG).performTouchInput {
+            down(center)
+            moveBy(Offset(drag, 0f))
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(SETTLE_MS / 10)
+
+        return pieceColumn() - before
+    }
+
+    private fun pieceColumn(): Int =
+        composeRule.runOnUiThread { checkNotNull(gameViewModel().state.value.active).x }
 
     private fun assertApplied(expected: GameSettings, change: suspend SettingsRepository.() -> Unit) {
         write(change)

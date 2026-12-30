@@ -16,12 +16,14 @@ import kotlin.math.sign
  * @param widthPx width of the play area in pixels, used to pick the rotation side of a tap.
  * @param cellWidthPx width of one board cell in pixels, the unit of the horizontal step distances.
  * @param density screen density, used to convert the dp constants to pixels.
+ * @param thresholds how far and how fast a swipe has to be, see [SwipeSensitivity].
  * @throws IllegalArgumentException if width or cell width is below 1 px, or density is not above zero.
  */
-class GestureController(
+class GestureController internal constructor(
     private val widthPx: Float,
     private val cellWidthPx: Float,
     private val density: Float,
+    private val thresholds: GestureThresholds = GestureThresholds(),
 ) {
     init {
         require(widthPx >= 1f && cellWidthPx >= 1f && density > 0f)
@@ -119,9 +121,9 @@ class GestureController(
         val up = startY - y
         val vertical = abs(up)
         val ratio = if (up > 0f) SIDEWAYS_PER_UP else SIDEWAYS_PER_DOWN
-        val actionDistance = (if (up > 0f) HOLD_DISTANCE_DP else SOFT_DROP_START_DP) * density
+        val actionDistance = (if (up > 0f) thresholds.holdDistanceDp else thresholds.softDropStartDp) * density
         axis = when {
-            sideways >= FIRST_STEP_CELLS * cellWidthPx && sideways >= ratio * vertical -> Axis.HORIZONTAL
+            sideways >= thresholds.firstStepCells * cellWidthPx && sideways >= ratio * vertical -> Axis.HORIZONTAL
             vertical >= actionDistance && sideways < ratio * vertical -> Axis.VERTICAL
             else -> Axis.UNDECIDED
         }
@@ -175,14 +177,14 @@ class GestureController(
      */
     private fun horizontalMove(x: Float, out: MutableList<Input>) {
         if (!steppedSideways) {
-            val firstStep = FIRST_STEP_CELLS * cellWidthPx
+            val firstStep = thresholds.firstStepCells * cellWidthPx
             if (abs(x - startX) < firstStep) return
             steppedSideways = true
             val direction = sign(x - startX)
             out.addStep(direction)
             anchorX = startX + direction * firstStep
         }
-        val step = STEP_CELLS * cellWidthPx
+        val step = thresholds.stepCells * cellWidthPx
         while (abs(x - anchorX) >= step) {
             val direction = sign(x - anchorX)
             out.addStep(direction)
@@ -205,13 +207,14 @@ class GestureController(
         if (isHold(y)) {
             out += Input.Hold
             holdEmitted = true
-        } else if (y - dropOrigin.y >= SOFT_DROP_START_DP * density) {
+        } else if (y - dropOrigin.y >= thresholds.softDropStartDp * density) {
             out += Input.SoftDropPressed
             softDropStartTime = timeMs
         }
     }
 
-    private fun isHold(y: Float): Boolean = softDropStartTime == null && dropOrigin.y - y >= HOLD_DISTANCE_DP * density
+    private fun isHold(y: Float): Boolean =
+        softDropStartTime == null && dropOrigin.y - y >= thresholds.holdDistanceDp * density
 
     private fun liftInput(x: Float, y: Float, timeMs: Long): Input? = when {
         isHold(y) -> Input.Hold
@@ -229,8 +232,8 @@ class GestureController(
         return !isSlowDrop &&
             !steppedWhileSteep &&
             abs(x - dropOrigin.x) < SIDEWAYS_PER_DOWN * (y - dropOrigin.y) &&
-            y - dropOrigin.y >= FLICK_MIN_DISTANCE_DP * density &&
-            gestureSpeedDpPerS(y, timeMs) >= FLICK_MIN_VELOCITY_DP_PER_S
+            y - dropOrigin.y >= thresholds.flickMinDistanceDp * density &&
+            gestureSpeedDpPerS(y, timeMs) >= thresholds.flickMinVelocityDpPerS
     }
 
     /**
@@ -291,14 +294,8 @@ class GestureController(
     private companion object {
         private const val TOUCH_SLOP_DP = 10f
         private const val TAP_MAX_MS = 250L
-        private const val SOFT_DROP_START_DP = 20f
-        private const val FIRST_STEP_CELLS = 0.4f
-        private const val STEP_CELLS = 0.75f
         private const val SIDEWAYS_PER_UP = 0.6f
         private const val SIDEWAYS_PER_DOWN = 0.75f
-        private const val HOLD_DISTANCE_DP = 32f
-        private const val FLICK_MIN_DISTANCE_DP = 28f
-        private const val FLICK_MIN_VELOCITY_DP_PER_S = 300f
         private const val VELOCITY_MIN_SPAN_MS = 40L
         private const val SOFT_DROP_COMMIT_MS = 200L
         private const val AXIS_SWITCH_DP = 28f

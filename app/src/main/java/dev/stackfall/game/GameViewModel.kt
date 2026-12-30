@@ -13,6 +13,7 @@ import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
+import dev.stackfall.engine.SavedGame
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -29,11 +30,13 @@ import kotlinx.coroutines.withContext
  *
  * @property configFactory builds the config for each new game. It gets the config of the game being
  *   replaced, or null for the first one.
- * @property records receives each finished game.
+ * @property records receives each finished, paused and abandoned game.
+ * @param initialGame a saved game to go on with, PAUSED. Without one the first game is new.
  */
 class GameViewModel(
     private val configFactory: (previous: GameConfig?) -> GameConfig = { GameConfig(seed = System.nanoTime()) },
     private val records: GameRecords = NoGameRecords,
+    initialGame: SavedGame? = null,
 ) : ViewModel() {
 
     private var game: Game
@@ -54,7 +57,7 @@ class GameViewModel(
     val gameOverSummary: StateFlow<GameOverSummary> = _gameOverSummary.asStateFlow()
 
     init {
-        game = Game(configFactory(null))
+        game = initialGame?.let { Game.restore(it) } ?: Game(configFactory(null))
         _state = MutableStateFlow(game.snapshot())
         state = _state.asStateFlow()
     }
@@ -70,10 +73,19 @@ class GameViewModel(
         publish(game.start().events, game.snapshot())
     }
 
-    /** Pauses a PLAYING game. Inputs queued before or during a pause are dropped, never replayed on resume (ENGINE.md 14.1). */
+    /**
+     * Pauses a PLAYING game and reports it, so that it can be continued later. Inputs queued before or
+     * during a pause are dropped, never replayed on resume (ENGINE.md 14.1).
+     */
     fun pause() {
+        val wasPlaying = game.status == GameStatus.PLAYING
         game.pause()
         _state.value = game.snapshot()
+        // ON_PAUSE and ON_STOP both call this; only the call that pauses saves.
+        if (wasPlaying) {
+            val saved = game.save()
+            report { records.onPaused(saved) }
+        }
     }
 
     /**
@@ -86,8 +98,9 @@ class GameViewModel(
         _state.value = game.snapshot()
     }
 
-    /** Replaces the game with a new one from [configFactory] and starts it. */
+    /** Abandons the game, replaces it with a new one from [configFactory] and starts that. */
     fun restart() {
+        report { records.onAbandoned() }
         pending.clear()
         _gameOverSummary.value = GameOverSummary.None
         game = Game(configFactory(game.config))
@@ -127,16 +140,22 @@ class GameViewModel(
         if (over != null) record(snapshot, over.reason)
     }
 
-    /**
-     * Records the finished game once. "Menu" right after game over cancels viewModelScope, so the
-     * call starts at once and is not cancellable. The summary is dropped if a new game has replaced
-     * the finished one in the meantime.
-     */
+    /** Records the finished game once. The summary is dropped if a new game has replaced that one in the meantime. */
     private fun record(final: GameSnapshot, reason: GameOverReason) {
         val finished = game
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val summary = withContext(NonCancellable) { records.onGameOver(finished.config, final, reason) }
+        report {
+            val summary = records.onGameOver(finished.config, final, reason)
             if (game === finished) _gameOverSummary.value = summary
+        }
+    }
+
+    /**
+     * Makes a call to [records]. It starts at once and is not cancellable: leaving the screen cancels
+     * viewModelScope, and the process may be killed soon after it goes to the background.
+     */
+    private fun report(call: suspend () -> Unit) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) { call() }
         }
     }
 

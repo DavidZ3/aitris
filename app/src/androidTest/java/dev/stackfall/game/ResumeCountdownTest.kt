@@ -208,20 +208,16 @@ class ResumeCountdownTest {
 
     @Test
     fun aSwipeStartedRightAfterOneMovesThePiece() {
-        val paused = checkNotNull(state().active)
-        startCountdown()
-        composeRule.advanceFramesUntil("the resumed game") { state().status == GameStatus.PLAYING }
-        // A few frames for the screen to follow, well inside the time of a double tap.
-        composeRule.settle()
+        assertASwipeRightAfterOneMovesThePiece()
+    }
 
-        finger {
-            down(center)
-            moveBy(Offset(cellWidth() * 2, 0f))
-            up()
-        }
-        composeRule.settle()
+    @Test
+    fun aSwipeStartedRightAfterOneMovesThePieceAlsoAfterAnEarlierRestart() {
+        click("Restart")
+        composeRule.settle(OPENED_MS)
+        click("Pause")
 
-        assertTrue(checkNotNull(state().active).x > paused.x)
+        assertASwipeRightAfterOneMovesThePiece()
     }
 
     @Test
@@ -306,6 +302,23 @@ class ResumeCountdownTest {
         assertEquals(GameStatus.PLAYING, state().status)
     }
 
+    private fun assertASwipeRightAfterOneMovesThePiece() {
+        val paused = checkNotNull(state().active)
+        startCountdown()
+        composeRule.advanceFramesUntil("the resumed game") { state().status == GameStatus.PLAYING }
+        // A few frames for the screen to follow, well inside the time of a double tap.
+        composeRule.settle()
+
+        finger {
+            down(center)
+            moveBy(Offset(cellWidth() * 2, 0f))
+            up()
+        }
+        composeRule.settle()
+
+        assertTrue(checkNotNull(state().active).x > paused.x)
+    }
+
     private fun startCountdown() {
         composeRule.waitForIdle()
         resumedAt = composeRule.mainClock.currentTime
@@ -372,9 +385,9 @@ class ResumeCountdownTest {
         composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().size.width / 10f
 }
 
-/** A recreated activity in the real app, reached through the menu. */
+/** The countdown in the real app, reached through the menu. */
 @RunWith(AndroidJUnit4::class)
-class ResumeCountdownRecreateTest {
+class ResumeCountdownAppTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
@@ -392,6 +405,25 @@ class ResumeCountdownRecreateTest {
         composeRule.activityRule.scenario.recreate()
         composeRule.advanceFramesUntil("the pause overlay") { composeRule.pausedTitles() == 1 }
         composeRule.settle(LONG_AFTER_MS)
+
+        assertEquals(1, composeRule.pausedTitles())
+        assertEquals(0, composeRule.countdowns())
+    }
+    @Test
+    fun leavingTheForegroundWhileTheScreenIsStillOpeningCancelsTheCountdown() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.startGameFromMenu()
+        // The screen is still fading in, so it is not resumed and will get ON_STOP, not ON_PAUSE.
+        composeRule.onNodeWithContentDescription("Pause").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.settle()
+        composeRule.onNodeWithText("Resume").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.settle()
+        assertEquals(1, composeRule.countdowns())
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.settle(LONG_AFTER_MS)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.settle(OPENED_MS)
 
         assertEquals(1, composeRule.pausedTitles())
         assertEquals(0, composeRule.countdowns())

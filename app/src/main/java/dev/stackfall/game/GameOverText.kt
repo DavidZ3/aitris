@@ -18,6 +18,7 @@ internal fun gameOverText(snapshot: GameSnapshot, summary: GameOverSummary): Gam
         // A Zen game never ends.
         GameMode.MARATHON, GameMode.ZEN -> marathonText(snapshot, summary)
         GameMode.SPRINT -> sprintText(snapshot, summary)
+        GameMode.DAILY -> marathonText(snapshot, summary).copy(note = dailyNote(summary))
     }
 
 private fun marathonText(snapshot: GameSnapshot, summary: GameOverSummary) = GameOverText(
@@ -26,6 +27,17 @@ private fun marathonText(snapshot: GameSnapshot, summary: GameOverSummary) = Gam
     detail = "Level ${snapshot.level}  ·  ${snapshot.lines} lines",
     note = (summary as? GameOverSummary.Score)?.rank?.let { "New high score! #$it" },
 )
+
+/** Whether the score was the best of its day, or else what that best is. */
+private fun dailyNote(summary: GameOverSummary): String? {
+    val daily = summary as? GameOverSummary.Daily ?: return null
+    return when {
+        daily.isNewBest && daily.isToday -> "New best today!"
+        daily.isNewBest -> "New best for that day!"
+        daily.isToday -> "Best today: ${daily.best}"
+        else -> "Best that day: ${daily.best}"
+    }
+}
 
 private fun sprintText(snapshot: GameSnapshot, summary: GameOverSummary): GameOverText =
     if (snapshot.gameOverReason == GameOverReason.GOAL_REACHED) {

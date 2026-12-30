@@ -3,14 +3,17 @@ package dev.stackfall.game
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.lifecycle.viewModelScope
 import dev.stackfall.MainDispatcherRule
+import dev.stackfall.data.DailyResult
+import dev.stackfall.data.DailyScore
+import dev.stackfall.data.DailyScoreStore
 import dev.stackfall.data.GameOverSummary
 import dev.stackfall.data.GameRecords
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.LifetimeStats
 import dev.stackfall.data.SavedGameStore
 import dev.stackfall.data.SprintResult
 import dev.stackfall.data.SprintTimeStore
-import dev.stackfall.data.LifetimeStats
 import dev.stackfall.data.StatsStore
 import dev.stackfall.data.StoredGameRecords
 import dev.stackfall.engine.ActivePiece
@@ -25,6 +28,7 @@ import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
 import dev.stackfall.engine.SavedGame
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -47,7 +51,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Rule
-import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameViewModelTest {
@@ -125,6 +128,12 @@ class GameViewModelTest {
         override suspend fun record(mode: GameMode, final: GameSnapshot) {
             recorded += mode
         }
+    }
+
+    private fun noDailyScores() = object : DailyScoreStore {
+        override val scores = MutableStateFlow(emptyList<DailyScore>())
+
+        override suspend fun submit(score: DailyScore) = DailyResult(best = score.score, isNewBest = true)
     }
 
     private fun newViewModel(records: GameRecords) =
@@ -605,7 +614,7 @@ class GameViewModelTest {
 
             override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
         }
-        val vm = newViewModel(StoredGameRecords(highScores, emptySavedGames(), sprintTimes, recordingStats(recorded)))
+        val vm = newViewModel(StoredGameRecords(highScores, emptySavedGames(), sprintTimes, recordingStats(recorded), noDailyScores()))
         // Two collectors of the events, as after a recreated screen.
         val first = collectEvents(vm)
         val second = collectEvents(vm)
@@ -839,7 +848,7 @@ class GameViewModelTest {
 
             override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
         }
-        val vm = newViewModel(StoredGameRecords(store, savedGames, sprintTimes, recordingStats(mutableListOf())))
+        val vm = newViewModel(StoredGameRecords(store, savedGames, sprintTimes, recordingStats(mutableListOf()), noDailyScores()))
         vm.playToGameOver()
 
         assertEquals(1, submits)

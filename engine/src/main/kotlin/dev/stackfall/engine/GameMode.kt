@@ -10,4 +10,7 @@ enum class GameMode {
 
     /** No goal and no game over: a Zen game never tops out. */
     ZEN,
+
+    /** The daily challenge: the rules of [MARATHON]; the app seeds it with the day. */
+    DAILY,
 }

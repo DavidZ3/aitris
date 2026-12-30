@@ -33,6 +33,12 @@ sealed interface GameOverSummary {
 
     /** A Sprint that reached its goal; [place] is null when its time is not in the table. */
     data class SprintPlace(val place: Int?) : GameOverSummary
+
+    /**
+     * A daily game: the [best] score of its day, whether this game set it, and whether that day is
+     * still today.
+     */
+    data class Daily(val best: Long, val isNewBest: Boolean, val isToday: Boolean) : GameOverSummary
 }
 
 /** Records nothing. */

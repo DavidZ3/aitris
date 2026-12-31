@@ -1,16 +1,21 @@
 package dev.stackfall.game
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.data.GameOverSummary
@@ -42,11 +47,13 @@ class GameOverScreenTest {
     private val records = GatedRecords()
     private val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) }, records = records)
     private var quits = 0
+    private var backsLetThrough = 0
 
     @Before
     fun playToGameOver() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
+            BackHandler { backsLetThrough++ }
             GameScreen(onQuit = { quits++ }, viewModel = viewModel, createFeedback = { SilentFeedback })
         }
         composeRule.advanceFramesUntil("a playing game") { status() == GameStatus.PLAYING }
@@ -57,10 +64,9 @@ class GameOverScreenTest {
             composeRule.mainClock.advanceTimeByFrame()
             isFullScreen()
         }
-        composeRule.runOnUiThread { repeat(HARD_DROPS) { viewModel.onInput(Input.HardDrop) } }
-        composeRule.advanceFramesUntil("game over") { status() == GameStatus.GAME_OVER }
-        // Nothing may be left to recompose when a test answers for the records.
-        advance(AFTER_DOUBLE_TAP_MS)
+        topOut()
+        // The buttons are open, and nothing is left to recompose when a test answers for the records.
+        advance(BUTTONS_OPEN_MS)
     }
 
     @Test
@@ -118,6 +124,90 @@ class GameOverScreenTest {
         tapBoard()
         assertNotEquals(spawned, rotation())
     }
+
+    @Test
+    fun aSecondGameOverOnThisScreenClosesTheButtonsAgain() {
+        startNewGame()
+        topOut()
+
+        composeRule.onNodeWithText("Play again").performClick()
+        composeRule.onNodeWithText("Menu").performClick()
+        advance(SECOND_TAP_MS)
+
+        assertEquals(GameStatus.GAME_OVER, status())
+        assertEquals(0, quits)
+        advance(BUTTONS_OPEN_MS)
+        composeRule.onNodeWithText("Menu").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, quits)
+    }
+
+    @Test
+    fun aFingerDownOnTheBoardAtGameOverDoesNotClickWhenItLiftsOverAButton() {
+        for (button in listOf("Play again", "Menu")) {
+            val target = composeRule.onNodeWithText(button).fetchSemanticsNode().boundsInRoot.center
+            startNewGame()
+            advance(AFTER_DOUBLE_TAP_MS)
+            finger { down(boardPoint()) }
+            topOut()
+            advance(BUTTONS_OPEN_MS)
+
+            finger { moveTo(target) }
+            finger { up() }
+            advance(SECOND_TAP_MS)
+
+            assertEquals(button, GameStatus.GAME_OVER, status())
+            assertEquals(button, 0, quits)
+        }
+    }
+
+    @Test
+    fun backIsLetThroughAsSoonAsTheGameIsOver() {
+        startNewGame()
+        topOut()
+
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+
+        assertEquals(1, backsLetThrough)
+    }
+
+    @Test
+    fun theButtonsOpenAfterAReturnFromTheBackground() {
+        startNewGame()
+        topOut()
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        advance(BUTTONS_OPEN_MS)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        advance(BUTTONS_OPEN_MS)
+        composeRule.onNodeWithText("Menu").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, quits)
+    }
+
+    private fun topOut() {
+        composeRule.runOnUiThread { repeat(HARD_DROPS) { viewModel.onInput(Input.HardDrop) } }
+        composeRule.advanceFramesUntil("game over") { status() == GameStatus.GAME_OVER }
+        // A few frames more, so that the overlay is up. Its buttons are still closed.
+        advance(SECOND_TAP_MS)
+    }
+
+    /** "Play again" through the view model, so no finger is involved. */
+    private fun startNewGame() {
+        composeRule.runOnUiThread { viewModel.restart() }
+        advance(SECOND_TAP_MS)
+        assertEquals(GameStatus.PLAYING, status())
+    }
+
+    private fun finger(block: TouchInjectionScope.() -> Unit) {
+        composeRule.onRoot().performTouchInput(block)
+        composeRule.waitForIdle()
+    }
+
+    private fun boardPoint(): Offset =
+        composeRule.onNodeWithTag(GESTURE_AREA_TAG).fetchSemanticsNode().boundsInRoot.center
 
     private fun answer(rank: Int?) {
         composeRule.runOnUiThread { records.answer.complete(GameOverSummary.Score(rank)) }
@@ -191,5 +281,8 @@ class GameOverScreenTest {
 
         /** Longer than a double tap, after which the board takes touches again. */
         const val AFTER_DOUBLE_TAP_MS = 500L
+
+        /** Longer than the buttons of the overlay stay closed. */
+        const val BUTTONS_OPEN_MS = 700L
     }
 }

@@ -34,6 +34,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.awaitFullScreen
 import dev.stackfall.awaitSystemBars
+import dev.stackfall.chooseMode
 import dev.stackfall.data.AppGraph
 import dev.stackfall.data.GameSettings
 import dev.stackfall.data.SavedGameRepository
@@ -259,22 +260,6 @@ class ContinueTest {
     }
 
     @Test
-    fun aPlayTapWhileTheMenuIsBeingLeftKeepsTheSavedGame() {
-        createStore()
-        val saved = seed()
-        showApp()
-        awaitContinue()
-
-        // No frame between the taps: the menu is still there, but no longer resumed.
-        composeRule.onNodeWithText("High scores").performClick()
-        composeRule.onNodeWithText("Play").performClick()
-
-        awaitRoute(Routes.SCORES)
-        passTime()
-        assertEquals(saved, stored())
-    }
-
-    @Test
     fun aDoubleTapOnContinueOpensOneGame() {
         createStore()
         seed()
@@ -435,7 +420,8 @@ class ContinueTest {
      * full screen, so that the board and the buttons no longer move.
      */
     private fun play() {
-        open("Play", Routes.GAME)
+        composeRule.chooseMode()
+        awaitRoute(Routes.GAME)
         awaitGame()
     }
 

@@ -17,10 +17,13 @@ activities into the shipped manifest.
   `app/build/outputs/apk/release/app-release.apk`.
 - It keeps the application id, `versionCode` and the committed `app/debug.keystore`, so it installs
   over a debug APK (and a debug APK over it) and keeps the saved data.
-- No R8, no resource shrinking, no obfuscation: serialization and saved data behave as in the debug build.
+- No R8 and no resource shrinking. Code, class names and resource names are not obfuscated (AGP only
+  shortens resource file paths inside the APK), so serialization and saved data behave as in the debug build.
 - CI builds both types. It publishes the release APK as `stackfall.apk` in the `latest` prerelease and
   fails when `tools/check_phone_apk.sh` finds it debuggable or signed with another certificate.
 - The `debug` build type stays what the instrumented tests and agents run.
+- The guard that keeps device tasks off the owner's phone covers the release tasks. CI checks every device
+  task with `tools/device_guard_test.gradle`, which runs the guard and never the work of the task.
 
 ## Alternatives considered
 
@@ -30,12 +33,21 @@ activities into the shipped manifest.
 - **R8 as well.** Smaller and faster, but it can strip serializers, which shows only at run time (#96).
   It can follow if a measurement asks for it.
 
-Measured on the emulator with a loaded host, debug against release of the same commit, process CPU
-time (four windows each, the values that repeated): a falling piece for 10 s, 1060 to 1180 ms against
-650 to 790 ms; twelve sideways swipes in 8 s, 2190 to 2230 ms against 1520 to 1580 ms. Frame counts
-were the same. This says nothing about the phone or its battery, which are not measured yet.
-
 ## Consequences
+
+Measured on the emulator with a loaded host, debug against release of the same commit, process CPU
+time, four windows each, in the order measured:
+
+| State | Debug | Release |
+|---|---|---|
+| A falling piece, 10 s | 1670, 1060, 1180, 1060 ms | 710, 650, 790, 720 ms |
+| Twelve sideways swipes, 8 s | 2190, 1780, 2220, 2230 ms | 1520, 1530, 1570, 1580 ms |
+
+Two debug values are far from the other three of their row and did not repeat: 1670 ms (the first
+window of the run, at the highest load) and 1780 ms (no cause found). Every release value is below
+every debug value of its row. Frame counts were about the same (10 to 11 falling; swipes 71 to 75
+debug, 73 to 78 release). This says nothing about the phone or its battery: that measurement is part
+of the owner's playtest (#26).
 
 - The instrumented tests do not run against the published variant. It has the same code and no
   shrinking; a change to the release build type needs a check by hand.

@@ -1,6 +1,6 @@
 # 0014. Distribution: sideloaded debug APK signed with a committed debug key
 
-Status: Accepted
+Status: Accepted (the build type that CI publishes is superseded by [0021](0021-phone-build-is-a-non-debuggable-release-apk.md))
 
 References: PLAN.md M6 and "Dropped", #122, #124, #125; #46, #47, #56, #96 closed as not planned.
 

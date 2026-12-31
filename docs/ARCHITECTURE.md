@@ -388,6 +388,7 @@ Notes:
 - A guard in `app/build.gradle.kts` protects the owner's phone (#154): tasks whose names start with
   `connected`, `device`, `install` or `uninstall` refuse to run unless `ANDROID_SERIAL` names an
   emulator, and `--serial` is rejected. `-Pairis.allowDevice=true` overrides it and is for the owner only.
+  `tools/device_guard_test.gradle` checks in CI that every device task has the guard.
 - The phone gets the `release` build type (ADR 0021): not debuggable, no R8, signed like the debug build.
   CI checks it with `tools/check_phone_apk.sh`. On a push to `main` the `build` job uploads
   `app-release.apk` as the `stackfall-apk` artifact (30 days), and a separate `release` job (the only

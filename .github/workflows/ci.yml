@@ -42,15 +42,12 @@ jobs:
       - name: Check the phone APK
         run: bash tools/check_phone_apk.sh app/build/outputs/apk/release/app-release.apk
 
-      # The guard in app/build.gradle.kts keeps device tasks away from the owner's phone. The serial
-      # is not a device, so nothing is touched here even if the guard fails.
-      - name: Device guard covers the phone build
-        run: |
-          if out=$(ANDROID_SERIAL=not-an-emulator ./gradlew installRelease uninstallRelease --continue 2>&1); then
-            echo "$out"; echo "the guard let the tasks run"; exit 1
-          fi
-          echo "$out"
-          test "$(grep -c "Set ANDROID_SERIAL=emulator-NNNN" <<< "$out")" -eq 2
+      # The guard in app/build.gradle.kts keeps device tasks away from the owner's phone. The test
+      # runs the guard of every device task and nothing else of them.
+      - name: Device guard covers every device task
+        run: ./gradlew -I tools/device_guard_test.gradle checkDeviceGuard
+        env:
+          ANDROID_SERIAL: not-an-emulator
 
       - name: Upload phone APK (main only)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'

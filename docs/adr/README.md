@@ -24,7 +24,7 @@ the same PR (or before it) that supersedes the old one; the reviewer checks for 
 | [0011](0011-generated-sound-effects-and-cc0-music.md) | Generated original sound effects and CC0 music | Accepted |
 | [0012](0012-gestures-only-portrait-only.md) | Gestures only and portrait only (personal build) | Accepted |
 | [0013](0013-testing-and-review-process.md) | Testing and review process: spec-first issues, separate reviewers, mutation passes | Accepted |
-| [0014](0014-sideloaded-debug-apk-with-committed-debug-key.md) | Distribution: sideloaded debug APK signed with a committed debug key | Accepted |
+| [0014](0014-sideloaded-debug-apk-with-committed-debug-key.md) | Distribution: sideloaded debug APK signed with a committed debug key | Accepted, published build type superseded by 0021 |
 | [0015](0015-game-records-seam-and-app-graph.md) | One seam for what a game leaves behind (`GameRecords`) and one app graph | Accepted |
 | [0016](0016-frames-and-drawing-only-when-something-changes.md) | Frames only while PLAYING, drawing only when the picture changes | Accepted |
 | [0017](0017-modes-as-data-in-one-engine-and-one-screen.md) | Modes are data: one engine, one ViewModel, one screen | Accepted |

@@ -142,7 +142,8 @@ screen leaves composition the loop is cancelled and simulated time stops.
 - **Rule for every screen:** a value that changes every frame is read while drawing or in the
   smallest composable that shows it. A screen reads what it needs from the snapshot through
   `derivedStateOf` (the status, and `TopBarState` for the top bar), so a falling piece does not
-  recompose it.
+  recompose it. The running time of a Sprint is such a value: it is not part of `TopBarState`. `TopBar`
+  takes it as a lambda, `elapsedMs`, and only the number under "TIME" reads it (section 6).
 - Geometry: `cell = size.width / 10f`. The Canvas has aspect ratio 1:2 (10 x 20 cells).
   Board row `y` (0..19) is drawn at screen row `19 - y`, so its top edge is
   `(19 - y) * cell`. Cells with `y >= 20` are never drawn.
@@ -285,6 +286,13 @@ too. A new game, "Restart" and "Play again" have no countdown.
 
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).
+
+In a Sprint "TIME" stands in place of "LEVEL". The value is `hudTimeText(elapsedMs)` (`ui/TimeText.kt`):
+like `timeText` below ten minutes, then `m:ss`, because the bar has no room for more. `Hud` shows the
+time when it gets `timeMs: (() -> Long)?`, and `TopBar` passes that only when `TopBarState.mode` is
+`SPRINT`. The number (testTag `"hudTime"`) is a composable of its own with its own graphics layer: a new
+time neither recomposes nor draws the top bar, the screen or the well. It asks for no frames and changes
+only with the engine's time, so it stands still while paused, during the countdown and after the game.
 
 ## 7. Button controls
 
@@ -564,8 +572,8 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
 with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
 menu does not offer a game that has just ended and "Continue" does not load an older state.
 
-`ScoresScreen(onBack, store, sprintTimes)` shows the high score table. When `sprintTimes` is given (not
-yet by the app), a `PrimaryTabRow` under the title has the tabs "Marathon" and "Sprint". It opens on
+`ScoresScreen(onBack, store, sprintTimes)` shows the high score table. When `sprintTimes` is given (the
+app gives `graph.sprintTimes`), a `PrimaryTabRow` under the title has the tabs "Marathon" and "Sprint". It opens on
 Marathon, the choice survives recreation, and only the chosen tab is composed. A Sprint row is place,
 time (`timeText`) and local date; an empty table says "No times yet". Until a store has emitted,
 neither its rows nor its empty text are shown.
@@ -588,7 +596,7 @@ game once, draws only the background while loading, and then shows it paused; wh
 to be none, it starts a new game. "Quit to menu" keeps the saved game.
 
 **Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
-window: "Choose a mode", "Marathon", "Zen" and "Back" (testTag `"modePicker"`). Its buttons lie where
+window: "Choose a mode", "Marathon", "Sprint 40", "Zen" and "Back" (testTag `"modePicker"`). Its buttons lie where
 "Play" was, so they take taps only once the double tap timeout has passed. Opening and closing it
 ("Back" or the system Back) changes nothing. Choosing a mode calls `onPlay(mode)`, which, only while
 the menu is `RESUMED`, keeps it in the saveable `newGameMode` of the host, calls

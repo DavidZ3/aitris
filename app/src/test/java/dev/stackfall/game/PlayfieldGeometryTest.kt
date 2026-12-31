@@ -115,7 +115,7 @@ class PlayfieldGeometryTest {
         // O falls at x = 4, y = 10 and would land at y = 0.
         val active = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 10)
         val ghost = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
-        val o = CLASSIC_O
+        val o = CLASSIC_O.copy(alpha = 0.5f)
         assertEquals(
             listOf(
                 CellDraw(Offset(40f, 190f), o, ghost = true),
@@ -128,11 +128,23 @@ class PlayfieldGeometryTest {
     }
 
     @Test
+    fun eachPieceHasItsOwnGhostColourOfThePalette() {
+        for (type in PieceType.entries) {
+            val active = ActivePiece(type, Rotation.SPAWN, 4, 10)
+            val ghost = ActivePiece(type, Rotation.SPAWN, 4, 0)
+
+            val drawn = ghostCells(well(Board.empty(), active, ghost), showGhost = true, 10f, DuskPalette)
+
+            assertEquals("$type", List(4) { DuskPalette.ghosts.getValue(type) }, drawn.map { it.color })
+        }
+    }
+
+    @Test
     fun ghostCellsAboveTheVisibleRowsAreNotDrawn() {
         // Ghost I at x = 0, y = 17 (vertical, cells at y = 17..20). Row 20 is hidden.
         val active = ActivePiece(PieceType.I, Rotation.RIGHT, 0, 0)
         val ghost = ActivePiece(PieceType.I, Rotation.RIGHT, 0, 17)
-        val i = CLASSIC_I
+        val i = CLASSIC_I.copy(alpha = 0.5f)
         assertEquals(
             listOf(
                 CellDraw(Offset(20f, 20f), i, ghost = true),
@@ -167,7 +179,7 @@ class PlayfieldGeometryTest {
         // Ghost O at (4, 0) rests under active O at (4, 1); they share (4, 1) and (5, 1).
         val active = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 1)
         val ghost = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
-        val o = CLASSIC_O
+        val o = CLASSIC_O.copy(alpha = 0.5f)
         assertEquals(
             listOf(
                 CellDraw(Offset(40f, 190f), o, ghost = true),
@@ -195,10 +207,10 @@ class PlayfieldGeometryTest {
         assertEquals(
             listOf(
                 CellDraw(Offset(0f, 190f), CLASSIC_T),
-                CellDraw(Offset(40f, 190f), o, ghost = true),
-                CellDraw(Offset(50f, 190f), o, ghost = true),
-                CellDraw(Offset(40f, 180f), o, ghost = true),
-                CellDraw(Offset(50f, 180f), o, ghost = true),
+                CellDraw(Offset(40f, 190f), o.copy(alpha = 0.5f), ghost = true),
+                CellDraw(Offset(50f, 190f), o.copy(alpha = 0.5f), ghost = true),
+                CellDraw(Offset(40f, 180f), o.copy(alpha = 0.5f), ghost = true),
+                CellDraw(Offset(50f, 180f), o.copy(alpha = 0.5f), ghost = true),
                 CellDraw(Offset(40f, 90f), o),
                 CellDraw(Offset(50f, 90f), o),
                 CellDraw(Offset(40f, 80f), o),
@@ -252,7 +264,6 @@ class PlayfieldGeometryTest {
         assertEquals(0.35f, HIGHLIGHT_HEIGHT, 0f)
         assertEquals(0.18f, HIGHLIGHT_ALPHA, 0f)
         assertEquals(0.08f, GHOST_STROKE, 0f)
-        assertEquals(0.5f, GHOST_ALPHA, 0f)
     }
 
     @Test

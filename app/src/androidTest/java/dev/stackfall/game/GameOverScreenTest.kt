@@ -76,7 +76,7 @@ class GameOverScreenTest {
 
         answer(3)
 
-        composeRule.onNodeWithText("New high score! #3").assertIsDisplayed()
+        composeRule.onNodeWithText("3rd highest score").assertIsDisplayed()
     }
 
     @Test
@@ -218,7 +218,7 @@ class GameOverScreenTest {
         composeRule.onNodeWithTag("gameOverOverlay").assertIsDisplayed()
         composeRule.onNodeWithText("Play again").assertIsDisplayed()
         composeRule.onNodeWithText("Menu").assertIsDisplayed()
-        composeRule.onNodeWithText("New high score", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("high", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     private fun advance(millis: Long) {

@@ -49,6 +49,7 @@ import dev.stackfall.data.HighScoreStore
 import dev.stackfall.data.SprintResult
 import dev.stackfall.data.SprintTimeStore
 import dev.stackfall.data.dataStore
+import dev.stackfall.ui.linesText
 import dev.stackfall.ui.theme.DuskPalette
 import dev.stackfall.ui.timeText
 import java.time.Instant
@@ -185,7 +186,7 @@ private fun ScoreRow(rank: Int, score: HighScore) {
         Cell("$rank.", Modifier.width(RANK_WIDTH.toWidth()))
         Cell(score.score.toString(), Modifier.weight(1f), textAlign = TextAlign.End)
         Cell("L${score.level}", Modifier.widthIn(min = LEVEL_MIN_WIDTH.toWidth()), TextAlign.End)
-        Cell("${score.lines} lines", Modifier.widthIn(min = LINES_MIN_WIDTH.toWidth()), TextAlign.End)
+        Cell(linesText(score.lines), Modifier.widthIn(min = LINES_MIN_WIDTH.toWidth()), TextAlign.End)
         Cell(localDate(score.epochMillis))
     }
 }

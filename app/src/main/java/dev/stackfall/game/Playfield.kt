@@ -113,7 +113,7 @@ internal fun visibleCells(
 }
 
 /**
- * The landing ghost cells for [well], drawn in the active piece's color. Empty when
+ * The landing ghost cells for [well], in the ghost color of the active piece. Empty when
  * [showGhost] is false, when there is no active piece or ghost, or when a ghost cell is
  * occupied by the active piece (a resting piece hides its own ghost). Cells at
  * `y >= VISIBLE_HEIGHT` are skipped.
@@ -127,7 +127,7 @@ internal fun ghostCells(
     val active = well.active ?: return emptyList()
     val ghost = well.ghost ?: return emptyList()
     if (!showGhost) return emptyList()
-    val color = palette.pieces.getValue(active.type)
+    val color = palette.ghosts.getValue(active.type)
     val activeCells = active.cells().toSet()
     return ghost.cells()
         .filter { it.y < Board.VISIBLE_HEIGHT && it !in activeCells }

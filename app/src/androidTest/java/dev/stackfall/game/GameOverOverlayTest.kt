@@ -3,12 +3,16 @@ package dev.stackfall.game
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
@@ -18,6 +22,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.data.GameOverSummary
 import dev.stackfall.engine.Game
@@ -41,6 +48,7 @@ class GameOverOverlayTest {
     private val marathon =
         Game(GameConfig(seed = 1L)).snapshot().copy(score = 12345L, level = 4, lines = 31)
     private var snapshot by mutableStateOf(marathon)
+    private var fontScale by mutableStateOf<Float?>(null)
     private var shown by mutableStateOf(true)
     private var summary by mutableStateOf<GameOverSummary>(GameOverSummary.None)
     private var playAgains = 0
@@ -52,17 +60,25 @@ class GameOverOverlayTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             val saved = rememberSaveableStateHolder()
+            val density = LocalDensity.current
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().clickable { clicksBehind++ })
                 if (shown) {
                     saved.SaveableStateProvider("overlay") {
-                        GameOverOverlay(
-                            snapshot = snapshot,
-                            summary = summary,
-                            palette = DuskPalette,
-                            onPlayAgain = { playAgains++ },
-                            onMenu = { menus++ },
-                        )
+                        // A large font only comes with the width of the narrowest phone in use.
+                        val scale = fontScale
+                        val shownDensity = Density(density.density, scale ?: density.fontScale)
+                        CompositionLocalProvider(LocalDensity provides shownDensity) {
+                            Box(if (scale == null) Modifier.fillMaxSize() else Modifier.width(NARROW)) {
+                                GameOverOverlay(
+                                    snapshot = snapshot,
+                                    summary = summary,
+                                    palette = DuskPalette,
+                                    onPlayAgain = { playAgains++ },
+                                    onMenu = { menus++ },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -77,7 +93,7 @@ class GameOverOverlayTest {
         composeRule.onNodeWithText("Game over").assertExists()
         composeRule.onNodeWithText("12345").assertExists()
         composeRule.onNodeWithText("Level 4  ·  31 lines").assertExists()
-        composeRule.onNodeWithText("New high score", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("high", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
@@ -86,7 +102,7 @@ class GameOverOverlayTest {
         composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithText("Game over").assertExists()
-        composeRule.onNodeWithText("New high score", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("high", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
@@ -94,7 +110,36 @@ class GameOverOverlayTest {
         summary = GameOverSummary.Score(3)
         composeRule.mainClock.advanceTimeByFrame()
 
-        composeRule.onNodeWithText("New high score! #3").assertExists()
+        composeRule.onNodeWithText("3rd highest score").assertExists()
+    }
+
+    @Test
+    fun theLongestPlacesStayOnOneLineAt384DpAlsoWithALargeFont() {
+        for (scale in listOf(1f, 2f)) {
+            fontScale = scale
+            summary = GameOverSummary.Score(10)
+            snapshot = marathon
+            composeRule.mainClock.advanceTimeByFrame()
+            assertOneLine("10th highest score")
+
+            summary = GameOverSummary.SprintPlace(10)
+            snapshot = sprint(GameOverReason.GOAL_REACHED, lines = 40)
+            composeRule.mainClock.advanceTimeByFrame()
+            assertOneLine("10th best time")
+        }
+    }
+
+    /**
+     * One line that ends inside the text. Not hasVisualOverflow: it is also true for a text that is
+     * narrower than its width limit.
+     */
+    private fun assertOneLine(text: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        val layout = layouts.first()
+        assertEquals("lines of $text", 1, layout.lineCount)
+        assertTrue("$text is cut off", layout.getLineRight(0) - layout.getLineLeft(0) <= layout.size.width + 1f)
     }
 
     @Test
@@ -102,7 +147,7 @@ class GameOverOverlayTest {
         summary = GameOverSummary.Score(3)
         composeRule.mainClock.advanceTimeByFrame()
 
-        assertTopToBottom("Game over", "12345", "Level 4  ·  31 lines", "New high score! #3")
+        assertTopToBottom("Game over", "12345", "Level 4  ·  31 lines", "3rd highest score")
     }
 
     @Test
@@ -111,12 +156,12 @@ class GameOverOverlayTest {
         composeRule.mainClock.advanceTimeByFrame()
 
         assertTopToBottom("Sprint complete", "1:01.23", "40 lines")
-        composeRule.onNodeWithText("New best time", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("best time", substring = true).assertDoesNotExist()
 
         summary = GameOverSummary.SprintPlace(1)
         composeRule.mainClock.advanceTimeByFrame()
 
-        assertTopToBottom("Sprint complete", "1:01.23", "40 lines", "New best time! #1")
+        assertTopToBottom("Sprint complete", "1:01.23", "40 lines", "New best time!")
         composeRule.onNodeWithText("Game over").assertDoesNotExist()
     }
 
@@ -128,6 +173,7 @@ class GameOverOverlayTest {
         assertTopToBottom("Game over", "27 lines", "Goal not reached")
         composeRule.onNodeWithText("1:01.23").assertDoesNotExist()
         composeRule.onNodeWithText("New", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("best", substring = true).assertDoesNotExist()
     }
 
     private fun sprint(reason: GameOverReason, lines: Int) =
@@ -198,7 +244,7 @@ class GameOverOverlayTest {
         advance(RANK_ARRIVES_MS)
         summary = GameOverSummary.Score(2)
         advance(JUST_AFTER_MS - RANK_ARRIVES_MS)
-        composeRule.onNodeWithText("New high score! #2").assertExists()
+        composeRule.onNodeWithText("2nd highest score").assertExists()
 
         tapBoth()
 
@@ -283,5 +329,8 @@ class GameOverOverlayTest {
         /** 600 ms, the frame the wait starts on, and the frame that shows its end. */
         const val JUST_AFTER_MS = 656L
         const val RANK_ARRIVES_MS = 500L
+
+        /** The width of the narrowest phone in use. */
+        val NARROW = 384.dp
     }
 }

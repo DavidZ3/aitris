@@ -1,6 +1,8 @@
 package dev.stackfall.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import dev.stackfall.engine.PieceType
 
 /** Colors used by the game screen. See APP.md section 5. */
@@ -13,7 +15,29 @@ data class Palette(
     val textMuted: Color,
     val accent: Color,
     val pieces: Map<PieceType, Color>,
-)
+) {
+    /** The colour of the landing ghost of each piece (APP.md section 4), worked out once. */
+    val ghosts: Map<PieceType, Color> = pieces.mapValues { ghostColor(it.value, wellBackground) }
+}
+
+private const val GHOST_ALPHA = 0.5f
+private const val GHOST_ALPHA_STEP = 0.01f
+private const val GHOST_MIN_CONTRAST = 3f
+
+/**
+ * [piece] at the smallest alpha from [GHOST_ALPHA] up that stands out [GHOST_MIN_CONTRAST] to 1 from
+ * [well] when drawn over it, or opaque when none does. For a [well] darker than the piece.
+ */
+private fun ghostColor(piece: Color, well: Color): Color =
+    generateSequence(GHOST_ALPHA) { it + GHOST_ALPHA_STEP }
+        .takeWhile { it < 1f }
+        .map { piece.copy(alpha = it) }
+        .firstOrNull { contrast(it.compositeOver(well), well) >= GHOST_MIN_CONTRAST }
+        ?: piece
+
+/** The WCAG contrast of [lighter] against [darker]. */
+private fun contrast(lighter: Color, darker: Color): Float =
+    (lighter.luminance() + 0.05f) / (darker.luminance() + 0.05f)
 
 /** The default dark palette. */
 val DuskPalette = Palette(

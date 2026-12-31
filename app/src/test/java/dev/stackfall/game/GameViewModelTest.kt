@@ -8,6 +8,8 @@ import dev.stackfall.data.GameRecords
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreStore
 import dev.stackfall.data.SavedGameStore
+import dev.stackfall.data.SprintResult
+import dev.stackfall.data.SprintTimeStore
 import dev.stackfall.data.StoredGameRecords
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Game
@@ -21,7 +23,6 @@ import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
 import dev.stackfall.engine.SavedGame
-import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -44,6 +45,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Rule
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameViewModelTest {
@@ -781,7 +783,12 @@ class GameViewModelTest {
 
             override suspend fun clear() = Unit
         }
-        val vm = newViewModel(StoredGameRecords(store, savedGames))
+        val sprintTimes = object : SprintTimeStore {
+            override val times = MutableStateFlow(emptyList<SprintResult>())
+
+            override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
+        }
+        val vm = newViewModel(StoredGameRecords(store, savedGames, sprintTimes))
         vm.playToGameOver()
 
         assertEquals(1, submits)

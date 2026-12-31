@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,11 +14,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,8 +43,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreRepository
 import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.SprintResult
+import dev.stackfall.data.SprintTimeStore
 import dev.stackfall.data.dataStore
 import dev.stackfall.ui.theme.DuskPalette
+import dev.stackfall.ui.timeText
 import java.time.Instant
 import java.time.ZoneId
 
@@ -46,16 +59,26 @@ private val RANK_WIDTH = 24.sp
 private val LEVEL_MIN_WIDTH = 30.sp
 private val LINES_MIN_WIDTH = 62.sp
 
+/** One tab of the screen: its label, and the table it shows while it is chosen. */
+private class ScoreTab(val title: String, val content: @Composable () -> Unit)
+
 /**
- * The high score table, in the order the store keeps it. Until the store has emitted, neither the
- * list nor the empty text is shown. [store] defaults to the repository over the app's DataStore;
- * tests pass their own. See APP.md section 10.
+ * The high score table, in the order the store keeps it. With [sprintTimes] there is a tab for it
+ * and one for the best Sprint times. Until a store has emitted, neither its list nor its empty text
+ * is shown. [store] defaults to the repository over the app's DataStore; tests pass their own. See
+ * APP.md section 10.
  */
 @Composable
-fun ScoresScreen(onBack: () -> Unit, store: HighScoreStore? = null) {
+fun ScoresScreen(onBack: () -> Unit, store: HighScoreStore? = null, sprintTimes: SprintTimeStore? = null) {
     val context = LocalContext.current
     val actualStore = store ?: remember { HighScoreRepository(context.applicationContext.dataStore) }
-    val scores by actualStore.scores.collectAsStateWithLifecycle(initialValue = null as List<HighScore>?)
+    val tabs = buildList {
+        add(ScoreTab("Marathon") { MarathonTable(actualStore) })
+        if (sprintTimes != null) add(ScoreTab("Sprint") { SprintTable(sprintTimes) })
+    }
+    var chosen by rememberSaveable { mutableIntStateOf(0) }
+    // A kept choice can outlive its tab.
+    val shown = chosen.coerceAtMost(tabs.lastIndex)
 
     Column(
         Modifier
@@ -66,6 +89,7 @@ fun ScoresScreen(onBack: () -> Unit, store: HighScoreStore? = null) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("High scores", color = DuskPalette.text, fontSize = 28.sp)
+        if (tabs.size > 1) ScoreTabRow(tabs, shown, onChoose = { chosen = it })
         Box(
             Modifier
                 .weight(1f)
@@ -73,27 +97,92 @@ fun ScoresScreen(onBack: () -> Unit, store: HighScoreStore? = null) {
                 .padding(vertical = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val loaded = scores
-            if (loaded != null && loaded.isEmpty()) {
-                Text("No scores yet", color = DuskPalette.textMuted)
-            } else if (loaded != null) {
-                ScoreList(loaded)
-            }
+            // Keyed, so that nothing one table remembers is taken over by another.
+            key(shown) { tabs[shown].content() }
         }
         TextButton(onClick = onBack) { Text("Back") }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ScoreList(scores: List<HighScore>) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        itemsIndexed(scores) { index, score -> ScoreRow(rank = index + 1, score = score) }
+private fun ScoreTabRow(tabs: List<ScoreTab>, chosen: Int, onChoose: (Int) -> Unit) {
+    PrimaryTabRow(
+        selectedTabIndex = chosen,
+        modifier = Modifier.padding(top = 8.dp),
+        containerColor = DuskPalette.background,
+        contentColor = DuskPalette.text,
+        indicator = {
+            TabRowDefaults.PrimaryIndicator(
+                Modifier.tabIndicatorOffset(chosen, matchContentSize = true),
+                width = Dp.Unspecified,
+                color = DuskPalette.accent,
+            )
+        },
+        divider = { HorizontalDivider(color = DuskPalette.wellBorder) },
+    ) {
+        tabs.forEachIndexed { index, tab ->
+            Tab(
+                selected = index == chosen,
+                onClick = { onChoose(index) },
+                text = { Text(tab.title) },
+                selectedContentColor = DuskPalette.accent,
+                unselectedContentColor = DuskPalette.textMuted,
+            )
+        }
     }
 }
 
-/** One table row: rank, score, level, lines and local date, read out as a single item. */
+@Composable
+private fun MarathonTable(store: HighScoreStore) {
+    val scores by store.scores.collectAsStateWithLifecycle(initialValue = null as List<HighScore>?)
+    Table(scores, emptyText = "No scores yet") { rank, score -> ScoreRow(rank, score) }
+}
+
+@Composable
+private fun SprintTable(store: SprintTimeStore) {
+    val times by store.times.collectAsStateWithLifecycle(initialValue = null as List<SprintResult>?)
+    Table(times, emptyText = "No times yet") { place, result -> SprintRow(place, result) }
+}
+
+/** Nothing while [entries] is null (not loaded yet), [emptyText] for none, else one row for each. */
+@Composable
+private fun <T> Table(entries: List<T>?, emptyText: String, row: @Composable (place: Int, entry: T) -> Unit) {
+    if (entries == null) return
+    if (entries.isEmpty()) {
+        Text(emptyText, color = DuskPalette.textMuted)
+    } else {
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(entries) { index, entry -> row(index + 1, entry) }
+        }
+    }
+}
+
+/** One table row: rank, score, level, lines and local date. */
 @Composable
 private fun ScoreRow(rank: Int, score: HighScore) {
+    TableRow {
+        Cell("$rank.", Modifier.width(RANK_WIDTH.toWidth()))
+        Cell(score.score.toString(), Modifier.weight(1f), textAlign = TextAlign.End)
+        Cell("L${score.level}", Modifier.widthIn(min = LEVEL_MIN_WIDTH.toWidth()), TextAlign.End)
+        Cell("${score.lines} lines", Modifier.widthIn(min = LINES_MIN_WIDTH.toWidth()), TextAlign.End)
+        Cell(localDate(score.epochMillis))
+    }
+}
+
+/** One row of the Sprint table: place, time and local date. */
+@Composable
+private fun SprintRow(place: Int, result: SprintResult) {
+    TableRow {
+        Cell("$place.", Modifier.width(RANK_WIDTH.toWidth()))
+        Cell(timeText(result.elapsedMs), Modifier.weight(1f), textAlign = TextAlign.End)
+        Cell(localDate(result.epochMillis))
+    }
+}
+
+/** The cells of one row, read out as a single item. */
+@Composable
+private fun TableRow(cells: @Composable RowScope.() -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -102,13 +191,8 @@ private fun ScoreRow(rank: Int, score: HighScore) {
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Cell("$rank.", Modifier.width(RANK_WIDTH.toWidth()))
-        Cell(score.score.toString(), Modifier.weight(1f), textAlign = TextAlign.End)
-        Cell("L${score.level}", Modifier.widthIn(min = LEVEL_MIN_WIDTH.toWidth()), TextAlign.End)
-        Cell("${score.lines} lines", Modifier.widthIn(min = LINES_MIN_WIDTH.toWidth()), TextAlign.End)
-        Cell(localDate(score.epochMillis))
-    }
+        content = cells,
+    )
 }
 
 @Composable

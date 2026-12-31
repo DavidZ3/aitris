@@ -63,6 +63,7 @@ class SprintTest {
                 combo = 0,
                 backToBack = true,
                 stats = GameStats(pieces = 1, quads = 1),
+                gameOverReason = GameOverReason.GOAL_REACHED,
             ),
             result.snapshot,
         )
@@ -322,5 +323,30 @@ class SprintTest {
 
         assertEnded(game, events, GameOverReason.GOAL_REACHED)
         assertEquals(1, game.snapshot().lines)
+    }
+
+    @Test
+    fun theReasonOfTheGameOverIsInTheSnapshotOnlyOnceTheGameHasEnded() {
+        val ready = Game(GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 4), quadBoard)
+        assertNull(ready.snapshot().gameOverReason)
+        assertNull(ready.start().snapshot.gameOverReason)
+        ready.pause()
+        assertNull(ready.snapshot().gameOverReason)
+        ready.resume()
+
+        val end = ready.tick(0, quadKeys)
+
+        assertEquals(GameEvent.GameOver(GameOverReason.GOAL_REACHED), end.events.last())
+        assertEquals(GameOverReason.GOAL_REACHED, end.snapshot.gameOverReason)
+        assertEquals(GameOverReason.GOAL_REACHED, ready.snapshot().gameOverReason)
+    }
+
+    @Test
+    fun aSprintSnapshotSaysSoWhenNewStartedAndRestored() {
+        val game = Game(GameConfig(seed = 42, mode = GameMode.SPRINT))
+        assertEquals(GameMode.SPRINT, game.snapshot().mode)
+        assertEquals(GameMode.SPRINT, game.start().snapshot.mode)
+        game.pause()
+        assertEquals(GameMode.SPRINT, Game.restore(game.save()).snapshot().mode)
     }
 }

@@ -467,6 +467,8 @@ data class GameSnapshot(
     val backToBack: Boolean,         // scoring.backToBackActive
     val elapsedMs: Long,          // ms of PLAYING time simulated so far
     val stats: GameStats = GameStats(),  // file GameStats.kt
+    val mode: GameMode = GameMode.MARATHON,        // config.mode (section 17)
+    val gameOverReason: GameOverReason? = null,    // set exactly when status is GAME_OVER
 )
 
 data class GameStats(val pieces: Int = 0, val singles: Int = 0, val doubles: Int = 0, val triples: Int = 0, val quads: Int = 0)
@@ -592,7 +594,7 @@ spawnNext(type):
 
 resetBoard(): board = Board.empty(); scoring.combo = -1; emit BoardReset
 
-gameOver(reason): status = GAME_OVER; active = null; emit GameOver(reason)
+gameOver(reason): status = GAME_OVER; gameOverReason = reason; active = null; emit GameOver(reason)
 ```
 
 ### 14.5 Reference facts for tests
@@ -697,6 +699,8 @@ the randomizer and queue).
   fixture states after line clears, a level-2 combo with back-to-back, a kicked rotation and a Sprint game. It finds a
   field that was not saved only when the scripts change that field before a save point. A field that
   only matters in a state the scripts do not reach needs its own test, or new save points.
+  Exception: the reason of a game over (`GameSnapshot.gameOverReason`) is not saved. `save()` works only
+  while PLAYING or PAUSED, where it is always null.
 
 ## 16. T-spins
 

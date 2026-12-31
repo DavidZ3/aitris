@@ -103,6 +103,14 @@ class DropGuardTest {
     }
 
     @Test
+    fun anIgnoredHardDropOfAFingerThatWasDownAtTheLockEndsTheTimeToo() {
+        lockUnderTheFinger()
+        assertFalse(accepts(Input.HardDrop, nowMs = 1050))
+        touch()
+        assertTrue(accepts(Input.HardDrop, nowMs = 1100))
+    }
+
+    @Test
     fun anIgnoredSlowDropDoesNotEndTheTime() {
         lockUnderTheFinger()
         assertFalse(accepts(Input.SoftDropPressed, nowMs = 1050))
@@ -120,8 +128,17 @@ class DropGuardTest {
     }
 
     @Test
-    fun aResumeEndsTheTime() {
+    fun aResumeEndsTheTimeAfterALockUnderTheFinger() {
+        lockUnderTheFinger()
+        guard.onResume()
+        touch()
+        assertTrue(accepts(Input.HardDrop, nowMs = 1000))
+    }
+
+    @Test
+    fun aResumeEndsTheTimeAfterATouchSinceTheLockToo() {
         guard.onEvents(autoLock, nowMs = 1000)
+        touch()
         guard.onResume()
         touch()
         assertTrue(accepts(Input.HardDrop, nowMs = 1000))

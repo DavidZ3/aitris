@@ -261,6 +261,18 @@ class GameViewModelTouchTest {
         assertEquals(2, snapshot.stats.pieces)
     }
 
+    /** A flick that began before the lock and lifts just after it is the one that is ignored, not the next. */
+    @Test
+    fun theFlickAfterTheIgnoredOneDropsWithinTheTimeToo() {
+        pullOfARestingFinger(0)
+        send(Input.SoftDropReleased, Input.HardDrop)
+        run(FRAME_MS)
+        assertEquals(1, snapshot.stats.pieces)
+        touchAndFlick()
+        run(FRAME_MS)
+        assertEquals(2, snapshot.stats.pieces)
+    }
+
     /** The lift of an ignored pull and the next finger can fall between two frames. */
     @Test
     fun aNewTouchDoesNotFreeTheDropWaitingBeforeIt() {

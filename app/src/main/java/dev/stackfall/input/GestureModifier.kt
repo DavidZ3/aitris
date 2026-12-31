@@ -31,25 +31,29 @@ import dev.stackfall.engine.Input
  * @param onInput receives every input the gestures produce, in order.
  * @param sensitivity how far and fast a swipe has to be. Like the cell width it is read when a
  * finger goes down, so a change applies from the next gesture on.
+ * @param onTouchStart called when a finger goes down, before any input of its gesture.
  */
 fun Modifier.gameGestures(
     cellWidthPx: () -> Float,
     onInput: (Input) -> Unit,
     sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL,
-): Modifier = this then GameGesturesElement(cellWidthPx, onInput, sensitivity)
+    onTouchStart: () -> Unit = {},
+): Modifier = this then GameGesturesElement(cellWidthPx, onInput, sensitivity, onTouchStart)
 
 private data class GameGesturesElement(
     val cellWidthPx: () -> Float,
     val onInput: (Input) -> Unit,
     val sensitivity: SwipeSensitivity,
+    val onTouchStart: () -> Unit,
 ) : ModifierNodeElement<GameGesturesNode>() {
-    override fun create() = GameGesturesNode(cellWidthPx, onInput, sensitivity)
+    override fun create() = GameGesturesNode(cellWidthPx, onInput, sensitivity, onTouchStart)
 
     // Only the fields change: the pointer input is never restarted, so a running gesture goes on.
     override fun update(node: GameGesturesNode) {
         node.cellWidthPx = cellWidthPx
         node.onInput = onInput
         node.sensitivity = sensitivity
+        node.onTouchStart = onTouchStart
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -65,6 +69,7 @@ private class GameGesturesNode(
     var cellWidthPx: () -> Float,
     var onInput: (Input) -> Unit,
     var sensitivity: SwipeSensitivity,
+    var onTouchStart: () -> Unit,
 ) : DelegatingNode() {
     init {
         delegate(SuspendingPointerInputModifierNode { detectGameGestures() })
@@ -84,6 +89,7 @@ private class GameGesturesNode(
             )
             val originAtDown = areaOnScreen()
             try {
+                onTouchStart()
                 emit(controller.onDown(down.position.x, down.position.y, down.uptimeMillis))
                 val id = down.id
                 while (true) {

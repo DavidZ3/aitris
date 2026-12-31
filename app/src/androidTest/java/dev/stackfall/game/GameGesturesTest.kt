@@ -3,6 +3,7 @@ package dev.stackfall.game
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -230,6 +231,143 @@ class GameGesturesTest {
         assertNotNull(after.active)
     }
 
+    /** One finger goes down once and stays: it drops one piece, and the next one falls by itself (#232). */
+    @Test
+    fun aSlowDropEndsWithItsPieceAndTheNextTouchStartsAnother() {
+        slowDropUntilThePieceLocks()
+        val locked = viewModel.state.value
+        val spawned = checkNotNull(locked.active)
+
+        composeRule.mainClock.advanceTimeBy(UNDER_ONE_ROW_MS)
+        val waiting = viewModel.state.value
+        assertEquals("the next piece must not fall fast", spawned.y, checkNotNull(waiting.active).y)
+        assertEquals("no points for it", locked.score, waiting.score)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+        startSlowDrop()
+        composeRule.mainClock.advanceTimeBy(UNDER_ONE_ROW_MS)
+        assertTrue("a new touch drops it", checkNotNull(viewModel.state.value.active).y < spawned.y - 5)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+    }
+
+    /** The flick was meant for the piece that has just locked. A little later the same flick counts (#232). */
+    @Test
+    fun aFlickRightAfterAnAutomaticLockDoesNotDropTheNextPiece() {
+        slowDropUntilThePieceLocks()
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(GUARD_MS)
+        assertEquals("right after the lock", 1, viewModel.state.value.stats.pieces)
+
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("later", 2, viewModel.state.value.stats.pieces)
+    }
+
+    /** The finger is down at the lock and pulls right after it: that was for the piece that locked (#232). */
+    @Test
+    fun aRestingFingerThatPullsRightAfterTheLockDropsNothing() {
+        lockUnderARestingFinger()
+        val spawned = checkNotNull(viewModel.state.value.active)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { flickPoints() }
+        composeRule.mainClock.advanceTimeBy(UNDER_ONE_ROW_MS)
+        assertEquals(spawned.y, checkNotNull(viewModel.state.value.active).y)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("a new touch", 2, viewModel.state.value.stats.pieces)
+    }
+
+    /** A little later its pull is for the new piece, but its flick still slams nothing down (#232). */
+    @Test
+    fun aRestingFingerSlowDropsTheNewPieceLaterButDoesNotHardDropIt() {
+        lockUnderARestingFinger()
+        val spawned = checkNotNull(viewModel.state.value.active)
+        composeRule.mainClock.advanceTimeBy(GUARD_MS)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { flickPoints() }
+        composeRule.mainClock.advanceTimeBy(SHORT_PULL_MS)
+        val pulled = checkNotNull(viewModel.state.value.active)
+        assertTrue("the pull drops it", pulled.y < spawned.y)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("the lift does not lock it", 1, viewModel.state.value.stats.pieces)
+
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("a new touch", 2, viewModel.state.value.stats.pieces)
+    }
+
+    /** Leaves the finger down, less than 200 ms after the lock. */
+    private fun lockUnderARestingFinger() {
+        startSlowDrop()
+        composeRule.mainClock.advanceTimeBy(TO_THE_FLOOR_MS)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+        assertEquals("still in play", 0, viewModel.state.value.stats.pieces)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { down(center) }
+        advanceFramesUntil { viewModel.state.value.stats.pieces == 1 }
+    }
+
+    /** Slide, lock, slide on with the same finger, pull down: the new piece was meant (#232). */
+    @Test
+    fun aSlideAcrossALockDropsTheNewPieceOnceItHasMovedIt() {
+        startSlowDrop()
+        composeRule.mainClock.advanceTimeBy(TO_THE_FLOOR_MS)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+
+        val cell = cellWidthPx()
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            down(center)
+            moveTo(center + Offset(cell, 0f), delayMillis = 16)
+        }
+        advanceFramesUntil { viewModel.state.value.stats.pieces == 1 }
+        val spawned = checkNotNull(viewModel.state.value.active)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            moveTo(center + Offset(cell * 2f, 0f), delayMillis = 16)
+        }
+        // Two frames: the pull has to come within the 200 ms, or the step would make no difference.
+        repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+        assertTrue("the slide goes on", checkNotNull(viewModel.state.value.active).x > spawned.x)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            moveTo(center + Offset(cell * 2f, cell * 2f), delayMillis = 16)
+        }
+        composeRule.mainClock.advanceTimeBy(UNDER_ONE_ROW_MS)
+        assertTrue("the pull drops it", checkNotNull(viewModel.state.value.active).y < spawned.y - 5)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+    }
+
+    /** Puts a finger down and pulls it into a slow drop. The finger stays down. */
+    private fun startSlowDrop() {
+        val pull = cellWidthPx() * DRAG_CELLS
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, pull), delayMillis = 16)
+        }
+    }
+
+    private fun slowDropUntilThePieceLocks() {
+        startSlowDrop()
+        advanceFramesUntil { viewModel.state.value.stats.pieces == 1 }
+    }
+
+    private fun flickDown() {
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            down(center)
+            flickPoints()
+            up()
+        }
+    }
+
+    private fun TouchInjectionScope.flickPoints() {
+        for (step in 1..3) moveTo(center + Offset(0f, height * 0.1f * step), delayMillis = 20)
+    }
+
     /**
      * An O piece never rotates (ENGINE.md), and the first piece of a game is random. The rotation
      * tests therefore start new games until the active piece can rotate. Each restart uses a new seed.
@@ -264,10 +402,21 @@ class GameGesturesTest {
         composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().size.width / WELL_COLUMNS.toFloat()
 
     private companion object {
+        /** Some rows of slow drop, and still short enough for the lift to be a flick. */
+        const val SHORT_PULL_MS = 100L
         const val WELL_COLUMNS = 10
         const val DRAG_CELLS = 2f
         const val COLUMN_GAP_DP = 8f
         const val TAP_HOLD_MS = 50L
+
+        /** At level 1 a piece falls a row in 1000 ms. */
+        const val UNDER_ONE_ROW_MS = 800L
+
+        /** A slow drop from the spawn to the empty floor takes 950 ms, and the lock 500 ms more. */
+        const val TO_THE_FLOOR_MS = 1100L
+
+        /** Longer than the time for which a hard drop is ignored after an automatic lock. */
+        const val GUARD_MS = 300L
         const val INPUT_SETTLE_MS = 100L
         const val MAX_FRAMES = 120
         const val MAX_RESTARTS = 50

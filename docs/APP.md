@@ -61,6 +61,8 @@ class GameViewModel(
     val events: SharedFlow<GameEvent>           // MutableSharedFlow(extraBufferCapacity = 64), tryEmit each event
     val gameOverSummary: StateFlow<GameOverSummary>  // None until the records answer, and after restart()
     fun onInput(input: Input)                   // appends to a pending list; applied on the next frame
+    fun onTouchStart()                          // a finger went down on the board
+    fun onTouchInput(input: Input)              // like onInput, but DropGuard leaves out a drop meant for a piece that has locked
     fun start()                                 // calls game.start() if READY
     fun pause()
     fun resume()                                // from PAUSED, drops pending inputs first
@@ -97,12 +99,32 @@ internal fun advanceFrame(frameTimeNanos: Long) {
 }
 
 private fun tick(dtMs: Long) {
-    val inputs = pending.toList(); pending.clear()
-    val result = game.tick(dtMs, inputs)
-    result.events.forEach { _events.tryEmit(it) }
+    val inputEvents = applyPending()      // one by one with game.tick(0, listOf(input)); drops as described below
+    val result = game.tick(dtMs)
+    dropGuard.onEvents(result.events, result.snapshot.elapsedMs)
+    (inputEvents + result.events).forEach { _events.tryEmit(it) }
     _state.value = result.snapshot
 }
 ```
+
+**Drops of a touch** (#232; the reasons are in ADR 0022, the code in `game/DropGuard.kt`). `onTouchStart`
+and `onTouchInput` queue what they get. When its turn comes on the next frame, a drop that was meant for a
+piece that has locked is left out:
+
+- `HardDrop` of a finger that was already down when the latest piece locked.
+- For `GUARD_MS` (200) after a lock that no hard drop caused (`PieceLocked` without a `HardDropped` right
+  before it): `HardDrop` of any finger, and `SoftDropPressed` of one that was already down at the lock. This
+  time ends early with the first `HardDrop` that is ignored, and with a `resume()` from PAUSED.
+
+A finger that has moved the new piece sideways counts as a new one: it takes a `Moved` event, so a step
+against a wall or a block does not count. Everything else counts, at once. A hard drop after a hard drop is
+never ignored or delayed. That a running slow drop ends with its piece is a rule of the engine (ENGINE.md
+14.3), and the finger starts no second one, because `GestureController` sends `SoftDropPressed` once for each
+touch (section 8).
+
+The time is `elapsedMs`, from the frame that shows the lock: ignored below 200 ms, allowed from 200 ms on.
+An ignored drop is gone, not kept for later. No timer or frame runs for this. `restart()` starts with a
+new guard.
 
 `start()`, `pause()`, `resume()` and `restart()` also set `_state.value = game.snapshot()`
 (and `start()`/`restart()` emit the events returned by `game.start()`), so the UI updates
@@ -443,7 +465,8 @@ from the Playfield's `onSizeChanged`); the horizontal step distances are multipl
       that slid sideways never emits `Hold`. No speed is needed and the lift is not awaited. The
       gesture is then finished: nothing more is emitted until the next touch.
     - **Soft drop (slow drop):** if `y - startY >= SOFT_DROP_START`, emit `SoftDropPressed` and
-      remember the time. It lasts until the finger is lifted.
+      remember the time. It lasts until the finger is lifted or the piece locks (ENGINE.md 14.3); the
+      controller does not know about pieces and emits it once per touch.
 - `onUp`: if Hold was emitted, emit nothing and reset. Otherwise update the peak speed with the
   lift point and decide the axis with it (so a swipe with few points still counts), then in this
   order:
@@ -495,8 +518,9 @@ rule) is what separates a slow drop from a hard drop; the speed test only filter
 A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
 `GestureModifier.kt` provides
-`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit, sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL): Modifier`, a modifier
-node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it reads
+`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit, sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL, onTouchStart: () -> Unit = {}): Modifier`, a modifier
+node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it calls
+`onTouchStart()` (not for a gesture it ignores, below), reads
 `cellWidthPx()` and creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`,
 but only if `size.width >= 10` and the cell width is `>= 1f`; otherwise it ignores that gesture
 (consumes nothing). The gesture keeps that cell width, and the thresholds of the sensitivity set at
@@ -523,7 +547,7 @@ because the modifier was removed, as at a pause or game over, or the screen left
 controller's `onCancel()` in a `finally`, so a held soft drop is always released.
 `GameScreen` measures the well with `Modifier.onSizeChanged { cellPx = it.width / 10f }` on the
 Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`) and applies
-`Modifier.gameGestures({ cellPx }, viewModel::onInput)` to the Box that wraps the Playfield
+`Modifier.gameGestures({ cellPx }, viewModel::onTouchInput, settings.swipeSensitivity, viewModel::onTouchStart)` to the Box that wraps the Playfield
 (`Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).gameGestures(...), contentAlignment = Alignment.Center)`).
 
 ## 9. Feedback (haptics and sound)

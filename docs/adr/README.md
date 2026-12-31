@@ -32,6 +32,7 @@ the same PR (or before it) that supersedes the old one; the reviewer checks for 
 | [0019](0019-the-daily-seed-is-the-local-day.md) | The seed of the daily challenge is the local day, and the game keeps it | Accepted |
 | [0020](0020-a-game-lost-with-the-process-returns-to-the-menu.md) | A paused game is saved; a game lost with the process returns to the menu | Accepted |
 | [0021](0021-phone-build-is-a-non-debuggable-release-apk.md) | The phone gets a non-debuggable release APK, without R8 | Accepted |
+| [0022](0022-a-drop-belongs-to-one-piece.md) | A drop belongs to one piece: soft drop ends in the engine, touches are checked in the ViewModel | Accepted |
 
 ## Adding an ADR
 

@@ -2,6 +2,7 @@ package dev.aitris
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.res.Resources
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,15 +63,18 @@ class AppIconAndSplashTest {
     }
 
     /**
-     * The home screen pins an icon to the component it starts, so the launcher entry keeps the class name
-     * from before the package rename, as an alias of [MainActivity].
+     * The home screen pins an icon to the component it starts, so the one launcher entry of the app keeps
+     * the class name from before the package rename, as an exported alias of [MainActivity].
      */
     @Test
     fun launcherIconStartsTheOldComponentName() {
-        val component = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName)?.component)
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
 
-        assertEquals(ComponentName("dev.stackfall", "dev.stackfall.MainActivity"), component)
-        assertEquals(MainActivity::class.java.name, context.packageManager.getActivityInfo(component, 0).targetActivity)
+        val entry = context.packageManager.queryIntentActivities(launcher, 0).single().activityInfo
+
+        assertEquals("dev.stackfall.MainActivity", entry.name)
+        assertEquals(MainActivity::class.java.name, entry.targetActivity)
+        assertTrue("the launcher entry should be exported", entry.exported)
     }
 
     @Test

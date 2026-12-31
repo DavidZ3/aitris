@@ -32,6 +32,8 @@ if grep -q '^application-debuggable' <<< "$badging"; then fail "$apk is debuggab
         /:name\(/ && index($0, name) { ours = 1 }
         ours && /"android.intent.category.LAUNCHER"/ { found = 1 }
         END { exit !found }' || fail "the launcher entry is not $LAUNCHER"
+[ "$("$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -c '="android.intent.category.LAUNCHER"')" = 1 ] ||
+    fail "there is not exactly one launcher entry"
 
 certificates=$("$apksigner" verify --print-certs "$apk" | tr -d '\r' | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
 [ "$certificates" = "$CERTIFICATE" ] || fail "signed with '$certificates', not $CERTIFICATE"

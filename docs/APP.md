@@ -596,7 +596,8 @@ to be none, it starts a new game. "Quit to menu" keeps the saved game.
 
 **Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
 window: "Choose a mode", "Marathon", "Zen" and "Back" (testTag `"modePicker"`). Its buttons lie where
-"Play" was, so they take taps only once the double tap timeout has passed. Opening and closing it
+"Play" was, so a press that goes down before the double tap timeout has passed never clicks, also when
+it ends later. Opening and closing it
 ("Back" or the system Back) changes nothing. Choosing a mode calls `onPlay(mode)`, which, only while
 the menu is `RESUMED`, keeps it in the saveable `newGameMode` of the host, calls
 `graph.records.onAbandoned()`, not cancellable, and navigates to `GAME`. "Picker open" is `remember`

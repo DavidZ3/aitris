@@ -13,12 +13,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
@@ -44,20 +46,21 @@ private val BUTTON_WIDTH = 240.dp
  * Covers the menu and asks for the mode of a new game: one button per mode, then "Back". Touches
  * beside the buttons stop here. The content scrolls when it does not fit. See APP.md section 11.
  *
- * The buttons lie where "Play" was, so their taps count only once the double tap timeout has passed
- * since the picker appeared: the second tap of a double tap on "Play" does nothing.
+ * The buttons lie where "Play" was, so a press that begins before the double tap timeout has passed
+ * since the picker appeared never clicks, also when it ends later: the second tap of a double tap on
+ * "Play" does nothing.
  *
  * @param onMode gets the mode the player chose.
  * @param onBack leaves the picker without a choice.
  */
 @Composable
 internal fun ModePicker(onMode: (GameMode) -> Unit, onBack: () -> Unit) {
-    val takesTaps = rememberTakesTaps()
+    val takesPresses = rememberTakesPresses()
     Box(
         Modifier
             .fillMaxSize()
             .background(DuskPalette.background.copy(alpha = 0.85f))
-            .pointerInput(Unit) {}
+            .pointerInput(takesPresses) { dropEarlyPresses(takesPresses) }
             .testTag(MODE_PICKER_TAG),
         contentAlignment = Alignment.Center,
     ) {
@@ -68,23 +71,36 @@ internal fun ModePicker(onMode: (GameMode) -> Unit, onBack: () -> Unit) {
         ) {
             Text("Choose a mode", color = DuskPalette.text, fontSize = 28.sp, textAlign = TextAlign.Center)
             MODES.forEach { (mode, label) ->
-                Button(onClick = { if (takesTaps) onMode(mode) }, modifier = Modifier.width(BUTTON_WIDTH)) {
+                Button(onClick = { onMode(mode) }, modifier = Modifier.width(BUTTON_WIDTH)) {
                     Text(label)
                 }
             }
-            TextButton(onClick = { if (takesTaps) onBack() }) { Text("Back") }
+            TextButton(onClick = onBack) { Text("Back") }
         }
     }
 }
 
 /** False until the double tap timeout has passed since this entered the composition. */
 @Composable
-private fun rememberTakesTaps(): Boolean {
+private fun rememberTakesPresses(): State<Boolean> {
     val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
-    var takesTaps by remember { mutableStateOf(false) }
+    val takesPresses = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(doubleTapMs)
-        takesTaps = true
+        takesPresses.value = true
     }
-    return takesTaps
+    return takesPresses
+}
+
+/**
+ * Consumes every press that goes down while [ready] is false, before the buttons see it. A button
+ * never starts on a consumed press, so that press cannot click whenever it ends.
+ */
+private suspend fun PointerInputScope.dropEarlyPresses(ready: State<Boolean>) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (!ready.value) event.changes.filter { it.changedToDownIgnoreConsumed() }.forEach { it.consume() }
+        }
+    }
 }

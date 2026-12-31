@@ -199,6 +199,38 @@ class ModePickerTest {
         assertCalls(modes = emptyList(), backs = 0)
     }
 
+    /** The second tap of a slow double tap on "Play": down within the timeout, up after it. */
+    @Test
+    fun aPressOnAModeThatBeganTooEarlyChoosesNothing() {
+        show()
+        advance(TOO_EARLY_MS)
+
+        pressUntilAfterTheTimeout("Zen")
+
+        assertCalls(modes = emptyList(), backs = 0)
+        tap("Zen")
+        assertCalls(modes = listOf(GameMode.ZEN), backs = 0)
+    }
+
+    @Test
+    fun aPressOnBackThatBeganTooEarlyDoesNothing() {
+        show()
+        advance(TOO_EARLY_MS)
+
+        pressUntilAfterTheTimeout("Back")
+
+        assertCalls(modes = emptyList(), backs = 0)
+        tap("Back")
+        assertCalls(modes = emptyList(), backs = 1)
+    }
+
+    private fun pressUntilAfterTheTimeout(label: String) {
+        composeRule.onNodeWithText(label).performTouchInput { down(center) }
+        advance(TOO_EARLY_MS)
+        composeRule.onNodeWithText(label).performTouchInput { up() }
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun theWaitIsTheDoubleTapTimeoutOfTheDevice() {
         show(doubleTapMs = 1_000L)

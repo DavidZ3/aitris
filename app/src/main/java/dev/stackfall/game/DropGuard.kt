@@ -7,32 +7,25 @@ import dev.stackfall.engine.Input
  * Leaves out the drops of a touch that were meant for a piece that has already locked (APP.md
  * section 3, ADR 0022):
  *
- * - A pull down is for one piece. If that piece locks, the finger drops nothing more until it is lifted.
- * - For [GUARD_MS] after a lock that no hard drop caused, a drop comes too late for the piece that locked.
- *   A hard drop is ignored. A pull is ignored as if it had begun before the lock, if the finger was
- *   already down then and has not moved the new piece sideways.
- * - One ignored hard drop ends that time, and so does a pause.
+ * - A finger that was down when a piece locked does not hard drop the next one, unless it has moved it
+ *   sideways.
+ * - For [GUARD_MS] after a lock that no hard drop caused, no finger hard drops, and such an old finger
+ *   does not slow drop either. One ignored hard drop ends this time, and so does a pause.
  *
- * Every other input counts, and none is delayed. Times are game time
+ * Every other input counts, and none is delayed. That a slow drop ends with its piece is up to the engine,
+ * and that a finger starts only one is up to the gesture
+ * ([dev.stackfall.input.GestureController]). Times are game time
  * ([dev.stackfall.engine.GameSnapshot.elapsedMs]).
  */
 internal class DropGuard {
     /** When the latest lock was, or null if a hard drop caused it or its time is over early. */
     private var autoLockMs: Long? = null
 
-    /** The current touch is in a slow drop. */
-    private var isDropping = false
-
-    /** The pull of the current touch was for a piece that has locked. */
-    private var isSpent = false
-
     /** The current touch was down when the latest piece locked, and has not moved the new one. */
     private var isFromBeforeLock = false
 
     /** A finger went down. */
     fun onTouchStart() {
-        isDropping = false
-        isSpent = false
         isFromBeforeLock = false
     }
 
@@ -43,17 +36,9 @@ internal class DropGuard {
 
     /** Whether [input] of the current touch reaches the game at [nowMs]. Ask once for each input. */
     fun accepts(input: Input, nowMs: Long): Boolean = when (input) {
-        Input.SoftDropPressed -> {
-            if (isFromBeforeLock && isJustAfterAutoLock(nowMs)) isSpent = true
-            isDropping = !isSpent
-            isDropping
-        }
-        Input.SoftDropReleased -> {
-            isDropping = false
-            true
-        }
+        Input.SoftDropPressed -> !isFromBeforeLock || !isJustAfterAutoLock(nowMs)
         Input.HardDrop -> {
-            val accepted = !isSpent && !isJustAfterAutoLock(nowMs)
+            val accepted = !isFromBeforeLock && !isJustAfterAutoLock(nowMs)
             if (!accepted) autoLockMs = null
             accepted
         }
@@ -69,7 +54,6 @@ internal class DropGuard {
             when (event) {
                 is GameEvent.PieceLocked -> {
                     autoLockMs = if (events.getOrNull(index - 1) is GameEvent.HardDropped) null else nowMs
-                    isSpent = isSpent || isDropping
                     isFromBeforeLock = true
                 }
                 GameEvent.Moved -> if (byTouch) isFromBeforeLock = false

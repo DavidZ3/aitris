@@ -136,53 +136,31 @@ class DropGuardTest {
         assertEquals(listOf(false, false, true, true), allowed)
     }
 
+    /** However late: a slow drop can be seen and stopped, a hard drop cannot. */
     @Test
-    fun aFingerThatWasDownAtTheLockMayFlickAfterTheTime() {
-        lockUnderTheFinger()
-        assertTrue(accepts(Input.SoftDropPressed, nowMs = 1200))
-        accepts(Input.SoftDropReleased, nowMs = 1280)
-        assertTrue(accepts(Input.HardDrop, nowMs = 1280))
+    fun aFingerThatWasDownAtTheLockNeverHardDropsTheNextPiece() {
+        for (nowMs in listOf(1000, 1199, 1200, LATE)) {
+            lockUnderTheFinger()
+            assertFalse(accepts(Input.HardDrop, nowMs), "at $nowMs")
+        }
     }
 
     @Test
-    fun aPullThatBeganInTheTimeIsOverUntilTheFingerLifts() {
-        lockUnderTheFinger()
-        assertFalse(accepts(Input.SoftDropPressed, nowMs = 1199))
-        assertFalse(accepts(Input.HardDrop, nowMs = 1300))
+    fun aFingerThatWasDownAtTheLockOfAHardDropNeverHardDropsTheNextPiece() {
         touch()
-        assertTrue(accepts(Input.SoftDropPressed, nowMs = 1310))
-    }
-
-    @Test
-    fun aFingerInASlowDropAtTheLockDropsNothingUntilItIsLifted() {
-        touch()
-        accepts(Input.SoftDropPressed, nowMs = 900)
-        guard.onEvents(autoLock, nowMs = 1000)
-        assertFalse(accepts(Input.SoftDropPressed))
-        accepts(Input.SoftDropReleased)
+        guard.onEvents(hardDropLock, nowMs = 1000)
         assertFalse(accepts(Input.HardDrop))
-        touch()
-        assertTrue(accepts(Input.SoftDropPressed))
-        assertTrue(accepts(Input.HardDrop))
     }
 
     @Test
-    fun aSlowDropThatEndedBeforeTheLockBlocksNothing() {
-        touch()
-        accepts(Input.SoftDropPressed, nowMs = 700)
-        accepts(Input.SoftDropReleased, nowMs = 800)
-        guard.onEvents(autoLock, nowMs = 1000)
+    fun theIgnoredFlickOfAnOldFingerHoldsNothingBackFromTheNextTouch() {
+        lockUnderTheFinger()
         assertTrue(accepts(Input.SoftDropPressed, nowMs = 1200))
-    }
-
-    /** A pause can lose the release of a slow drop (the queue is emptied). */
-    @Test
-    fun aNewTouchIsInNoSlowDrop() {
+        assertTrue(accepts(Input.SoftDropReleased, nowMs = 1280))
+        assertFalse(accepts(Input.HardDrop, nowMs = 1280))
         touch()
-        accepts(Input.SoftDropPressed, nowMs = 900)
-        touch()
-        guard.onEvents(autoLock, nowMs = 1000)
-        assertTrue(accepts(Input.SoftDropPressed, nowMs = 1200))
+        assertTrue(accepts(Input.SoftDropPressed, nowMs = 1280))
+        assertTrue(accepts(Input.HardDrop, nowMs = 1280))
     }
 
     @Test
@@ -232,6 +210,7 @@ class DropGuardTest {
         step(nowMs = 900)
         guard.onEvents(autoLock, nowMs = 1000)
         assertFalse(accepts(Input.SoftDropPressed, nowMs = 1100))
+        assertFalse(accepts(Input.HardDrop))
     }
 
     @Test
@@ -240,6 +219,7 @@ class DropGuardTest {
         step()
         guard.onEvents(autoLock, nowMs = 5000)
         assertFalse(accepts(Input.SoftDropPressed, nowMs = 5100))
+        assertFalse(accepts(Input.HardDrop))
     }
 
     @Test
@@ -249,6 +229,7 @@ class DropGuardTest {
             lockUnderTheFinger()
             guard.onEvents(events, nowMs = 1000, byTouch = true)
             assertFalse(accepts(Input.SoftDropPressed, nowMs = 1100), "$events")
+            assertFalse(accepts(Input.HardDrop), "$events")
         }
     }
 
@@ -257,6 +238,7 @@ class DropGuardTest {
         lockUnderTheFinger()
         guard.onEvents(listOf(GameEvent.Moved), nowMs = 1000)
         assertFalse(accepts(Input.SoftDropPressed, nowMs = 1100))
+        assertFalse(accepts(Input.HardDrop))
     }
 
     private companion object {

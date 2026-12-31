@@ -281,16 +281,25 @@ class GameGesturesTest {
         assertEquals("a new touch", 2, viewModel.state.value.stats.pieces)
     }
 
+    /** A little later its pull is for the new piece, but its flick still slams nothing down (#232). */
     @Test
-    fun aRestingFingerMayFlickTheNewPieceALittleLater() {
+    fun aRestingFingerSlowDropsTheNewPieceLaterButDoesNotHardDropIt() {
         lockUnderARestingFinger()
+        val spawned = checkNotNull(viewModel.state.value.active)
         composeRule.mainClock.advanceTimeBy(GUARD_MS)
-        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
-            flickPoints()
-            up()
-        }
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { flickPoints() }
+        composeRule.mainClock.advanceTimeBy(SHORT_PULL_MS)
+        val pulled = checkNotNull(viewModel.state.value.active)
+        assertTrue("the pull drops it", pulled.y < spawned.y)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
-        assertEquals(2, viewModel.state.value.stats.pieces)
+        assertEquals("the lift does not lock it", 1, viewModel.state.value.stats.pieces)
+
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("a new touch", 2, viewModel.state.value.stats.pieces)
     }
 
     /** Leaves the finger down, less than 200 ms after the lock. */
@@ -393,6 +402,8 @@ class GameGesturesTest {
         composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().size.width / WELL_COLUMNS.toFloat()
 
     private companion object {
+        /** Some rows of slow drop, and still short enough for the lift to be a flick. */
+        const val SHORT_PULL_MS = 100L
         const val WELL_COLUMNS = 10
         const val DRAG_CELLS = 2f
         const val COLUMN_GAP_DP = 8f

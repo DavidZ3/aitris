@@ -237,12 +237,27 @@ class GameViewModelTouchTest {
         assertEquals(1, snapshot.stats.pieces)
     }
 
+    /** The lift ends the slow drop, and the hard drop behind it does nothing: no row, no point, no lock. */
     @Test
-    fun aRestingFingerThatPulls200MsAfterTheLockDropsTheNewPiece() {
+    fun aRestingFingerThatPulls200MsAfterTheLockSlowDropsTheNewPieceUntilItLifts() {
         pullOfARestingFinger(200)
         assertEquals(O_SPAWN.moved(0, -2), snapshot.active)
         send(Input.SoftDropReleased, Input.HardDrop)
+        run(999)
+        assertEquals(O_SPAWN.moved(0, -2), snapshot.active)
         run(1)
+        assertEquals(O_SPAWN.moved(0, -3), snapshot.active)
+        assertEquals(1, snapshot.stats.pieces)
+        assertEquals(2L, snapshot.score)
+    }
+
+    /** The new finger can even go down before the frame that applies the lift of the old one. */
+    @Test
+    fun theFlickAfterTheIgnoredOneOfARestingFingerDrops() {
+        pullOfARestingFinger(200)
+        send(Input.SoftDropReleased, Input.HardDrop)
+        touchAndFlick()
+        run(FRAME_MS)
         assertEquals(2, snapshot.stats.pieces)
     }
 
@@ -357,6 +372,60 @@ class GameViewModelTouchTest {
         assertEquals(O_SPAWN.moved(1, -6), snapshot.active)
         feed(finger.onUp(180f, 340f, 1000))
         run(1)
+        assertEquals(1, snapshot.stats.pieces)
+    }
+
+    /** A real finger, down at the lock, flicks half a second later. The same flick with a new touch drops. */
+    @Test
+    fun aFlickOfAFingerFromBeforeTheLockDoesNotHardDropAndTheNextOneDoes() {
+        val finger = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 1f)
+        fun feed(inputs: List<Input>) = inputs.forEach(vm::onTouchInput)
+        fun flickFrom(ms: Long) {
+            for (i in 1..4) {
+                feed(finger.onMove(100f, 300f + 25f * i, ms + FRAME_MS * i))
+                run(FRAME_MS)
+            }
+            val lift = finger.onUp(100f, 400f, ms + FRAME_MS * 4 + 1)
+            assertEquals(listOf(Input.SoftDropReleased, Input.HardDrop), lift)
+            feed(lift)
+            run(1)
+        }
+        start()
+        run(AUTO_LOCK_MS - 1)
+        vm.onTouchStart()
+        feed(finger.onDown(100f, 300f, 0))
+        run(501)
+        flickFrom(501)
+        assertEquals(1, snapshot.stats.pieces)
+
+        vm.onTouchStart()
+        feed(finger.onDown(100f, 300f, 600))
+        flickFrom(600)
+        assertEquals(2, snapshot.stats.pieces)
+    }
+
+    /** A real finger in a slow drop at the lock: going on down starts no other, nor does its lift. */
+    @Test
+    fun aFingerInASlowDropAtTheLockDropsNothingUntilItIsLifted() {
+        val finger = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 1f)
+        fun feed(inputs: List<Input>) = inputs.forEach(vm::onTouchInput)
+        start()
+        run(AUTO_LOCK_MS - 100)
+        vm.onTouchStart()
+        feed(finger.onDown(100f, 300f, 0))
+        feed(finger.onMove(100f, 330f, 20))
+        run(100)
+        assertEquals(1, snapshot.stats.pieces)
+
+        for (i in 1..3) {
+            feed(finger.onMove(100f + 60f * i, 330f + 40f * i, 100L + 20 * i))
+            run(20)
+        }
+        run(240)
+        assertEquals(O_SPAWN, snapshot.active)
+        feed(finger.onUp(280f, 450f, 170))
+        run(1)
+        assertEquals(O_SPAWN, snapshot.active)
         assertEquals(1, snapshot.stats.pieces)
     }
 

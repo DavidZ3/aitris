@@ -111,17 +111,16 @@ private fun tick(dtMs: Long) {
 and `onTouchInput` queue what they get. When its turn comes on the next frame, a drop that was meant for a
 piece that has locked is left out:
 
-- **A pull down is for one piece.** If a slow drop was running when the piece locked, the touch drops
-  nothing more: `SoftDropPressed` and `HardDrop` are ignored until the next `onTouchStart`. (That the
-  running drop ends is a rule of the engine, ENGINE.md 14.3.)
-- **For `GUARD_MS` (200) after a lock that no hard drop caused** (`PieceLocked` without a `HardDropped`
-  right before it):
-  - `HardDrop` is ignored.
-  - `SoftDropPressed` is ignored if the finger was already down at the lock, and then the touch drops
-    nothing more, as above. It counts if the touch has moved the new piece sideways since: a `Moved`
-    event, so not a step against a wall or a block.
-  - This time ends early with the first `HardDrop` that is ignored, and with a `resume()` from PAUSED.
-- Everything else counts, at once. A hard drop after a hard drop is never ignored or delayed.
+- `HardDrop` of a finger that was already down when the latest piece locked.
+- For `GUARD_MS` (200) after a lock that no hard drop caused (`PieceLocked` without a `HardDropped` right
+  before it): `HardDrop` of any finger, and `SoftDropPressed` of one that was already down at the lock. This
+  time ends early with the first `HardDrop` that is ignored, and with a `resume()` from PAUSED.
+
+A finger that has moved the new piece sideways counts as a new one: it takes a `Moved` event, so a step
+against a wall or a block does not count. Everything else counts, at once. A hard drop after a hard drop is
+never ignored or delayed. That a running slow drop ends with its piece is a rule of the engine (ENGINE.md
+14.3), and the finger starts no second one, because `GestureController` sends `SoftDropPressed` once for each
+touch (section 8).
 
 The time is `elapsedMs`, from the frame that shows the lock: ignored below 200 ms, allowed from 200 ms on.
 An ignored drop is gone, not kept for later. No timer or frame runs for this. `restart()` starts with a

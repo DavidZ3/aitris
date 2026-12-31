@@ -19,7 +19,7 @@ should say so in its body.
 
 ## 1. Purpose and constraints
 
-- A falling-block puzzle game for one person: the owner sideloads a debug APK on a Samsung Galaxy
+- A falling-block puzzle game for one person: the owner sideloads an APK on a Samsung Galaxy
   S24+ (about 384 dp wide). Development and instrumented tests run on the `Pixel_8_API_36` emulator.
   There is no store release (PLAN.md, "Dropped").
 - Gestures only, portrait only, one dark palette (PLAN.md "Controls" and M5; ADR 0012).
@@ -385,22 +385,23 @@ Notes:
 
 ## 9. Build, CI and distribution
 
-- The CI gate is `./gradlew test lint assembleDebug assembleDebugAndroidTest` (`.github/workflows/ci.yml`,
+- The CI gate is `./gradlew test lint assembleDebug assembleDebugAndroidTest assembleRelease` (`.github/workflows/ci.yml`,
   `build` job: Ubuntu, Temurin 21, `gradle/actions/setup-gradle`). The job also runs
   `python3 tools/test_make_sfx.py` and `bash tools/test_emulator_slot.sh`, and uploads the lint report.
 - A guard in `app/build.gradle.kts` protects the owner's phone (#154): tasks whose names start with
   `connected`, `device`, `install` or `uninstall` refuse to run unless `ANDROID_SERIAL` names an
   emulator, and `--serial` is rejected. `-Pairis.allowDevice=true` overrides it and is for the owner only.
-- On a push to `main`, the `build` job uploads `app-debug.apk` as the `stackfall-debug-apk`
-  artifact (30 days), and a separate `release` job (the only job with `contents: write`) deletes
-  and recreates the `latest` prerelease with the APK as `stackfall.apk`.
-- Debug builds are signed with the committed `app/debug.keystore` (standard `android` passwords,
+  `tools/device_guard_test.gradle` checks in CI that every device task has the guard.
+- The phone gets the `release` build type (ADR 0021): not debuggable, no R8, signed like the debug build.
+  CI checks it with `tools/check_phone_apk.sh`. On a push to `main` the `build` job uploads
+  `app-release.apk` as the `stackfall-apk` artifact (30 days), and a separate `release` job (the only
+  job with `contents: write`) deletes and recreates the `latest` prerelease with it as `stackfall.apk`.
+- Both build types are signed with the committed `app/debug.keystore` (standard `android` passwords,
   `.gitignore` re-includes it with `!app/debug.keystore`), so every CI and local build has the same
   certificate and installs over the previous one (ADR 0014).
 - `versionCode = 1` and `versionName = "0.1.0"` never change, so the installed APK does not say which
   commit it came from (#143).
-- There is no release signing or R8 setup: the `release` build type is at the Android defaults and
-  nothing builds it (#145, ADR 0014). So the APK on the phone is debuggable, which costs CPU time in every frame (#226).
+- There is no private signing key and no R8 (#145, ADR 0014, ADR 0021).
 - `android:allowBackup="false"` (`AndroidManifest.xml`): uninstalling the app erases settings,
   scores, statistics and the saved game, and a new phone starts from zero (#227).
 
@@ -408,7 +409,7 @@ Notes:
 
 | Risk | Where | Tracking |
 |---|---|---|
-| Feel and battery use have been judged on an emulator and in simulations, hardly on the phone. The gesture thresholds come from synthetic traces (ADR 0006), and PR #220 counted frames and CPU time on a loaded host. The phone also runs a debuggable build, which is slower than the same code without that flag | `app/build.gradle.kts`, `ci.yml`, `input/` | #226 for the build, #26 and #29 for the playtest |
+| Feel and battery use have been judged on an emulator and in simulations, hardly on the phone. The gesture thresholds come from synthetic traces (ADR 0006), and PR #220 counted frames and CPU time on a loaded host. | `input/` | #26 and #29 for the playtest |
 | Scores, statistics and the saved game exist only on the phone | `AndroidManifest.xml` | #227 |
 | A crash on the phone leaves no trace, and the APK carries no build identity | `MainActivity.kt`, `app/build.gradle.kts` | #143 |
 | Instrumented tests only run locally on shared emulators; CI compiles them but cannot catch a UI regression. They hold what the owner cares about most: gestures in the real screen, drawing, pausing, Continue | `ci.yml` | Accepted (ADR 0013). A run of the full suite on the merged `main` before an APK goes to the owner is what covers it |
@@ -444,11 +445,11 @@ Design positions:
 - **Modes stay conditions, not classes** (ADR 0017), until one changes gravity, the randomizer or scoring.
 - **`GameScreen` stays one composable.** Splitting it would move the order of its effects into the
   order of calls to other files, where it is harder to see.
-- **The next step for battery is on the phone, not in the code**: a non-debuggable build (#226), then a
-  measurement. Only that can say whether asking for every display frame while PLAYING is worth changing (ADR 0016).
+- **The next step for battery is on the phone, not in the code**: a measurement of the non-debuggable build (ADR 0021). Only
+  that can say whether asking for every display frame while PLAYING is worth changing (ADR 0016).
 
-Open issues that touch the structure: #226 and #227 (build and backup), #143 (crash and build identity; edits
-the same build files as #226), #206 (which loss of attention pauses the game), #208 (shared test fakes).
+Open issues that touch the structure: #227 (backup), #143 (crash and build identity; edits
+the build files), #206 (which loss of attention pauses the game), #208 (shared test fakes).
 
 ## 12. Code versus spec at the reviewed commit
 

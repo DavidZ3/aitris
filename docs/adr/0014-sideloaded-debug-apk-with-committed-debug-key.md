@@ -1,6 +1,6 @@
 # 0014. Distribution: sideloaded debug APK signed with a committed debug key
 
-Status: Accepted
+Status: Accepted (the build type that CI publishes is superseded by [0021](0021-phone-build-is-a-non-debuggable-release-apk.md))
 
 References: PLAN.md M6 and "Dropped", #122, #124, #125; #46, #47, #56, #96 closed as not planned.
 
@@ -44,8 +44,8 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
   writes. What would remove it: a private repository (narrows it to collaborators), or a key kept
   outside the repository and held as a CI secret (removes it; local builds would then need the key
   or an uninstall to switch). Accepted for a personal game with no account or payment data.
-- The shipped build is a debug build: not minified, debuggable, slower than a release build. #226 proposes a
-  non-debuggable one with the same key, now that battery and feel come first.
+- The shipped build was a debug build. [0021](0021-phone-build-is-a-non-debuggable-release-apk.md)
+  replaces it with a non-debuggable release APK signed with the same key (#226); the key and the
+  `latest` prerelease stay as described here.
 - `versionCode` stays 1, so the phone cannot show which commit is installed; #143 proposes a build SHA
   and a run-number version code.
-- The release build type is at the Android defaults (unsigned, no R8). Nothing builds it.

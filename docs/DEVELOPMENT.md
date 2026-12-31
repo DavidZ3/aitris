@@ -17,7 +17,10 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 Git Bash: `export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"` then `./gradlew assembleDebug`.
 
 The first build downloads Gradle 9.6.0 and Android SDK platform 37.2 automatically.
-The debug APK ends up in `app/build/outputs/apk/debug/app-debug.apk`.
+The debug APK ends up in `app/build/outputs/apk/debug/app-debug.apk`. It is the build for development and tests.
+
+The APK for the phone is the release build (not debuggable, no R8, same signing key):
+`./gradlew assembleRelease` writes `app/build/outputs/apk/release/app-release.apk`.
 
 Useful tasks: `:engine:test`, `:app:testDebugUnitTest`, `test`, `lint`, `assembleDebug`.
 
@@ -66,10 +69,10 @@ Wait for the boot to finish before running Gradle (a cold boot takes a few minut
 The easiest route is the phone itself, see ["Install on your phone"](../README.md#install-on-your-phone) in the README.
 
 Every green CI run on `main` replaces the rolling prerelease `latest` on the
-[Releases page](https://github.com/DavidZ3/stackfall/releases/tag/latest), which holds the debug APK as `stackfall.apk`.
+[Releases page](https://github.com/DavidZ3/stackfall/releases/tag/latest), which holds the release APK (not debuggable) as `stackfall.apk`.
 The APK is signed with the committed `app/debug.keystore`, so every build has the same certificate and installs over the previous one.
 If an older build signed with a different key is installed (the first install after #124), uninstall it first. This erases saved games once.
 
-- Without a phone: open the latest green CI run on `main` in the [Actions tab](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml?query=branch%3Amain) (a GitHub login is needed) and download the `stackfall-debug-apk` artifact (kept for 30 days). Unzip it to get `app-debug.apk`.
-- With USB: `adb install -r stackfall.apk` (or `app-debug.apk` from the artifact), with adb on the PATH, USB debugging on, and the phone connected.
-- With USB, using Gradle (owner only): device tasks (`connected*`, `device*`, `install*`, `uninstall*`; `./gradlew :app:guardedDeviceTasks` lists them) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial and no `--serial` option is given. To install on a phone, get its serial from `adb devices`, pin it and pass the override. Git Bash: `ANDROID_SERIAL=<phone serial> ./gradlew installDebug -Pairis.allowDevice=true`. PowerShell: `$env:ANDROID_SERIAL = "<phone serial>"; .\gradlew.bat installDebug "-Pairis.allowDevice=true"`, then `Remove-Item Env:ANDROID_SERIAL`.
+- Without a phone: open the latest green CI run on `main` in the [Actions tab](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml?query=branch%3Amain) (a GitHub login is needed) and download the `stackfall-apk` artifact (kept for 30 days). Unzip it to get `app-release.apk`.
+- With USB: `adb install -r stackfall.apk` (or `app-release.apk` from the artifact), with adb on the PATH, USB debugging on, and the phone connected.
+- With USB, using Gradle (owner only): device tasks (`connected*`, `device*`, `install*`, `uninstall*`; `./gradlew :app:guardedDeviceTasks` lists them) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial and no `--serial` option is given. To install on a phone, get its serial from `adb devices`, pin it and pass the override. Git Bash: `ANDROID_SERIAL=<phone serial> ./gradlew installRelease -Pairis.allowDevice=true`. PowerShell: `$env:ANDROID_SERIAL = "<phone serial>"; .\gradlew.bat installRelease "-Pairis.allowDevice=true"`, then `Remove-Item Env:ANDROID_SERIAL`.

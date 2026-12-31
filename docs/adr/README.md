@@ -24,13 +24,14 @@ the same PR (or before it) that supersedes the old one; the reviewer checks for 
 | [0011](0011-generated-sound-effects-and-cc0-music.md) | Generated original sound effects and CC0 music | Accepted |
 | [0012](0012-gestures-only-portrait-only.md) | Gestures only and portrait only (personal build) | Accepted |
 | [0013](0013-testing-and-review-process.md) | Testing and review process: spec-first issues, separate reviewers, mutation passes | Accepted |
-| [0014](0014-sideloaded-debug-apk-with-committed-debug-key.md) | Distribution: sideloaded debug APK signed with a committed debug key | Accepted |
+| [0014](0014-sideloaded-debug-apk-with-committed-debug-key.md) | Distribution: sideloaded debug APK signed with a committed debug key | Accepted, published build type superseded by 0021 |
 | [0015](0015-game-records-seam-and-app-graph.md) | One seam for what a game leaves behind (`GameRecords`) and one app graph | Accepted |
 | [0016](0016-frames-and-drawing-only-when-something-changes.md) | Frames only while PLAYING, drawing only when the picture changes | Accepted |
 | [0017](0017-modes-as-data-in-one-engine-and-one-screen.md) | Modes are data: one engine, one ViewModel, one screen | Accepted |
 | [0018](0018-order-of-the-writes-when-a-game-ends.md) | A finished game is written in order: result, statistics, then the saved game goes | Accepted |
 | [0019](0019-the-daily-seed-is-the-local-day.md) | The seed of the daily challenge is the local day, and the game keeps it | Accepted |
 | [0020](0020-a-game-lost-with-the-process-returns-to-the-menu.md) | A paused game is saved; a game lost with the process returns to the menu | Accepted |
+| [0021](0021-phone-build-is-a-non-debuggable-release-apk.md) | The phone gets a non-debuggable release APK, without R8 | Accepted |
 | [0022](0022-a-drop-belongs-to-one-piece.md) | A drop belongs to one piece: soft drop ends in the engine, touches are checked in the ViewModel | Accepted |
 
 ## Adding an ADR

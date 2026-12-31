@@ -66,6 +66,7 @@ class GameScreenRecompositionTest {
         // The counter sees both, so a count of zero later means that they did not run.
         assertTrue("GameScreen was never counted", runs.of(SCREEN) > 0)
         assertTrue("TopBar was never counted", runs.of(TOP_BAR) > 0)
+        assertTrue("Playfield was never counted", runs.of(PLAYFIELD) > 0)
     }
 
     @After
@@ -74,7 +75,7 @@ class GameScreenRecompositionTest {
     }
 
     @Test
-    fun aFallingPieceRecomposesNeitherTheScreenNorTheTopBar() {
+    fun aFallingPieceRecomposesNeitherTheScreenNorTheTopBarNorTheWell() {
         val before = state()
         runs.clear()
 
@@ -83,6 +84,23 @@ class GameScreenRecompositionTest {
         assertFell(before, state())
         assertAtMost(MAX_RUNS, SCREEN)
         assertAtMost(MAX_RUNS, TOP_BAR)
+        assertAtMost(MAX_RUNS, PLAYFIELD)
+    }
+
+    @Test
+    fun aHeldSoftDropRecomposesTheTopBarButNotTheScreen() {
+        val before = state()
+        runs.clear()
+
+        composeRule.runOnUiThread { viewModel.onInput(Input.SoftDropPressed) }
+        fall(SOFT_DROP_FRAMES)
+
+        val after = state()
+        assertEquals("no lock", before.stats.pieces, after.stats.pieces)
+        assertTrue("the score did not rise row by row", after.score - before.score > MAX_RUNS)
+        assertTrue("TopBar did not run", runs.of(TOP_BAR) > MAX_RUNS)
+        assertAtMost(MAX_RUNS, SCREEN)
+        assertAtMost(MAX_RUNS, PLAYFIELD)
     }
 
     @Test
@@ -149,8 +167,8 @@ class GameScreenRecompositionTest {
 
     private fun newViewModel() = GameViewModel(configFactory = { GameConfig(seed = 1L, startLevel = START_LEVEL) })
 
-    private fun fall() {
-        repeat(FRAMES) {
+    private fun fall(frames: Int = FRAMES) {
+        repeat(frames) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
         }
@@ -166,7 +184,7 @@ class GameScreenRecompositionTest {
 
     private fun assertAtMost(max: Int, name: String) {
         val count = runs.of(name)
-        assertTrue("$name ran $count times in $FRAMES frames", count <= max)
+        assertTrue("$name ran $count times", count <= max)
     }
 
     private fun well(): IntArray {
@@ -229,12 +247,16 @@ class GameScreenRecompositionTest {
     private companion object {
         const val SCREEN = "dev.stackfall.game.GameScreen"
         const val TOP_BAR = "dev.stackfall.game.TopBar"
+        const val PLAYFIELD = "dev.stackfall.game.Playfield"
         const val OVERLAY_TAG = "gameOverOverlay"
 
         /** At this level a row takes about 355 ms, so the piece falls within [FRAMES] frames. */
         const val START_LEVEL = 5
         const val FRAMES = 60
         const val MAX_RUNS = 2
+
+        /** At this level a soft drop moves about a row per frame: far from the floor after these. */
+        const val SOFT_DROP_FRAMES = 15
         const val MIN_PLAYED_MS = 900L
         const val HARD_DROPS = 60
         const val SETTLE_MS = 100L

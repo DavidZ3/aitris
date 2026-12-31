@@ -7,8 +7,10 @@ import dev.stackfall.data.GameOverSummary
 import dev.stackfall.data.GameRecords
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.SavedGameStore
 import dev.stackfall.data.StoredGameRecords
 import dev.stackfall.engine.ActivePiece
+import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameMode
@@ -18,6 +20,7 @@ import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
+import dev.stackfall.engine.SavedGame
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +33,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -50,17 +55,28 @@ class GameViewModelTest {
     /** What a [FakeRecords] was told about one finished game. */
     private data class Record(val config: GameConfig, val final: GameSnapshot, val reason: GameOverReason)
 
+    /** One call to a [FakeRecords], in the order they came. */
+    private sealed interface Call {
+        data object Over : Call
+        data class Paused(val saved: SavedGame) : Call
+        data object Abandoned : Call
+    }
+
     /**
-     * Notes each call. With a [gate], a call suspends until the gate completes, and only then counts
-     * as [completed], as a real write would.
+     * Notes each call. With a [gate], a game over suspends until the gate completes, and only then
+     * counts as [completed], as a real write would. [writeGate] does the same for [written] writes.
      */
     private class FakeRecords(
         private val summary: GameOverSummary = GameOverSummary.Score(1),
         var gate: CompletableDeferred<Unit>? = null,
         private val failure: Throwable? = null,
+        private val writeGate: CompletableDeferred<Unit>? = null,
+        private val onAbandon: () -> Unit = {},
     ) : GameRecords {
         val calls = mutableListOf<Record>()
+        val log = mutableListOf<Call>()
         var completed = 0
+        var written = 0
 
         override suspend fun onGameOver(
             config: GameConfig,
@@ -68,10 +84,24 @@ class GameViewModelTest {
             reason: GameOverReason,
         ): GameOverSummary {
             calls += Record(config, final, reason)
+            log += Call.Over
             gate?.await()
             failure?.let { throw it }
             completed++
             return summary
+        }
+
+        override suspend fun onPaused(saved: SavedGame) = write(Call.Paused(saved))
+
+        override suspend fun onAbandoned() {
+            onAbandon()
+            write(Call.Abandoned)
+        }
+
+        private suspend fun write(call: Call) {
+            log += call
+            writeGate?.await()
+            written++
         }
     }
 
@@ -629,7 +659,7 @@ class GameViewModelTest {
     }
 
     @Test
-    fun nothingIsRecordedBeforeGameOver() {
+    fun noResultIsRecordedBeforeGameOver() {
         val records = FakeRecords()
         val vm = newViewModel(records)
         vm.start()
@@ -743,7 +773,16 @@ class GameViewModelTest {
                 throw IOException("disk full")
             }
         }
-        val vm = newViewModel(StoredGameRecords(store))
+        val savedGames = object : SavedGameStore {
+            override val hasSavedGame: Flow<Boolean> = flowOf(false)
+
+            override suspend fun save(game: SavedGame) = Unit
+
+            override suspend fun load(): SavedGame? = null
+
+            override suspend fun clear() = Unit
+        }
+        val vm = newViewModel(StoredGameRecords(store, savedGames))
         vm.playToGameOver()
 
         assertEquals(1, submits)
@@ -942,5 +981,196 @@ class GameViewModelTest {
 
         assertEquals(38L, vm.state.value.score)
         assertEquals(100L, vm.state.value.elapsedMs)
+    }
+
+    /** The game of [newViewModel] after one hard drop in a 16 ms frame, built beside it. */
+    private fun droppedOnce(): Game = Game(GameConfig(seed = 42)).apply {
+        start()
+        tick(16, listOf(Input.HardDrop))
+    }
+
+    private fun GameViewModel.dropOnce() {
+        start()
+        advanceFrame(0)
+        onInput(Input.HardDrop)
+        advanceFrame(16_000_000L)
+    }
+
+    private fun savedAfterOneDrop(): SavedGame = droppedOnce().apply { pause() }.save()
+
+    @Test
+    fun pausingAPlayingGameReportsItsSaveOnce() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
+        vm.dropOnce()
+        assertEquals(emptyList(), records.log)
+
+        // ON_PAUSE, then ON_STOP.
+        vm.pause()
+        vm.pause()
+
+        assertEquals(listOf<Call>(Call.Paused(savedAfterOneDrop())), records.log)
+    }
+
+    @Test
+    fun everyPauseOfARunningGameSavesTheStateOfThatMoment() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
+        vm.dropOnce()
+        vm.pause()
+        vm.resume()
+        vm.onInput(Input.HardDrop)
+        vm.advanceFrame(32_000_000L)
+        vm.pause()
+
+        val game = droppedOnce()
+        val first = game.save()
+        game.tick(16, listOf(Input.HardDrop))
+        assertEquals(listOf<Call>(Call.Paused(first), Call.Paused(game.save())), records.log)
+    }
+
+    @Test
+    fun pausingAGameThatIsNotRunningReportsNothing() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
+        vm.pause()
+        assertEquals(emptyList(), records.log)
+
+        vm.playToGameOver()
+        vm.pause()
+
+        assertEquals(listOf<Call>(Call.Over), records.log)
+    }
+
+    @Test
+    fun restartFromPauseAbandonsTheGameOnceAndAPauseOfTheNewGameComesAfter() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
+        vm.dropOnce()
+        vm.pause()
+
+        vm.restart()
+        vm.pause()
+
+        val fresh = Game(GameConfig(seed = 42)).apply { start() }.save()
+        assertEquals(listOf(Call.Paused(savedAfterOneDrop()), Call.Abandoned, Call.Paused(fresh)), records.log)
+    }
+
+    @Test
+    fun restartAfterGameOverAlsoAbandons() {
+        val records = FakeRecords()
+        val vm = newViewModel(records)
+        vm.playToGameOver()
+
+        vm.restart()
+
+        assertEquals(listOf(Call.Over, Call.Abandoned), records.log)
+    }
+
+    @Test
+    fun theGameIsAbandonedBeforeTheNewOneStarts() {
+        lateinit var vm: GameViewModel
+        var shown: GameStatus? = null
+        vm = newViewModel(FakeRecords(onAbandon = { shown = vm.state.value.status }))
+        vm.dropOnce()
+        vm.pause()
+
+        vm.restart()
+
+        assertEquals(GameStatus.PAUSED, shown)
+    }
+
+    @Test
+    fun theSaveReachesTheRecordsBeforePauseReturns() {
+        // A main dispatcher that only queues: the process may be killed before it gets another turn.
+        Dispatchers.setMain(StandardTestDispatcher())
+        val records = FakeRecords()
+        val vm = newViewModel(records)
+        vm.dropOnce()
+
+        vm.pause()
+
+        assertEquals(listOf<Call>(Call.Paused(savedAfterOneDrop())), records.log)
+    }
+
+    @Test
+    fun aSaveStillRunningWhenTheScreenIsLeftCompletes() {
+        val main = StandardTestDispatcher()
+        Dispatchers.setMain(main)
+        val gate = CompletableDeferred<Unit>()
+        val records = FakeRecords(writeGate = gate)
+        val vm = newViewModel(records)
+        vm.dropOnce()
+        vm.pause()
+
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        main.scheduler.advanceUntilIdle()
+
+        assertEquals(1, records.written)
+    }
+
+    @Test
+    fun anAbandonStillRunningWhenTheScreenIsLeftCompletes() {
+        val main = StandardTestDispatcher()
+        Dispatchers.setMain(main)
+        val gate = CompletableDeferred<Unit>()
+        val records = FakeRecords(writeGate = gate)
+        val vm = newViewModel(records)
+        vm.start()
+        vm.restart()
+
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        main.scheduler.advanceUntilIdle()
+
+        assertEquals(1, records.written)
+    }
+
+    @Test
+    fun aSavedGameComesBackPausedAndTheFactoryIsNotAskedUntilRestart() {
+        val saved = savedAfterOneDrop()
+        val asked = mutableListOf<GameConfig?>()
+        val records = FakeRecords()
+        val vm = GameViewModel(
+            configFactory = {
+                asked += it
+                GameConfig(seed = 7)
+            },
+            records = records,
+            initialGame = saved,
+        )
+        val expected = droppedOnce().apply { pause() }.snapshot()
+
+        assertEquals(expected, vm.state.value)
+        // What the game screen does on opening, and what leaving it again does.
+        vm.start()
+        vm.pause()
+        assertEquals(expected, vm.state.value)
+        assertEquals(emptyList(), asked)
+        assertEquals(emptyList(), records.log)
+
+        vm.restart()
+        assertEquals(listOf<GameConfig?>(saved.config), asked)
+        assertEquals(listOf<Call>(Call.Abandoned), records.log)
+    }
+
+    @Test
+    fun aContinuedGamePlaysOnFromTheSaveAndIsRecorded() {
+        val saved = savedAfterOneDrop()
+        val records = FakeRecords()
+        // Another seed than the saved game's, so a new game in its place would show.
+        val vm = GameViewModel(configFactory = { GameConfig(seed = 7) }, records = records, initialGame = saved)
+
+        vm.resume()
+        vm.onInput(Input.HardDrop)
+        vm.advanceFrame(0)
+        vm.advanceFrame(16_000_000L)
+        val game = droppedOnce()
+        assertEquals(game.tick(16, listOf(Input.HardDrop)).snapshot, vm.state.value)
+
+        vm.dropUntilGameOver(16_000_000L)
+
+        assertEquals(GameConfig(seed = 42), records.calls.single().config)
     }
 }

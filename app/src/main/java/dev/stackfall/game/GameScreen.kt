@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,8 +51,8 @@ import dev.stackfall.ui.theme.Palette
 import kotlinx.coroutines.delay
 
 /**
- * The game screen in portrait layout. It shows the ghost piece as [settings] says and hands them to
- * the feedback before anything else reaches it. See APP.md sections 6 and 9.
+ * The game screen in portrait layout. It shows the ghost piece and reads swipes as [settings] say and
+ * hands them to the feedback before anything else reaches it. See APP.md sections 6, 8 and 9.
  */
 @Composable
 fun GameScreen(
@@ -65,7 +66,7 @@ fun GameScreen(
     // with it. The well reads it while drawing, the rest reads what is derived from it (APP.md section 4).
     val snapshot = viewModel.state.collectAsStateWithLifecycle()
     val status by remember(snapshot) { derivedStateOf { snapshot.value.status } }
-    val topBar by remember(snapshot) { derivedStateOf { snapshot.value.toTopBarState() } }
+    val topBar = remember(snapshot) { derivedStateOf { snapshot.value.toTopBarState() } }
     val summary by viewModel.gameOverSummary.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
@@ -151,7 +152,7 @@ fun GameScreen(
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TopBar(
+            LiveTopBar(
                 state = topBar,
                 palette = palette,
                 modifier = Modifier
@@ -170,7 +171,13 @@ fun GameScreen(
                     // hand its next move to the gestures as a new touch.
                     .pointerInput(Unit) {}
                     .then(if (status == GameStatus.PLAYING) Modifier.systemGestureExclusion() else Modifier)
-                    .then(if (boardTakesTouches) Modifier.gameGestures({ cellPx }, viewModel::onInput) else Modifier),
+                    .then(
+                        if (boardTakesTouches) {
+                            Modifier.gameGestures({ cellPx }, viewModel::onInput, settings.swipeSensitivity)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Playfield(
@@ -201,6 +208,15 @@ fun GameScreen(
             GameOverOverlay(snapshot.value, summary, palette, onPlayAgain = restart, onMenu = onQuit)
         }
     }
+}
+
+/**
+ * The top bar with its state read here and not in the screen: a soft drop changes the score in every
+ * row, and only the bar has to recompose for it.
+ */
+@Composable
+private fun LiveTopBar(state: State<TopBarState>, palette: Palette, modifier: Modifier, onPause: () -> Unit) {
+    TopBar(state.value, palette, modifier, onPause)
 }
 
 /**

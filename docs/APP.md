@@ -22,7 +22,7 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
 | `dev.stackfall` | `MainActivity` |
 | `dev.stackfall.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
 | `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay` |
-| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt` |
+| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.stackfall.feedback` | `Haptics`, `SoundEffects`, `Music` |
 | `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph` |
 | `dev.stackfall.nav` | `StackfallNavHost`, `Routes` |
@@ -54,6 +54,7 @@ File `app/src/main/java/dev/stackfall/game/GameViewModel.kt`.
 class GameViewModel(
     private val configFactory: (previous: GameConfig?) -> GameConfig = { GameConfig(seed = System.nanoTime()) },
     private val records: GameRecords = NoGameRecords,
+    initialGame: SavedGame? = null,          // Game.restore(initialGame), PAUSED; without it a new game
 ) : ViewModel() {
     val state: StateFlow<GameSnapshot>          // latest snapshot, replaced every frame
     val events: SharedFlow<GameEvent>           // MutableSharedFlow(extraBufferCapacity = 64), tryEmit each event
@@ -62,7 +63,7 @@ class GameViewModel(
     fun start()                                 // calls game.start() if READY
     fun pause()
     fun resume()                                // from PAUSED, drops pending inputs first
-    fun restart()                               // clear pending inputs, new Game(configFactory(previous config)), then start()
+    fun restart()                               // clear pending inputs, onAbandoned, new Game(configFactory(previous config)), then start()
     suspend fun runFrameLoop()                  // never returns normally; cancelled when the screen leaves
     internal fun advanceFrame(frameTimeNanos: Long)   // one frame of work; unit tests call this directly
 }
@@ -107,7 +108,11 @@ private fun tick(dtMs: Long) {
 even before the next frame.
 
 `configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
-replaced.
+replaced. With `initialGame` it is not called until `restart()`.
+
+`pause()` calls `records.onPaused(game.save())` only when the game was PLAYING, so ON_PAUSE followed
+by ON_STOP saves once. `restart()` always calls `records.onAbandoned()`, before the new game starts.
+Every call to `records` is made in the way described next for `onGameOver`.
 
 When the events of `start()` or of a frame include `GameEvent.GameOver`, the ViewModel calls
 `records.onGameOver(config, final snapshot, reason of that event)` once, in `viewModelScope`, started
@@ -118,6 +123,8 @@ written, and what a failed write gives, is in section 10.
 ```kotlin
 interface GameRecords {                          // data/GameRecords.kt; NoGameRecords records nothing
     suspend fun onGameOver(config: GameConfig, final: GameSnapshot, reason: GameOverReason): GameOverSummary
+    suspend fun onPaused(saved: SavedGame)       // keep it, to be continued later
+    suspend fun onAbandoned()                    // a restart, or a new game from the menu
 }
 sealed interface GameOverSummary {
     data object None : GameOverSummary           // nothing to add, or not known yet
@@ -285,7 +292,10 @@ on-screen control buttons and no control-scheme setting.
 imports, so it is unit-tested on the JVM.
 
 ```kotlin
-class GestureController(private val widthPx: Float, private val cellWidthPx: Float, private val density: Float) {
+class GestureController internal constructor(
+    private val widthPx: Float, private val cellWidthPx: Float, private val density: Float,
+    private val thresholds: GestureThresholds = GestureThresholds(),
+) {
     fun onDown(x: Float, y: Float, timeMs: Long): List<Input>
     fun onMove(x: Float, y: Float, timeMs: Long): List<Input>
     fun onUp(x: Float, y: Float, timeMs: Long): List<Input>
@@ -312,6 +322,34 @@ Constants (dp values are converted with `px = dp * density`):
 | AXIS_SWITCH_DP | 28 |
 | AXIS_SWITCH_RATIO | 2.0 |
 | HEADING_DISTANCE_DP | 10 |
+
+**Sensitivity (#158).** The setting "Swipe sensitivity" is
+`enum class SwipeSensitivity(val stepFactor: Float, val swipeFactor: Float)` with
+`LOW(1.3f, 1.3f)`, `NORMAL(1f, 1f)` and `HIGH(0.75f, 1f)`. The table above is NORMAL. Six values
+say how far or how fast a swipe has to be. `stepFactor` multiplies the two distances of a sideways
+step, `swipeFactor` the other four. They are the defaults of `GestureThresholds`, and
+`scaledBy(sensitivity)` is the only place where they are multiplied:
+
+| Name | LOW | NORMAL | HIGH |
+|---|---|---|---|
+| FIRST_STEP_CELLS | 0.52 | 0.4 | 0.3 |
+| STEP_CELLS | 0.975 | 0.75 | 0.5625 |
+| SOFT_DROP_START_DP | 26 | 20 | 20 |
+| HOLD_DISTANCE_DP | 41.6 | 32 | 32 |
+| FLICK_MIN_DISTANCE_DP | 36.4 | 28 | 28 |
+| FLICK_MIN_VELOCITY_DP_PER_S | 390 | 300 | 300 |
+
+HIGH shortens the steps only. Shorter holds and flicks fired on movements that were not meant as
+one, and an accidental hold costs more than a repeated swipe (ADR 0006).
+
+No level changes any other constant. TOUCH_SLOP_DP, TAP_MAX_MS, VELOCITY_MIN_SPAN_MS and
+SOFT_DROP_COMMIT_MS tell taps from swipes and slow drops from hard drops. SIDEWAYS_PER_UP,
+SIDEWAYS_PER_DOWN, AXIS_SWITCH_RATIO and HEADING_DISTANCE_DP describe a direction. AXIS_SWITCH_DP
+stays at 28 because it has to be longer than the dip of a thumb that turns round (ADR 0006). At
+HIGH the slop, not the first step, decides where a first step happens when a cell is narrower than
+33.3 dp.
+
+`GestureController` takes the `GestureThresholds`. `gameGestures` takes the level.
 
 Screen coordinates: x grows right, **y grows down** (Android convention).
 
@@ -409,11 +447,13 @@ rule) is what separates a slow drop from a hard drop; the speed test only filter
 A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
 `GestureModifier.kt` provides
-`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit): Modifier`, a modifier
+`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit, sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL): Modifier`, a modifier
 node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it reads
 `cellWidthPx()` and creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`,
 but only if `size.width >= 10` and the cell width is `>= 1f`; otherwise it ignores that gesture
-(consumes nothing). The gesture keeps that cell width until it ends; the next one reads it again.
+(consumes nothing). The gesture keeps that cell width, and the thresholds of the sensitivity set at
+that moment, until it ends; the next one reads both again. A change of the setting neither ends nor
+changes a running gesture.
 It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
 For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
 (position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
@@ -476,6 +516,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `sound` | Boolean | true | SettingsRepository |
 | `music` | Boolean | true | SettingsRepository |
 | `ghost` | Boolean | true | SettingsRepository |
+| `swipe_sensitivity` | String (name of a `SwipeSensitivity`, section 8) | `NORMAL` | SettingsRepository |
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 
@@ -487,15 +528,25 @@ fall back to that key's default. A read failure of the whole file (`IOException`
 empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
 in `DataStore.kt`), so that values can be stored again.
 
-Finished games are written by `StoredGameRecords(highScores, now)` (`data/StoredGameRecords.kt`),
-the `GameRecords` of the app:
+`saved_game` is read and written through `SavedGameStore` (`data/SavedGameStore.kt`), which
+`SavedGameRepository` implements. There is one saved game, whatever its mode.
+
+Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, now)`
+(`data/StoredGameRecords.kt`), the `GameRecords` of the app:
 
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
-  `Score(rank)`; `SPRINT` and `ZEN` write nothing and return `None`.
+  `Score(rank)`; `SPRINT` and `ZEN` record nothing and return `None`.
+- `onPaused` saves the game and `onAbandoned` removes the saved one. `onGameOver` removes it too,
+  in every mode, after the record, also when writing the record failed. These are two writes: if
+  the process dies between them, or the removal fails, the finished game is still offered by
+  "Continue", as of its last pause, and can be recorded a second time. A score is never lost this way.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
-- An `IOException` from a store (a full disk, for example) gives `None`; other exceptions propagate.
+- An `IOException` from a store (a full disk, for example) loses that write; a lost score gives
+  `None`. Other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `settings`, `highScores` and `records`.
+`AppGraph(dataStore, now)` holds `settings`, `highScores` and `records`, and reads the saved game
+with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
+menu does not offer a game that has just ended and "Continue" does not load an older state.
 
 ## 11. Navigation
 
@@ -508,6 +559,20 @@ from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/c
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
 double tap does nothing. A game route shows only the background until the stored settings have been read,
 so a game never starts with settings that change a moment later.
+
+**Continue.** The menu shows "Continue" above "Play" while `graph.hasSavedGame` is true, and no
+such button until the store has answered. The place of the button stays free above "Play" also while there is nothing to continue (empty, with nothing to tap or to read out), so that neither the other buttons nor the title move when it appears. "Continue" opens `GAME_CONTINUE`, which loads the saved
+game once, draws only the background while loading, and then shows it paused; when there turns out
+to be none, it starts a new game. "Play" calls `graph.records.onAbandoned()`, not cancellable, and
+then navigates. "Quit to menu" keeps the saved game.
+
+**Death of the process.** Android restores the back stack of a killed app, so a game destination can
+come back without its game. It must not start another one by itself: the player did not ask for it,
+and pausing it would overwrite the saved game. Each game destination has a `GameRouteViewModel`,
+which marks the destination's `SavedStateHandle` as soon as it is created. A recreated activity
+finds the same ViewModel, and the game goes on as before. A new one that finds the mark knows that
+the process (and with it the game) is gone: the app pops back to the menu, which offers "Continue"
+if a game is saved. This holds for both game routes, whether the game was paused or over.
 
 ## 12. Testing
 

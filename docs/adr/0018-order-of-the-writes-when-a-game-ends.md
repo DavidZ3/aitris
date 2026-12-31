@@ -43,12 +43,22 @@ All in `data/StoredGameRecords.kt`:
 
 ## Consequences
 
-- If the process dies between two of the writes, or the removal fails, the finished game is still offered as of its
-  last pause, and can be recorded a second time. A score is never lost this way. Accepted.
+- Only a pause writes the saved game, so what a process death between two of the writes does depends on whether the
+  game was ever paused:
+  - It was: the game is still offered as of its last pause, and can be recorded a second time. The same happens when the
+    removal fails.
+  - It was not: there is nothing to continue. If the result was written and the statistics were not, the game stays
+    out of the statistics for good.
+
+  The result is the first write, so a death between the writes never loses it. A death before that write is done
+  does, unless the game was paused earlier and is played to its end again. Accepted.
+- A statistics write that fails with an `IOException` is not tried again: the game stays out of the statistics.
+- `onAbandoned` has the same gap for a Zen game: if the removal fails, or the process dies after the statistics were
+  written, that game can be counted twice. Accepted, and rare.
 - The statistics show a Zen game only once another game has been started.
 - A game that is swept away with the process while PLAYING was saved by the pause that came with leaving the foreground.
-  A crash during play loses what happened since the last pause.
+  A crash during play loses what happened since the last pause, or the whole game if there was none.
 - `onAbandoned` needs no arguments and decides from the stored game, so the caller must report a pause before it.
   `GameViewModel.pause()` does.
-- All writes wait for each other. They are small, and the player notices only the note on the game over
+- All record writes wait for each other. They are small, and the player notices only the note on the game over
   screen, which appears when the answer is there.

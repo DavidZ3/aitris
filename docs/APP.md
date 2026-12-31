@@ -618,9 +618,10 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
   the seed of the game, never the clock: a game finished after midnight stays on the day it started.
 - `onPaused` saves the game. `onGameOver` records the result, then `stats.record(config.mode, final)` in
   every mode and for every reason, then removes the saved game, also when a record failed. These are
-  separate writes: if the process dies between them, or the removal fails, the finished game is still
-  offered by "Continue", as of its last pause, and can be recorded a second time. A score is never lost
-  this way.
+  separate writes: if the process dies between them, or the removal fails, a finished game that was
+  paused at least once is still offered by "Continue", as of its last pause, and can be recorded a second
+  time. A game that was never paused has no saved game, so a death before its statistics are written leaves
+  it out of them. The result is written first and is not lost between the writes (ADR 0018).
 - `onAbandoned` loads the stored game. If its mode is `ZEN` and a piece has been placed in it, it records
   `Game.restore(saved).snapshot()`: a Zen game never ends by itself, so it counts when it is abandoned. A
   Zen game without a placed piece does not count, and neither does an abandoned Marathon, Sprint or daily game.

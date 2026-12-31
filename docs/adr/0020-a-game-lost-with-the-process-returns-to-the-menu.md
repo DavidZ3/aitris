@@ -33,7 +33,7 @@ started to fall that nobody had asked for, and pausing it would have overwritten
 ## Consequences
 
 - After a process death the player needs two taps, "Continue" and "Resume", and loses nothing.
-- A crash or a dead battery during play loses the game since its last pause.
+- A crash or a dead battery during play loses the game since its last pause, or all of it if there was none.
 - Choosing a mode in the picker gives up the saved game, without a question.
 - The mark works only if it is written first thing in `init`. `GameRouteViewModelTest` checks this, and
   `ContinueRecreationTest` the recreated activity. A real process death was tried by hand only.

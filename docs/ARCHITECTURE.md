@@ -197,7 +197,7 @@ flowchart TD
   touches it. `pending` is a plain `MutableList` for the same reason.
 - DataStore calls are `suspend` functions; DataStore does its file IO on its own dispatcher.
 - The `AppGraph` is built once per process (`Context.appGraph()`), because its `StoredGameRecords` holds the
-  mutex that orders all writes.
+  mutex that orders all record writes. Settings are written without it.
 - The `GameViewModel` is created in the `NavHost` destination of the game (`game` or `game/continue`), once
   the stored settings have loaded and, for Continue, the saved game has too. Until then only the background
   is drawn. It is scoped to that back-stack entry: a recreated activity finds the same game, and leaving the
@@ -326,7 +326,7 @@ backup (#227).
   | Reader | Takes | Works again when |
   |---|---|---|
   | `GameScreen` | `status` | the status changes |
-  | `LiveTopBar` (`GameScreen.kt`) | `TopBarState`: hold, next, score, level, lines, mode | one of them changes |
+  | `LiveTopBar` (`GameScreen.kt`) | `TopBarState`: hold and whether it is available, next, score, level, lines, mode | one of them changes |
   | `Playfield`, in its draw lambda | `WellState`: board, active piece, ghost | the picture changes; it draws and does not recompose |
   | `TimeNumber` (`Hud.kt`), Sprint only | the text of `elapsedMs`, in tenths | ten times a second |
   | `GameOverOverlay` | the whole snapshot | never: a finished game publishes no more |
@@ -363,7 +363,7 @@ Notes:
 - A test that touches the board first waits until the window has the focus and the system bars are gone,
   because the board moves when they go. `awaitFullScreen` in `SystemBars.kt` is the
   shared wait; some test classes still have a copy of their own (#208).
-- Test fakes of `GameFeedback` are private copies, 14 at this review. Two branches can merge without a conflict
+- Test fakes of `GameFeedback` are private copies in many test classes. Two branches can merge without a conflict
   and still not compile when one adds a method to the interface, so build the tests after each merge (#208).
 - `GameViewModel.advanceFrame` is `internal` so tests drive frames with exact nanosecond times
   instead of a real clock.
@@ -410,7 +410,7 @@ Notes:
 | A crash on the phone leaves no trace, and the APK carries no build identity | `MainActivity.kt`, `app/build.gradle.kts` | #143 |
 | Instrumented tests only run locally on shared emulators; CI compiles them but cannot catch a UI regression. They hold what the owner cares about most: gestures in the real screen, drawing, pausing, Continue | `ci.yml` | Accepted (ADR 0013). A run of the full suite on the merged `main` before an APK goes to the owner is what covers it |
 | `GameScreen` is where everything on the game screen meets, so most app issues edit it. It is wiring: what can be tested alone is outside (`ResumeCountdown`, `GameOverText`, `TopBar`, `GameFeedback`). The order of its effects matters (settings before the music, `game/GameScreen.kt`) and is pinned by `GameScreenFeedbackTest` | `game/GameScreen.kt` | No split planned |
-| The end of a game is several writes, not one. A process that dies between them can count a game twice, never lose a score | `data/StoredGameRecords.kt` | Accepted (ADR 0018) |
+| The end of a game is several writes, not one. A process that dies between them can count a game twice if it was ever paused, and leaves it out of the statistics if it was not. The result is written first, so it is not lost in between | `data/StoredGameRecords.kt` | Accepted (ADR 0018) |
 | The buttons of the pause overlay are not guarded while the screen fades out after "Quit to menu"; only leaving is (`whenResumed`). A tap on "Restart" in that moment would give up the saved game. Found by reading, not tried | `nav/StackfallNavHost.kt`, `game/GameScreen.kt` | Listed in #188 |
 | Save/restore is kept complete by hand: new `Game` state and new `GameConfig` fields must be added in several places (ENGINE.md section 15, "State checklist"). `restoreAtManyCheckpointsContinuesIdentically` compares private state by reflection at 684 save points, so a forgotten field fails if the scripts change it | `engine/Game.kt`, `data/SavedGameRepository.kt` | Accepted (#140) |
 | Events emitted with no collector are dropped (`MutableSharedFlow` without replay). `start()` runs in a different `LaunchedEffect` than the collector, so the first `Spawned` can be lost. Harmless for feedback; what must see every event (the records) is in the ViewModel | `GameViewModel.kt`, `GameScreen.kt` | ADR 0007 |
@@ -435,9 +435,9 @@ Design positions:
 
 - **Gestures stay in one `GestureController`** (ADR 0006). It has about 300 lines and still reads as one state
   machine: three axis states, one method that decides the axis, one per axis, and one for the lift. The peak
-  speed and the heading only record points and do not decide anything. They can move to classes of their
-  own without changing a rule, and should when another rule needs more recorded state. Rewriting tuned code
-  before that gains nothing for the player.
+  speed and the heading only measure, from points they record; `isHardDrop` decides with both. The measuring
+  can move to classes of its own without changing a rule, and should when another rule needs more recorded
+  state. Rewriting tuned code before that gains nothing for the player.
 - **Modes stay conditions, not classes** (ADR 0017), until one changes gravity, the randomizer or scoring.
 - **`GameScreen` stays one composable.** Splitting it would move the order of its effects into the
   order of calls to other files, where it is harder to see.
@@ -452,7 +452,6 @@ the same build files as #226), #206 (which loss of attention pauses the game), #
 | Spec says | Code at `045011f` | Status |
 |---|---|---|
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
-| #29 asks for DAS and ARR to be tuned with sliders in Settings | There are no such sliders, and gestures never hold a direction, so neither value has an effect (section 3) | The issue is out of date; lock delay and the gesture thresholds are what is left to tune |
 
 ## Review log
 
@@ -462,4 +461,4 @@ the same build files as #226), #206 (which loss of attention pauses the game), #
 | 2026-12-27 | `c33f437` | Changes since `c2fd55e`: main menu and navigation (#146), T-spins (#150), save validation (#151), classic colors (#120), DataStore test fix (#133), PIT (#134), emulator slots (#131, #153), device guard (#163), config and ViewModel tests (#147, #148); open PRs #161, #162, #164 and the new feature issues #156 to #160, #165, #167 | Updated ADRs 0001, 0007, 0008, 0010, 0012, 0013; filed #168 and #169 (split from #141); amended #140, #141, #142, #33, #36, #39, #53, #157, #158 |
 | 2026-12-28 | `8642a6b` | Changes since `c33f437`: swipe rules (#162, #176, #179), pause releases inputs (#173), save checkpoints (#177), music (#164, #180), bigger board and full screen (#170), high scores screen (#178), double tap guard (#181), dip at a turn (#185), well pixel tests (#161), emulator slots (#175); the branches of #33, #34, #169 and #186 | Updated ADRs 0001, 0003, 0005, 0008, 0010, 0012; rewrote #142, #57, #53, #160, #114, #141; filed #189 (split from #53); amended #36, #49, #50, #158, #159 |
 | 2026-12-29 | `fa01021` | Changes since `8642a6b`: feedback seam (#183), launcher icon and splash screen (#191), signing leftovers (#193), Sprint, Zen and counters in the engine (#194, #196, #199), headphones during a call (#197), shared engine test helpers (#201), pause (#198), settings screen (#195), game over (#200); the branches of #142, #36, #114, #202, #57 and #159, merged in pairs as a trial | Updated ADRs 0001, 0007, 0010 and 0013; rewrote #49 (now in two parts) and #50 (now with the mode picker); amended #53, #141 and #160; filed #208 |
-| 2027-01-01 | `045011f` | Changes since `fa01021`: board resize (#203), records and app graph (#204), settings in the game (#210), line flash (#207), countdown (#216), taps at the end of a game (#215), Continue (#214), swipe sensitivity (#211), Sprint (#213, #221), sounds (#212), no recomposition per frame (#218), battery (#220), mode picker and Zen (#219), statistics (#222), daily challenge (#223), the name Airis (#225) | Rewrote sections 2 to 5, 7 and 10 to 12; added ADRs 0016 to 0020; updated ADRs 0001 to 0005, 0007 to 0009, 0014 and 0015; filed #226 and #227 |
+| 2027-01-01 | `045011f` | Changes since `fa01021`: board resize (#203), records and app graph (#204), settings in the game (#210), line flash (#207), countdown (#216), taps at the end of a game (#215), Continue (#214), swipe sensitivity (#211), Sprint (#213, #221), sounds (#212), no recomposition per frame (#218), battery (#220), mode picker and Zen (#219), statistics (#222), daily challenge (#223), the name Airis (#225) | Rewrote sections 2 to 5, 7 and 10 to 12; added ADRs 0016 to 0020; updated ADRs 0001 to 0004, 0007 to 0009, 0014 and 0015; filed #226 and #227 |

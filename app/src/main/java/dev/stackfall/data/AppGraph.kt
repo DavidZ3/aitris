@@ -15,12 +15,15 @@ class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::curr
     /** The user's settings. */
     val settings: SettingsRepository = SettingsRepository(dataStore)
 
+    /** The Sprint best times. */
+    val sprintTimes: SprintTimeStore = SprintTimesRepository(dataStore)
+
     /** The Marathon high score table. */
     val highScores: HighScoreStore = HighScoreRepository(dataStore)
 
     private val savedGames: SavedGameStore = SavedGameRepository(dataStore)
 
-    private val storedRecords = StoredGameRecords(highScores, savedGames, now)
+    private val storedRecords = StoredGameRecords(highScores, savedGames, sprintTimes, now)
 
     /** Where finished, paused and abandoned games are recorded. */
     val records: GameRecords = storedRecords

@@ -6,14 +6,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,7 +25,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -33,11 +36,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreRepository
 import dev.stackfall.data.HighScoreStore
+import dev.stackfall.data.SprintResult
+import dev.stackfall.data.SprintTimeStore
 import dev.stackfall.data.dataStore
 import dev.stackfall.ui.theme.DuskPalette
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.util.TimeZone
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -49,6 +51,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.TimeZone
 
 /**
  * The High scores screen on its own, with a fake store: the empty state, the rows, the date in the
@@ -65,6 +70,12 @@ class ScoresScreenTest {
         override val scores = MutableStateFlow(initial)
 
         override suspend fun submit(score: HighScore): Int? = error("the screen must not submit")
+    }
+
+    private class FakeSprintTimes(initial: List<SprintResult> = emptyList()) : SprintTimeStore {
+        override val times = MutableStateFlow(initial)
+
+        override suspend fun submit(result: SprintResult): Int? = error("the screen must not submit")
     }
 
     @Before
@@ -305,6 +316,167 @@ class ScoresScreenTest {
         assertEquals(DuskPalette.textMuted, styleOf("No scores yet").color)
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
         assertEquals(DuskPalette.background, pixels[1, 1])
+    }
+
+    /** Sorted neither by time nor by date, so any sorting of the screen's own shows. */
+    private fun threeTimes() = listOf(
+        SprintResult(elapsedMs = 61_230, epochMillis = epochAt(11, 30, 23)),
+        SprintResult(elapsedMs = 59_999, epochMillis = epochAt(1, 1, 0)),
+        SprintResult(elapsedMs = 600_000, epochMillis = epochAt(3, 5, 0)),
+    )
+
+    private fun tenTimes() = (1..10).map { SprintResult(elapsedMs = it * 61_000L, epochMillis = epochAt(6, it, 12)) }
+
+    private fun showTabs(
+        scores: HighScoreStore = FakeStore(threeScores()),
+        sprintTimes: SprintTimeStore = FakeSprintTimes(threeTimes()),
+    ) {
+        composeRule.setContent { ScoresScreen(onBack = {}, store = scores, sprintTimes = sprintTimes) }
+    }
+
+    private fun chooseTab(title: String) {
+        composeRule.onNodeWithText(title).performClick()
+    }
+
+    @Test
+    fun thereAreNoTabsWithoutSprintTimes() {
+        composeRule.setContent { ScoresScreen(onBack = {}, store = FakeStore(threeScores())) }
+
+        composeRule.onNodeWithText("Marathon").assertDoesNotExist()
+        composeRule.onNodeWithText("Sprint").assertDoesNotExist()
+    }
+
+    @Test
+    fun opensOnMarathonWithTheTabsUnderTheTitle() {
+        val sprintTimes = FakeSprintTimes(threeTimes())
+        showTabs(sprintTimes = sprintTimes)
+
+        composeRule.onNodeWithText("Marathon").assertIsSelected()
+        composeRule.onNodeWithText("Sprint").assertIsNotSelected()
+        composeRule.onNodeWithText("4200", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1:01.23", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals("only the chosen tab", 0, sprintTimes.times.subscriptionCount.value) }
+        val title = composeRule.onNodeWithText("High scores").fetchSemanticsNode().boundsInRoot
+        val tab = composeRule.onNodeWithText("Marathon").fetchSemanticsNode().boundsInRoot
+        val row = composeRule.onAllNodesWithTag(SCORE_ROW_TAG).fetchSemanticsNodes().first().boundsInRoot
+        assertTrue(title.bottom <= tab.top && tab.bottom <= row.top)
+    }
+
+    @Test
+    fun theSprintTabShowsPlaceTimeAndLocalDateInStoreOrder() {
+        showTabs()
+
+        chooseTab("Sprint")
+
+        composeRule.onNodeWithText("Sprint").assertIsSelected()
+        assertEquals(
+            listOf(
+                listOf("1.", "1:01.23", "2026-11-30"),
+                listOf("2.", "0:59.99", "2026-01-01"),
+                listOf("3.", "10:00.00", "2026-03-05"),
+            ),
+            rowTexts(),
+        )
+    }
+
+    @Test
+    fun anEmptySprintTableSaysNoTimesYet() {
+        showTabs(sprintTimes = FakeSprintTimes())
+
+        chooseTab("Sprint")
+
+        composeRule.onNodeWithText("No times yet").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(0)
+        assertEquals(DuskPalette.textMuted, styleOf("No times yet").color)
+    }
+
+    @Test
+    fun aSprintTableThatHasNotLoadedShowsNeitherRowsNorText() {
+        val emissions = MutableSharedFlow<List<SprintResult>>(replay = 1)
+        showTabs(
+            sprintTimes = object : SprintTimeStore {
+                override val times = emissions
+
+                override suspend fun submit(result: SprintResult): Int? = error("the screen must not submit")
+            },
+        )
+
+        chooseTab("Sprint")
+
+        composeRule.runOnIdle { assertEquals(1, emissions.subscriptionCount.value) }
+        composeRule.onNodeWithText("No times yet").assertDoesNotExist()
+        composeRule.onNodeWithText("No scores yet").assertDoesNotExist()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(0)
+
+        composeRule.runOnIdle { assertTrue(emissions.tryEmit(emptyList())) }
+        composeRule.onNodeWithText("No times yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun goingBackToMarathonShowsTheScoresAgain() {
+        showTabs()
+
+        chooseTab("Sprint")
+        chooseTab("Marathon")
+
+        composeRule.onNodeWithText("Marathon").assertIsSelected()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(3)
+        composeRule.onNodeWithText("4200", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1:01.23", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theChosenTabIsKeptWhenTheScreenIsRestored() {
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            ScoresScreen(onBack = {}, store = FakeStore(threeScores()), sprintTimes = FakeSprintTimes(threeTimes()))
+        }
+        chooseTab("Sprint")
+
+        tester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Sprint").assertIsSelected()
+        composeRule.onNodeWithText("1:01.23", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun tenRowsAndTheTabsFitAt384By700Dp() {
+        composeRule.setContent {
+            Box(Modifier.size(width = 384.dp, height = 700.dp)) {
+                ScoresScreen(onBack = {}, store = FakeStore(tenScores()), sprintTimes = FakeSprintTimes(tenTimes()))
+            }
+        }
+
+        for (tab in listOf("Marathon", "Sprint")) {
+            chooseTab(tab)
+
+            composeRule.onNodeWithText("Marathon").assertIsDisplayed()
+            composeRule.onNodeWithText("Sprint").assertIsDisplayed()
+            val rows = composeRule.onAllNodesWithTag(SCORE_ROW_TAG)
+            rows.assertCountEquals(10)
+            for (index in 0 until 10) rows[index].assertIsDisplayed()
+            composeRule.onNodeWithText("Back").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun doubleFontScaleStillShowsTheTabsSprintRowsAndBack() {
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                Box(Modifier.size(width = 384.dp, height = 700.dp)) {
+                    ScoresScreen(onBack = {}, store = FakeStore(), sprintTimes = FakeSprintTimes(tenTimes()))
+                }
+            }
+        }
+
+        chooseTab("Sprint")
+
+        composeRule.onNodeWithText("Marathon").assertIsDisplayed()
+        composeRule.onNodeWithText("Sprint").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG)[0].assertIsDisplayed()
+        composeRule.onNodeWithText("Back").assertIsDisplayed()
+        listOf("1.", "1:01.00", "2026-06-01").forEach { assertEquals("lines of $it", 1, layoutOf(cell(it)).lineCount) }
     }
 
     /** Without a store argument the screen reads the app's own DataStore. */

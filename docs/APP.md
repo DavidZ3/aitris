@@ -20,11 +20,12 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
 | Package | Contents |
 |---|---|
 | `dev.stackfall` | `MainActivity` |
+| `dev.stackfall.ui` | `TimeText.kt` (`timeText`, section 6) |
 | `dev.stackfall.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
-| `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `newGameConfig` |
-| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt` |
+| `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
+| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.stackfall.feedback` | `Haptics`, `SoundEffects`, `Music` |
-| `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph` |
+| `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `SprintTimeStore`, `SprintTimesRepository` |
 | `dev.stackfall.nav` | `StackfallNavHost`, `Routes` |
 | `dev.stackfall.ui.menu`, `.ui.scores`, `.ui.settings` | One screen each; `ui.menu` also holds `ModePicker` |
 
@@ -120,10 +121,12 @@ interface GameRecords {                          // data/GameRecords.kt; NoGameR
 sealed interface GameOverSummary {
     data object None : GameOverSummary           // nothing to add, or not known yet
     data class Score(val rank: Int?) : GameOverSummary   // Marathon; rank null: not in the table
+    data class SprintPlace(val place: Int?) : GameOverSummary   // Sprint that reached its goal; null: not in the table
 }
 ```
 
-`GameOverOverlay` shows "New high score! #n" only for a `Score` with a rank.
+`GameOverOverlay` shows "New high score! #n" only for a `Score` with a rank, and "New best time! #n"
+only for a `SprintPlace` with a place (section 6).
 
 `withFrameNanos` needs a frame clock, so the loop is launched from the composable:
 `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }` inside `GameScreen`
@@ -250,6 +253,21 @@ timeout after "Restart" from the pause overlay and after "Play again", so the se
 a double tap does not rotate the piece. `ON_STOP` pauses too, because a screen that is
 still opening has not resumed and so gets no `ON_PAUSE`.
 
+`GameOverOverlay` shows four texts above the buttons: title (28.sp, `text`), result (40.sp, `accent`),
+detail (`textMuted`) and, when there is one, a note (18.sp, `accent`). `gameOverText(snapshot, summary)`
+(`game/GameOverText.kt`) builds them. All but the note come from the snapshot (`mode`, `gameOverReason`),
+so they are right before the records have answered, and when the write fails.
+
+| Game | title | result | detail | note |
+|---|---|---|---|---|
+| Marathon, and Zen (which never gets here) | `Game over` | `12345` | `Level 4  ·  31 lines` | `New high score! #3` for `Score(3)` |
+| Sprint, `GOAL_REACHED` | `Sprint complete` | `1:01.23` | `40 lines` | `New best time! #1` for `SprintPlace(1)` |
+| Sprint, any other reason | `Game over` | `27 lines` | `Goal not reached` | none |
+
+A time is written by `timeText(ms)` (`ui/TimeText.kt`) as `m:ss.cc`: minutes without a leading zero
+and without an upper limit, hundredths cut off, not rounded. It does not use `String.format`, which
+follows the phone's language.
+
 Resume countdown (#159, `game/ResumeCountdown.kt`): "Resume" hides the pause overlay and shows "3",
 "2", "1" for `COUNTDOWN_STEP_MS` (600 ms) each, centered over the well (72.sp, `palette.text`,
 testTag `"countdown"`; nothing else is drawn over the board, hold or next pieces). After "1" the
@@ -275,7 +293,10 @@ on-screen control buttons and no control-scheme setting.
 imports, so it is unit-tested on the JVM.
 
 ```kotlin
-class GestureController(private val widthPx: Float, private val cellWidthPx: Float, private val density: Float) {
+class GestureController internal constructor(
+    private val widthPx: Float, private val cellWidthPx: Float, private val density: Float,
+    private val thresholds: GestureThresholds = GestureThresholds(),
+) {
     fun onDown(x: Float, y: Float, timeMs: Long): List<Input>
     fun onMove(x: Float, y: Float, timeMs: Long): List<Input>
     fun onUp(x: Float, y: Float, timeMs: Long): List<Input>
@@ -302,6 +323,34 @@ Constants (dp values are converted with `px = dp * density`):
 | AXIS_SWITCH_DP | 28 |
 | AXIS_SWITCH_RATIO | 2.0 |
 | HEADING_DISTANCE_DP | 10 |
+
+**Sensitivity (#158).** The setting "Swipe sensitivity" is
+`enum class SwipeSensitivity(val stepFactor: Float, val swipeFactor: Float)` with
+`LOW(1.3f, 1.3f)`, `NORMAL(1f, 1f)` and `HIGH(0.75f, 1f)`. The table above is NORMAL. Six values
+say how far or how fast a swipe has to be. `stepFactor` multiplies the two distances of a sideways
+step, `swipeFactor` the other four. They are the defaults of `GestureThresholds`, and
+`scaledBy(sensitivity)` is the only place where they are multiplied:
+
+| Name | LOW | NORMAL | HIGH |
+|---|---|---|---|
+| FIRST_STEP_CELLS | 0.52 | 0.4 | 0.3 |
+| STEP_CELLS | 0.975 | 0.75 | 0.5625 |
+| SOFT_DROP_START_DP | 26 | 20 | 20 |
+| HOLD_DISTANCE_DP | 41.6 | 32 | 32 |
+| FLICK_MIN_DISTANCE_DP | 36.4 | 28 | 28 |
+| FLICK_MIN_VELOCITY_DP_PER_S | 390 | 300 | 300 |
+
+HIGH shortens the steps only. Shorter holds and flicks fired on movements that were not meant as
+one, and an accidental hold costs more than a repeated swipe (ADR 0006).
+
+No level changes any other constant. TOUCH_SLOP_DP, TAP_MAX_MS, VELOCITY_MIN_SPAN_MS and
+SOFT_DROP_COMMIT_MS tell taps from swipes and slow drops from hard drops. SIDEWAYS_PER_UP,
+SIDEWAYS_PER_DOWN, AXIS_SWITCH_RATIO and HEADING_DISTANCE_DP describe a direction. AXIS_SWITCH_DP
+stays at 28 because it has to be longer than the dip of a thumb that turns round (ADR 0006). At
+HIGH the slop, not the first step, decides where a first step happens when a cell is narrower than
+33.3 dp.
+
+`GestureController` takes the `GestureThresholds`. `gameGestures` takes the level.
 
 Screen coordinates: x grows right, **y grows down** (Android convention).
 
@@ -399,11 +448,13 @@ rule) is what separates a slow drop from a hard drop; the speed test only filter
 A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
 `GestureModifier.kt` provides
-`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit): Modifier`, a modifier
+`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit, sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL): Modifier`, a modifier
 node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it reads
 `cellWidthPx()` and creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`,
 but only if `size.width >= 10` and the cell width is `>= 1f`; otherwise it ignores that gesture
-(consumes nothing). The gesture keeps that cell width until it ends; the next one reads it again.
+(consumes nothing). The gesture keeps that cell width, and the thresholds of the sensitivity set at
+that moment, until it ends; the next one reads both again. A change of the setting neither ends nor
+changes a running gesture.
 It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
 For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
 (position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
@@ -430,16 +481,24 @@ Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`)
 
 ## 9. Feedback (haptics and sound)
 
-The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards each event to
-`Haptics` and `SoundEffects`, each of which checks its own enabled flag.
+The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards each event to one
+`DeviceFeedback`, which drives `Haptics`, `SoundEffects` and `Music`, each with its own setting.
 
 - `Haptics(view: View)`: `PieceLocked` -> `HapticFeedbackConstants.CLOCK_TICK`;
   `LinesCleared` -> `CONFIRM` on API 30+, else `VIRTUAL_KEY`; `GameOver` -> `LONG_PRESS`.
   Uses `view.performHapticFeedback(...)`.
 - `SoundEffects(context)`: one `SoundPool` (max 4 streams, `USAGE_GAME`), WAV files in
   `app/src/main/res/raw/`: `sfx_move`, `sfx_rotate`, `sfx_lock`, `sfx_hold`, `sfx_clear`,
-  `sfx_clear4`, `sfx_levelup`, `sfx_gameover`. `LinesCleared` with 4 rows plays `sfx_clear4`,
-  otherwise `sfx_clear`. `release()` is called when the game screen leaves.
+  `sfx_clear4`, `sfx_levelup`, `sfx_gameover`. `Moved` -> `sfx_move`; `Rotated` -> `sfx_rotate`;
+  `PieceLocked` -> `sfx_lock`; `Held` -> `sfx_hold`; `LinesCleared` with 4 rows -> `sfx_clear4`,
+  otherwise `sfx_clear`; `LevelUp` -> `sfx_levelup`; `GameOver` -> `sfx_gameover`, except that reaching
+  the Sprint goal is a win and plays `sfx_levelup`. Everything else is silent, soft drop included.
+  It never asks for the audio focus. `release()` is called when the game screen leaves.
+- **Which effects are heard.** One action makes one sound. When several fall together (a lock or a
+  hold and what it brings), the first of these that applies plays: game over, four rows, level up,
+  one to three rows, lock or hold. Moves are heard at most every 80 ms.
+- **When effects are heard.** Only while the screen is resumed and the game is not paused. A pause,
+  leaving the foreground during a game, turning Sound off and a new game cut off what is still playing.
 - `Music(context)`: one looping `MediaPlayer` playing `R.raw.music_level1` (OGG Vorbis,
   `USAGE_GAME`, `CONTENT_TYPE_MUSIC`, volume 0.5). It plays only while the music setting is on,
   the game phase is `PLAYING` and the screen is at least `RESUMED`; otherwise it is paused (and
@@ -448,6 +507,9 @@ The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards e
   `AudioManager.isMusicActive`, and while another app is playing it stays silent until the next
   moment that would start the track (no polling). Its own track can still read as active just
   after it stopped, so a check within 1 s of that is repeated once when the second is over.
+  Our sound effects read as active too. Within 0.5 s of the end of one, or of its being cut off,
+  the check is repeated every 50 ms until it reads quiet or that time is over. While the music
+  waits for our own sound in either way, new effects are held back, so that the wait ends.
   While the app holds the audio focus (also during a temporary loss, such as a phone call),
   `ACTION_AUDIO_BECOMING_NOISY` (headphones unplugged) pauses the track; the game goes on, and the
   music stays off until the next moment that would start it anyway.
@@ -466,8 +528,10 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `sound` | Boolean | true | SettingsRepository |
 | `music` | Boolean | true | SettingsRepository |
 | `ghost` | Boolean | true | SettingsRepository |
+| `swipe_sensitivity` | String (name of a `SwipeSensitivity`, section 8) | `NORMAL` | SettingsRepository |
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
+| `sprint_times` | String (JSON list of `SprintResult`) | `[]` | SprintTimesRepository |
 
 JSON uses `kotlinx.serialization` (`Json { ignoreUnknownKeys = true }`).
 
@@ -477,14 +541,24 @@ fall back to that key's default. A read failure of the whole file (`IOException`
 empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
 in `DataStore.kt`), so that values can be stored again.
 
+`SprintTimesRepository` reads and writes its key through `JsonPreference` (`data/JsonPreference.kt`), a
+helper for one JSON value: it follows the rules above, and `update` writes nothing when the new value
+equals the old one.
+
+`SprintTimeStore` holds the ten best times of Sprints that reached their goal, ordered by `elapsedMs`,
+then `epochMillis`, then the entry that was there first. Times are compared in milliseconds, although
+the screen shows hundredths. `submit` returns the 1-based place, or null.
+
 `saved_game` is read and written through `SavedGameStore` (`data/SavedGameStore.kt`), which
 `SavedGameRepository` implements. There is one saved game, whatever its mode.
 
-Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, now)`
+Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, sprintTimes, now)`
 (`data/StoredGameRecords.kt`), the `GameRecords` of the app:
 
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
-  `Score(rank)`; `SPRINT` and `ZEN` record nothing and return `None`.
+  `Score(rank)`. `SPRINT` with `GOAL_REACHED` submits `SprintResult(elapsedMs, now())` and returns
+  `SprintPlace(place)`; with any other reason it records nothing and returns `None`. `ZEN` records
+  nothing and returns `None`.
 - `onPaused` saves the game and `onAbandoned` removes the saved one. `onGameOver` removes it too,
   in every mode, after the record, also when writing the record failed. These are two writes: if
   the process dies between them, or the removal fails, the finished game is still offered by
@@ -493,9 +567,15 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
 - An `IOException` from a store (a full disk, for example) loses that write; a lost score gives
   `None`. Other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `settings`, `highScores` and `records`, and reads the saved game
+`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes` and `records`, and reads the saved game
 with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
 menu does not offer a game that has just ended and "Continue" does not load an older state.
+
+`ScoresScreen(onBack, store, sprintTimes)` shows the high score table. When `sprintTimes` is given (not
+yet by the app), a `PrimaryTabRow` under the title has the tabs "Marathon" and "Sprint". It opens on
+Marathon, the choice survives recreation, and only the chosen tab is composed. A Sprint row is place,
+time (`timeText`) and local date; an empty table says "No times yet". Until a store has emitted,
+neither its rows nor its empty text are shown.
 
 ## 11. Navigation
 

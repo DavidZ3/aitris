@@ -32,12 +32,12 @@ fun DrawScope.drawBlock(left: Float, top: Float, size: Float, color: Color) {
 
 /**
  * Draws the landing ghost of a piece as an outline in the same rounded shape as [drawBlock].
- * See APP.md section 4.
+ * [color] is drawn as it is: the see-through ghost colour of the palette. See APP.md section 4.
  */
 fun DrawScope.drawGhost(left: Float, top: Float, size: Float, color: Color) {
     val body = blockRect(left, top, size)
     drawRoundRect(
-        color = color.copy(alpha = GHOST_ALPHA),
+        color = color,
         topLeft = body.topLeft,
         size = body.size,
         cornerRadius = CornerRadius(BLOCK_CORNER * size),
@@ -65,4 +65,3 @@ internal const val BLOCK_CORNER = 0.18f
 internal const val HIGHLIGHT_HEIGHT = 0.35f
 internal const val HIGHLIGHT_ALPHA = 0.18f
 internal const val GHOST_STROKE = 0.08f
-internal const val GHOST_ALPHA = 0.5f

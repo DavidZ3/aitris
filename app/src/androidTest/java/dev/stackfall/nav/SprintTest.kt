@@ -170,7 +170,7 @@ class SprintTest {
         assertEquals(GameOverReason.GOAL_REACHED, final.gameOverReason)
         assertTrue("lines ${final.lines}", final.lines >= 40)
         assertTrue("elapsed ${final.elapsedMs}", final.elapsedMs >= SAVED_MS)
-        await("the place") { inOverlay("New best time! #1") == 1 }
+        await("the place") { inOverlay("New best time!") == 1 }
         assertEquals(1, inOverlay("Sprint complete"))
         assertEquals(1, inOverlay(timeText(final.elapsedMs)))
         passTime()

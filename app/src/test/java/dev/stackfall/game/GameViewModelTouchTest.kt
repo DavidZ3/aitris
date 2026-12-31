@@ -417,13 +417,14 @@ class GameViewModelTouchTest {
         run(100)
         assertEquals(1, snapshot.stats.pieces)
 
+        run(200) // From here on only the gesture holds a second slow drop back, not the guard.
         for (i in 1..3) {
-            feed(finger.onMove(100f + 60f * i, 330f + 40f * i, 100L + 20 * i))
+            feed(finger.onMove(100f + 60f * i, 330f + 40f * i, 300L + 20 * i))
             run(20)
         }
         run(240)
         assertEquals(O_SPAWN, snapshot.active)
-        feed(finger.onUp(280f, 450f, 170))
+        feed(finger.onUp(280f, 450f, 600))
         run(1)
         assertEquals(O_SPAWN, snapshot.active)
         assertEquals(1, snapshot.stats.pieces)

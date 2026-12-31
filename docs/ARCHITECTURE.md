@@ -1,6 +1,6 @@
 # Architecture
 
-How Airis (repository, Gradle project and package name: Stackfall) is built, described from the code
+How AiTris (repository, Gradle project and package name: Stackfall) is built, described from the code
 as it is. The specs say what the code must do: [ENGINE.md](ENGINE.md) (game rules) and
 [APP.md](APP.md) (Android app). This document says how the pieces fit together and why. The
 reasons behind individual choices are recorded as decision records in [adr/](adr/README.md).

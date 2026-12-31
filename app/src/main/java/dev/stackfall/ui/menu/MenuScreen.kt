@@ -82,7 +82,7 @@ private fun MenuButtons(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("Airis", color = DuskPalette.accent, fontSize = 40.sp)
+        Text("AiTris", color = DuskPalette.accent, fontSize = 40.sp)
         Spacer(Modifier.height(32.dp))
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

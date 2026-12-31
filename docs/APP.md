@@ -4,7 +4,7 @@ Single source of truth for the Android app module `:app`. Issues refer to sectio
 number ("APP.md section 5"). If an issue and this document disagree, stop and ask.
 Game rules live in `:engine` and are specified in [ENGINE.md](ENGINE.md).
 
-The game is named **Airis** (app label, menu title, text shown to the player). The repository, the
+The game is named **AiTris** (app label, menu title, text shown to the player). The repository, the
 Gradle modules, the package `dev.stackfall`, the applicationId and all code identifiers keep the
 name Stackfall.
 
@@ -733,7 +733,7 @@ if a game is saved. This holds for both game routes, whether the game was paused
 - JVM unit tests (`./gradlew :app:testDebugUnitTest`) use `kotlin.test` annotations and
   assertions (`import kotlin.test.Test`), backed by JUnit 4.
 - Instrumented tests (`./gradlew :app:connectedDebugAndroidTest`) need a running emulator and its serial in `ANDROID_SERIAL` (a Gradle guard rejects real devices);
-  see README. Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
+  see [DEVELOPMENT.md](DEVELOPMENT.md#running-on-the-emulator). Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
   tests of one composable in isolation (the HUD, a preview) use `createComposeRule()`.
   Exception: a test that needs the `NavHostController` (navigation tests) or the game ViewModel
   (which is scoped to its navigation back-stack entry) hosts `StackfallNavHost(navController)` in a

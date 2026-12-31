@@ -30,17 +30,15 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.PLAYFIELD_TAG
+import dev.stackfall.RecordingFeedback
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.awaitFullScreen
 import dev.stackfall.awaitSystemBars
-import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
-import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.game.GESTURE_AREA_TAG
 import dev.stackfall.game.GameScreen
 import dev.stackfall.game.GameViewModel
@@ -342,7 +340,7 @@ class GestureModifierTest {
         val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) })
         val dialog = composeRule.runOnUiThread { Dialog(activity).apply { show() } }
         composeRule.waitUntil(TIMEOUT_MS) { composeRule.runOnUiThread { !activity.hasWindowFocus() } }
-        composeRule.setContent { GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = { SilentFeedback }) }
+        composeRule.setContent { GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = { RecordingFeedback() }) }
         composeRule.advanceFramesUntil("a game") { state(viewModel).status == GameStatus.PLAYING }
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
         composeRule.awaitSystemBars(activity, visible = true)
@@ -521,16 +519,6 @@ class GestureModifierTest {
 
     private fun lefts(count: Int): List<Input> =
         List(count) { listOf(Input.MoveLeftPressed, Input.MoveLeftReleased) }.flatten()
-
-    private object SilentFeedback : GameFeedback {
-        override fun apply(settings: GameSettings) = Unit
-
-        override fun onEvent(event: GameEvent) = Unit
-
-        override fun update(status: GameStatus, resumed: Boolean) = Unit
-
-        override fun release() = Unit
-    }
 
     private companion object {
         const val BOX_TAG = "gestureBox"

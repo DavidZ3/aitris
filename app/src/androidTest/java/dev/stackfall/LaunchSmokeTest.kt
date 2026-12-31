@@ -22,7 +22,7 @@ class LaunchSmokeTest {
 
     @Test
     fun menuThenPlay() {
-        composeRule.onNodeWithText("Airis").assertExists()
+        composeRule.onNodeWithText("AiTris").assertExists()
         assertTrue("the playfield must not show before Play is clicked", !composeRule.isPlayfieldShown())
 
         composeRule.startGameFromMenu()

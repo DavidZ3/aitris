@@ -587,9 +587,11 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
   separate writes: if the process dies between them, or the removal fails, the finished game is still
   offered by "Continue", as of its last pause, and can be recorded a second time. A score is never lost
   this way.
-- `onAbandoned` loads the stored game. If its mode is `ZEN`, it records `Game.restore(saved).snapshot()`:
-  a Zen game never ends by itself, so it counts when it is abandoned. An abandoned Marathon or Sprint
-  game does not count. Then it removes the saved game, also when the statistics cannot be written.
+- `onAbandoned` loads the stored game. If its mode is `ZEN` and a piece has been placed in it, it records
+  `Game.restore(saved).snapshot()`: a Zen game never ends by itself, so it counts when it is abandoned. A
+  Zen game without a placed piece does not count, and neither does an abandoned Marathon or Sprint game.
+  Then it removes the saved game, also when the statistics cannot be written. If that removal fails, or the
+  process dies between the two writes, the same Zen game can rarely be counted twice. This is accepted.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
 - Each write catches `IOException` (a full disk, for example) by itself, so one failing store does not
   stop the others. A failed score or time gives `None`; other exceptions propagate.

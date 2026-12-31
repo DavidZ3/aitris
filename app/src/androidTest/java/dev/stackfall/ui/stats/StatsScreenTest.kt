@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -82,6 +83,8 @@ class StatsScreenTest {
         return layouts.first()
     }
 
+    private fun boundsOf(text: String): Rect = composeRule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+
     private fun right(node: SemanticsNode): Float = node.positionInRoot.x + node.size.width
 
     /**
@@ -139,9 +142,14 @@ class StatsScreenTest {
         composeRule.onAllNodesWithTag(STATS_ROW_TAG).assertCountEquals(0)
         composeRule.onNodeWithText("Statistics").assertIsDisplayed()
         composeRule.onNodeWithText("Back").assertIsDisplayed()
+        val title = boundsOf("Statistics")
+        val back = boundsOf("Back")
 
         composeRule.runOnIdle { assertTrue(emissions.tryEmit(allDifferent)) }
         composeRule.onAllNodesWithTag(STATS_ROW_TAG).assertCountEquals(11)
+        // Nothing moves when the rows arrive.
+        assertEquals("title", title, boundsOf("Statistics"))
+        assertEquals("Back", back, boundsOf("Back"))
     }
 
     @Test

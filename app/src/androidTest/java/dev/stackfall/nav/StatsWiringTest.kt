@@ -100,9 +100,9 @@ class StatsWiringTest {
 
         open("Statistics", Routes.STATS)
 
-        await("the rows") { rowTexts().isNotEmpty() }
-        val rows = rowTexts().associate { (label, value) -> label to value }
-        assertEquals("1", rows["Games played"])
+        // The all-zero rows can be shown before the game has been written.
+        await("the game on the screen") { rows()["Games played"] == "1" }
+        val rows = rows()
         assertEquals(final.score.toString(), rows["Total score"])
         assertEquals(final.score.toString(), rows["Best score"])
         assertEquals(final.stats.pieces.toString(), rows["Pieces"])
@@ -160,8 +160,9 @@ class StatsWiringTest {
         pause()
         quitToMenu()
 
+        // The new Zen game has no piece placed, so the Marathon that replaces it does not count it.
         play("Marathon")
-        await("the empty Zen game in the statistics") { stats().gamesPlayed == 2 }
+        assertEquals(1, stats().gamesPlayed)
         drop(Routes.GAME, pieces = 2)
         pause()
         composeRule.onNodeWithText("Restart").performClick()
@@ -171,7 +172,7 @@ class StatsWiringTest {
         pause()
         quitToMenu()
 
-        assertEquals(2, stats().gamesPlayed)
+        assertEquals(1, stats().gamesPlayed)
         assertEquals(2, stats().totalPieces)
     }
 
@@ -182,6 +183,8 @@ class StatsWiringTest {
             graph.stats.stats.first()
         }
     }
+
+    private fun rows(): Map<String, String> = rowTexts().associate { (label, value) -> label to value }
 
     private fun rowTexts(): List<List<String>> =
         composeRule.onAllNodesWithTag(STATS_ROW_TAG).fetchSemanticsNodes().map { node ->

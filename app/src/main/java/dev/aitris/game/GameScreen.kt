@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.aitris.data.GameSettings
@@ -48,6 +49,7 @@ import dev.aitris.feedback.GameFeedback
 import dev.aitris.input.gameGestures
 import dev.aitris.ui.theme.DuskPalette
 import dev.aitris.ui.theme.Palette
+import dev.aitris.ui.whenResumed
 import kotlinx.coroutines.delay
 
 /**
@@ -109,7 +111,9 @@ fun GameScreen(
     // Set by "Restart" and "Play again", whose buttons lie over the board.
     val restarted = remember { mutableStateOf(false) }
     val boardTakesTouches = rememberBoardTakesTouches(status, restarted)
-    val restart = {
+    // The pause and game over screens still take taps while the screen fades out.
+    val owner = LocalLifecycleOwner.current
+    val restart = owner.whenResumed {
         countdown.cancel()
         restarted.value = true
         viewModel.restart()
@@ -203,7 +207,7 @@ fun GameScreen(
         if (status == GameStatus.PAUSED && countdown.number == null) {
             PauseOverlay(
                 palette = palette,
-                onResume = countdown::start,
+                onResume = owner.whenResumed(countdown::start),
                 onRestart = restart,
                 onQuit = onQuit,
             )

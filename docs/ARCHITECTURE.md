@@ -87,12 +87,12 @@ Sources under `app/src/main/java/dev/aitris/`.
 | Package | Files | Role |
 |---|---|---|
 | `dev.aitris` | `MainActivity.kt` | Single activity; `setContent { AiTrisTheme { AiTrisNavHost() } }`. The home screen icon starts it through the alias `dev.stackfall.MainActivity` in the manifest, which never changes: home screens remember an icon by that name |
-| `dev.aitris.nav` | `AiTrisNavHost.kt`, `Routes.kt`, `GameRouteViewModel.kt`, `ResumedOnly.kt` | Navigation graph with six string routes, starting on the menu. It takes the `AppGraph`, hands its members to the screens, and builds the `GameViewModel`. `GameRouteViewModel` loads the saved game once and notices a game lost with the process (ADR 0020). `whenResumed` ignores the second tap of a double tap (#172) |
+| `dev.aitris.nav` | `AiTrisNavHost.kt`, `Routes.kt`, `GameRouteViewModel.kt` | Navigation graph with six string routes, starting on the menu. It takes the `AppGraph`, hands its members to the screens, and builds the `GameViewModel`. `GameRouteViewModel` loads the saved game once and notices a game lost with the process (ADR 0020). `ui.whenResumed` ignores the second tap of a double tap (#172) |
 | `dev.aitris.ui.menu` | `MenuScreen.kt`, `ModePicker.kt` | Continue, Play, High scores, Statistics, Settings; the picker for the four modes, a cover over the menu |
 | `dev.aitris.ui.scores` | `ScoresScreen.kt` | Three tabs: Marathon, Sprint, Daily, each over its own store |
 | `dev.aitris.ui.stats` | `StatsScreen.kt` | The lifetime totals |
 | `dev.aitris.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece and swipe sensitivity, saved at once |
-| `dev.aitris.ui` | `TimeText.kt`, `LinesText.kt` | Times and line counts as text, for the HUD, the result and the tables |
+| `dev.aitris.ui` | `TimeText.kt`, `LinesText.kt`, `ResumedOnly.kt` | Times and line counts as text, for the HUD, the result and the tables; `whenResumed`, the guard for the buttons of a screen that is being left |
 | `dev.aitris.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors, and the ghost colors worked out from them once |
 | `dev.aitris.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; leaves out drops meant for a piece that has locked (section 3.1); mode and seed of the next game |
 | | `GameScreen.kt`, `TopBar.kt`, `Hud.kt`, `HideSystemBars.kt` | Layout and wiring of the one game screen, full screen during play |
@@ -117,7 +117,7 @@ Sources under `app/src/main/java/dev/aitris/`.
      (`GameEvent`, `GameSnapshot`, `SavedGame`) and Android services (`Context`, `DataStore`). `feedback` also
      takes `data.GameSettings`, and `data` takes `input.SwipeSensitivity`, because that is what the setting holds.
    - `game` is the composition layer of the game: it may use `input`, `feedback`, `data`, `ui.theme` and
-     the texts in `ui`. From `data` it takes values and `GameRecords`, no repository.
+     the texts and `whenResumed` in `ui`. From `data` it takes values and `GameRecords`, no repository.
    - `nav` sits above `game` and the `ui.*` screens, and passes them callbacks and stores; no screen sees the
      `NavController` or the `AppGraph`.
    - The `ui.*` screens do not depend on each other or on `game`.
@@ -447,7 +447,6 @@ Notes:
 | Instrumented tests only run locally on shared emulators; CI compiles them but cannot catch a UI regression. They hold what the owner cares about most: gestures in the real screen, drawing, pausing, Continue | `ci.yml` | Accepted (ADR 0013). A run of the full suite on the merged `main` before an APK goes to the owner is what covers it |
 | `GameScreen` is where everything on the game screen meets, so most app issues edit it. It is wiring: what can be tested alone is outside (`ResumeCountdown`, `GameOverText`, `TopBar`, `GameFeedback`). The order of its effects matters (settings before the music, `game/GameScreen.kt`) and is pinned by `GameScreenFeedbackTest` | `game/GameScreen.kt` | No split planned |
 | The end of a game is several writes, not one. A process that dies between them can count a game twice if it was ever paused, and leaves it out of the statistics if it was not. The result is written first, so it is not lost in between | `data/StoredGameRecords.kt` | Accepted (ADR 0018) |
-| The buttons of the pause overlay are not guarded while the screen fades out after "Quit to menu"; only leaving is (`whenResumed`). A tap on "Restart" in that moment would give up the saved game. Reproduced by a test | `nav/AiTrisNavHost.kt`, `game/GameScreen.kt` | #246 |
 | Save/restore is kept complete by hand: new `Game` state and new `GameConfig` fields must be added in several places (ENGINE.md section 15, "State checklist"). `restoreAtManyCheckpointsContinuesIdentically` compares private state by reflection at 684 save points, so a forgotten field fails if the scripts change it | `engine/Game.kt`, `data/SavedGameRepository.kt` | Accepted (#140) |
 | Events emitted with no collector are dropped (`MutableSharedFlow` without replay). `start()` runs in a different `LaunchedEffect` than the collector, so the first `Spawned` can be lost. Harmless for feedback; what must see every event (the records) is in the ViewModel | `GameViewModel.kt`, `GameScreen.kt` | ADR 0007 |
 | Inputs are quantized to frame boundaries (section 3) | `GameViewModel.advanceFrame` | Accepted (ADR 0002) |
@@ -500,7 +499,7 @@ attention pauses the game).
 | Spec says | Code at `a81ed2c` | Status |
 |---|---|---|
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
-| APP.md 1 lists what each package contains | 13 files are missing there: `DropGuard`, `TopBar`, `HideSystemBars`, `LineFlash`, `ResumeCountdown` (`game`); `GameFeedback`, `SoundPlayer`, `EffectPicker` (`feedback`); `DailyScore`, `DailyScoreRepository` (`data`); `GameRouteViewModel`, `ResumedOnly` (`nav`); `LinesText` (`ui`). Section 2.2 above is complete | Gap in the list only |
+| APP.md 1 lists what each package contains | 13 files are missing there: `DropGuard`, `TopBar`, `HideSystemBars`, `LineFlash`, `ResumeCountdown` (`game`); `GameFeedback`, `SoundPlayer`, `EffectPicker` (`feedback`); `DailyScore`, `DailyScoreRepository` (`data`); `GameRouteViewModel` (`nav`); `LinesText`, `ResumedOnly` (`ui`). Section 2.2 above is complete | Gap in the list only |
 
 ## Review log
 

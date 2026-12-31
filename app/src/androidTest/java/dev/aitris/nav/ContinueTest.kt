@@ -98,6 +98,7 @@ class ContinueTest {
         var readGate = CompletableDeferred(Unit)
         var writeGate = CompletableDeferred(Unit)
         var heldWrites = 0
+        var writes = 0
 
         override val data: Flow<Preferences> = flow {
             readGate.await()
@@ -105,6 +106,7 @@ class ContinueTest {
         }
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            writes++
             if (!writeGate.isCompleted) heldWrites++
             writeGate.await()
             return delegate.updateData(transform)
@@ -238,31 +240,34 @@ class ContinueTest {
     @Test
     fun restartTappedWhileAQuitGameFadesOutKeepsTheSavedGame() {
         launchApp()
-        val game = playAndStartToQuit()
-        val saved = stored()
+        val quit = playAndStartToQuit()
 
         composeRule.onNodeWithText("Restart").performClick()
 
-        awaitMenu()
-        passTime()
-        assertEquals(saved, stored())
-        assertEquals(GameStatus.PAUSED, composeRule.runOnUiThread { game.state.value.status })
-        assertEquals(1, count("Continue"))
+        assertQuitGameKept(quit)
     }
 
     @Test
     fun resumeTappedWhileAQuitGameFadesOutStartsNoCountdown() {
         launchApp()
-        playAndStartToQuit()
-        val saved = stored()
+        val quit = playAndStartToQuit()
 
         composeRule.onNodeWithText("Resume").performClick()
         composeRule.mainClock.advanceTimeByFrame()
 
         // The countdown would take the overlay away.
         composeRule.onNodeWithText("Resume").assertExists()
-        awaitMenu()
-        assertEquals(saved, stored())
+        assertQuitGameKept(quit)
+    }
+
+    @Test
+    fun quitTappedAgainWhileAQuitGameFadesOutLeavesOnce() {
+        launchApp()
+        val quit = playAndStartToQuit()
+
+        composeRule.onNodeWithText("Quit to menu").performClick()
+
+        assertQuitGameKept(quit)
     }
 
     @Test
@@ -278,6 +283,8 @@ class ContinueTest {
 
         awaitMenu()
         assertEquals(GameStatus.GAME_OVER, composeRule.runOnUiThread { game.state.value.status })
+        assertNoContinueAfterAWhile()
+        assertNull(stored())
     }
 
     @Test
@@ -482,22 +489,42 @@ class ContinueTest {
         pause()
         quitToMenu()
     }
+
+    /** A game on its way to the menu, and what it looked like and had stored when it was quit. */
+    private class QuitGame(val game: GameViewModel, val snapshot: GameSnapshot, val saved: SavedGame, val writes: Int)
+
     /**
      * Plays, pauses and taps "Quit to menu", and returns while the pause screen is still fading out.
-     * The game is returned because its back stack entry can no longer be asked for.
+     * [QuitGame.writes] counts the writes to the store before the pause.
      */
-    private fun playAndStartToQuit(): GameViewModel {
+    private fun playAndStartToQuit(): QuitGame {
         play()
         dropOnce()
+        val writes = store.writes
         pause()
         await("the saved game") { stored() != null }
+        // The back stack entry can no longer be asked for once it is left.
         val game = viewModel(Routes.GAME)
+        val quit = QuitGame(game, snapshot(Routes.GAME), stored()!!, writes)
         composeRule.onNodeWithText("Quit to menu").performClick()
         composeRule.mainClock.advanceTimeBy(INTO_THE_FADE_MS)
         assertEquals(Routes.MENU, currentRoute())
-        return game
+        return quit
     }
 
+    /**
+     * The menu is reached, the game was stored once and is as it was, and "Continue" shows it. A
+     * record that a tap had made would have had [HELD_MS] to arrive.
+     */
+    private fun assertQuitGameKept(quit: QuitGame) {
+        awaitMenu()
+        passTime()
+        assertEquals(quit.saved, stored())
+        assertEquals("the game should be stored exactly once", quit.writes + 1, store.writes)
+        assertEquals(quit.snapshot, composeRule.runOnUiThread { quit.game.state.value })
+        continueFromMenu()
+        assertEquals(quit.snapshot, snapshot(Routes.GAME_CONTINUE))
+    }
 
     private fun dropOnce() {
         val route = currentRoute()!!

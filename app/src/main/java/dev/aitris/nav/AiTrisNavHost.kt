@@ -40,6 +40,7 @@ import dev.aitris.ui.scores.ScoresScreen
 import dev.aitris.ui.settings.SettingsScreen
 import dev.aitris.ui.stats.StatsScreen
 import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.whenResumed
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch

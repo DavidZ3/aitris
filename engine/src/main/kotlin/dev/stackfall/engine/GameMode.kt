@@ -8,6 +8,6 @@ enum class GameMode {
     /** Clear [GameConfig.sprintGoal] lines as fast as possible; the level never rises. */
     SPRINT,
 
-    /** Not implemented yet (issue #50): [GameConfig] refuses it. */
+    /** No goal and no game over: a Zen game never tops out. */
     ZEN,
 }

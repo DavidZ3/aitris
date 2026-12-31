@@ -605,6 +605,36 @@ class GameCoreTest {
             result.events,
         )
     }
+
+    @Test
+    fun aMarathonSnapshotSaysSoWhenNewStartedAndRestored() {
+        val game = newGame()
+        assertEquals(GameMode.MARATHON, game.snapshot().mode)
+        assertEquals(GameMode.MARATHON, game.start().snapshot.mode)
+        game.pause()
+        assertEquals(GameMode.MARATHON, Game.restore(game.save()).snapshot().mode)
+    }
+
+    @Test
+    fun aBlockOutPutsItsReasonInTheSnapshot() {
+        val game = newGame(blockedSpawnBoard())
+
+        val result = game.start()
+
+        assertEquals(listOf<GameEvent>(GameEvent.GameOver(GameOverReason.BLOCK_OUT)), result.events)
+        assertEquals(GameOverReason.BLOCK_OUT, result.snapshot.gameOverReason)
+    }
+
+    @Test
+    fun aLockOutPutsItsReasonInTheSnapshot() {
+        val game = aboutToLockOutOnFullRow(GameConfig(seed = 42))
+        assertNull(game.snapshot().gameOverReason)
+
+        val result = game.tick(0, listOf(Input.HardDrop))
+
+        assertEquals(GameEvent.GameOver(GameOverReason.LOCK_OUT), result.events.last())
+        assertEquals(GameOverReason.LOCK_OUT, result.snapshot.gameOverReason)
+    }
 }
 
 private const val EMPTY_ROW = ".........."

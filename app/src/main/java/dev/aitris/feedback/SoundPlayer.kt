@@ -1,6 +1,6 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
-import dev.stackfall.engine.GameEvent
+import dev.aitris.engine.GameEvent
 
 /** What [DeviceFeedback] needs of the sound effects, so that tests can record the calls. [SoundEffects] is the real one. */
 interface SoundPlayer {

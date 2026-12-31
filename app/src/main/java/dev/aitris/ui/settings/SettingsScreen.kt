@@ -1,4 +1,4 @@
-package dev.stackfall.ui.settings
+package dev.aitris.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,11 +39,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.stackfall.data.GameSettings
-import dev.stackfall.data.SettingsRepository
-import dev.stackfall.data.dataStore
-import dev.stackfall.input.SwipeSensitivity
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.data.GameSettings
+import dev.aitris.data.SettingsRepository
+import dev.aitris.data.dataStore
+import dev.aitris.input.SwipeSensitivity
+import dev.aitris.ui.theme.DuskPalette
 import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable

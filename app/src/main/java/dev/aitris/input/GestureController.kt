@@ -1,6 +1,6 @@
-package dev.stackfall.input
+package dev.aitris.input
 
-import dev.stackfall.engine.Input
+import dev.aitris.engine.Input
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sign

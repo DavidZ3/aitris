@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -14,10 +14,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import dev.stackfall.engine.ActivePiece
-import dev.stackfall.engine.Board
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.ui.theme.Palette
+import dev.aitris.engine.ActivePiece
+import dev.aitris.engine.Board
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.ui.theme.Palette
 
 /**
  * The well: the visible bottom [Board.VISIBLE_HEIGHT] rows of the board, drawn in one [Canvas].

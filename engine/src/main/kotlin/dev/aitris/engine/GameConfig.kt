@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
  * Settings for one game. See ENGINE.md section 14.

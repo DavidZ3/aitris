@@ -17,7 +17,7 @@ tools/pit_summary.sh            # score + surviving mutants grouped by class and
 - PIT is not wired into `build`, `check` or `test`. Run it by hand.
 - Tooling: `info.solidsoft.pitest` Gradle plugin 1.19.0, PIT 1.31.0, `pitest-junit5-plugin` 1.2.3
   (the engine tests use `kotlin.test` on the JUnit Platform). Versions are in `gradle/libs.versions.toml`.
-- Configuration is in `engine/build.gradle.kts` (`pitest { ... }`): target `dev.stackfall.engine.*`,
+- Configuration is in `engine/build.gradle.kts` (`pitest { ... }`): target `dev.aitris.engine.*`,
   default mutators, 8 threads.
 
 ### Reading line numbers

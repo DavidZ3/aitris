@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.view.Choreographer
 import android.view.View
@@ -21,7 +21,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.ui.theme.DuskPalette
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals

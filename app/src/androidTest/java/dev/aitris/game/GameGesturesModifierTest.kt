@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.engine.Input
-import dev.stackfall.input.gameGestures
+import dev.aitris.engine.Input
+import dev.aitris.input.gameGestures
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule

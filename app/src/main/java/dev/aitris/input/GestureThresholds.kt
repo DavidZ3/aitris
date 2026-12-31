@@ -1,4 +1,4 @@
-package dev.stackfall.input
+package dev.aitris.input
 
 /**
  * The thresholds of [GestureController] that say how far or how fast a swipe has to be, with their

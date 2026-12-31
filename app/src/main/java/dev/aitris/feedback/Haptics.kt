@@ -1,10 +1,10 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 import android.annotation.SuppressLint
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
-import dev.stackfall.engine.GameEvent
+import dev.aitris.engine.GameEvent
 
 /**
  * Plays haptic feedback on [view] for game events: a tick when a piece locks, a confirm (or a

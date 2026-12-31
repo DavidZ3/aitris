@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** The kind of T-spin a lock was, if any. */
 enum class TSpinKind { NONE, MINI, FULL }

@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
  * The well as an immutable value. Every change returns a new [Board].

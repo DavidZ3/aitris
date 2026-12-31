@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -16,7 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.ui.theme.DuskPalette
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule

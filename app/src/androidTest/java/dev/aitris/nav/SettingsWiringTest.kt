@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
@@ -27,20 +27,20 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.PLAYFIELD_TAG
-import dev.stackfall.RecordingFeedback
-import dev.stackfall.awaitSystemBars
-import dev.stackfall.chooseMode
-import dev.stackfall.data.AppGraph
-import dev.stackfall.data.GameSettings
-import dev.stackfall.data.SettingsRepository
-import dev.stackfall.engine.Board
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.game.GESTURE_AREA_TAG
-import dev.stackfall.game.GameViewModel
-import dev.stackfall.input.SwipeSensitivity
-import dev.stackfall.isPlayfieldShown
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.PLAYFIELD_TAG
+import dev.aitris.RecordingFeedback
+import dev.aitris.awaitSystemBars
+import dev.aitris.chooseMode
+import dev.aitris.data.AppGraph
+import dev.aitris.data.GameSettings
+import dev.aitris.data.SettingsRepository
+import dev.aitris.engine.Board
+import dev.aitris.engine.GameStatus
+import dev.aitris.game.GESTURE_AREA_TAG
+import dev.aitris.game.GameViewModel
+import dev.aitris.input.SwipeSensitivity
+import dev.aitris.isPlayfieldShown
+import dev.aitris.ui.theme.DuskPalette
 import java.io.File
 import java.util.UUID
 import kotlin.math.abs
@@ -124,7 +124,7 @@ class SettingsWiringTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             navController = rememberNavController()
-            StackfallNavHost(navController, graph, createFeedback = { RecordingFeedback().also { feedbacks += it } })
+            AiTrisNavHost(navController, graph, createFeedback = { RecordingFeedback().also { feedbacks += it } })
         }
         composeRule.waitForIdle()
     }

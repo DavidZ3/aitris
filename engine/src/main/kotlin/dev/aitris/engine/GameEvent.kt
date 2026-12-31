@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** Why a game ended. */
 enum class GameOverReason {

@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -32,21 +32,21 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.RecordingFeedback
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.awaitSystemBars
-import dev.stackfall.chooseMode
-import dev.stackfall.data.AppGraph
-import dev.stackfall.data.SavedGameRepository
-import dev.stackfall.engine.Game
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
-import dev.stackfall.engine.SavedGame
-import dev.stackfall.game.GameViewModel
-import dev.stackfall.isPlayfieldShown
-import dev.stackfall.ui.scores.SCORE_ROW_TAG
+import dev.aitris.RecordingFeedback
+import dev.aitris.awaitFullScreen
+import dev.aitris.awaitSystemBars
+import dev.aitris.chooseMode
+import dev.aitris.data.AppGraph
+import dev.aitris.data.SavedGameRepository
+import dev.aitris.engine.Game
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
+import dev.aitris.engine.SavedGame
+import dev.aitris.game.GameViewModel
+import dev.aitris.isPlayfieldShown
+import dev.aitris.ui.scores.SCORE_ROW_TAG
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -148,7 +148,7 @@ class ContinueTest {
                     LocalViewModelStoreOwner provides owner,
                 ) {
                     navController = rememberNavController()
-                    StackfallNavHost(navController, graph, createFeedback = { _: View -> RecordingFeedback() })
+                    AiTrisNavHost(navController, graph, createFeedback = { _: View -> RecordingFeedback() })
                 }
             }
         }

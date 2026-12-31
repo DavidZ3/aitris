@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
  * The heights (`y`) of every row whose cells are all filled, in ascending order.

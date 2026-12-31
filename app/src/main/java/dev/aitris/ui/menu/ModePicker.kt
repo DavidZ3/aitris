@@ -1,4 +1,4 @@
-package dev.stackfall.ui.menu
+package dev.aitris.ui.menu
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,9 +28,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.stackfall.data.DailyScore
-import dev.stackfall.engine.GameMode
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.data.DailyScore
+import dev.aitris.engine.GameMode
+import dev.aitris.ui.theme.DuskPalette
 import kotlinx.coroutines.delay
 
 /** Test tag of the mode picker. */

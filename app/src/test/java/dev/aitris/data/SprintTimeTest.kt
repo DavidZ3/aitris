@@ -1,4 +1,4 @@
-package dev.stackfall.data
+package dev.aitris.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

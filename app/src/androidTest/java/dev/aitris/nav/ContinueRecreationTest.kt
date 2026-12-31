@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -6,12 +6,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.MainActivity
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.data.SavedGameRepository
-import dev.stackfall.data.dataStore
-import dev.stackfall.engine.Game
-import dev.stackfall.engine.GameConfig
+import dev.aitris.MainActivity
+import dev.aitris.awaitFullScreen
+import dev.aitris.data.SavedGameRepository
+import dev.aitris.data.dataStore
+import dev.aitris.engine.Game
+import dev.aitris.engine.GameConfig
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After

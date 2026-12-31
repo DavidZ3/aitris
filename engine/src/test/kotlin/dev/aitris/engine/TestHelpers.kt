@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** A seed-42 game on [board], not started. */
 fun newGame(board: Board = Board.empty()): Game = Game(GameConfig(seed = 42), board)

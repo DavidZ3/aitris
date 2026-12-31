@@ -1,10 +1,10 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
-import dev.stackfall.R
-import dev.stackfall.engine.Cell
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameOverReason
-import dev.stackfall.engine.PieceType
+import dev.aitris.R
+import dev.aitris.engine.Cell
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.PieceType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

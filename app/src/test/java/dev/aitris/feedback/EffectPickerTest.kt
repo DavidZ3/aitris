@@ -1,14 +1,14 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
-import dev.stackfall.engine.Board
-import dev.stackfall.engine.Cell
-import dev.stackfall.engine.Game
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameOverReason
-import dev.stackfall.engine.Input
-import dev.stackfall.engine.PieceType
+import dev.aitris.engine.Board
+import dev.aitris.engine.Cell
+import dev.aitris.engine.Game
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.Input
+import dev.aitris.engine.PieceType
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals

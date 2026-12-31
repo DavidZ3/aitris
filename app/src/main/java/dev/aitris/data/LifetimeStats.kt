@@ -1,7 +1,7 @@
-package dev.stackfall.data
+package dev.aitris.data
 
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameSnapshot
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 

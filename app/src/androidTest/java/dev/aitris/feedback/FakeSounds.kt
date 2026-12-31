@@ -1,6 +1,6 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
-import dev.stackfall.engine.GameEvent
+import dev.aitris.engine.GameEvent
 
 /** A [SoundPlayer] that records the calls and plays nothing. It answers [onEvent] as if a sound started. */
 internal class FakeSounds : SoundPlayer {

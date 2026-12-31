@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
  * The seven tetromino types. The constant order is fixed because the randomizer depends on it.

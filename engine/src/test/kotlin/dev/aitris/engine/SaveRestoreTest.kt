@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 import java.lang.reflect.Modifier
 import java.util.Collections
@@ -143,7 +143,7 @@ class SaveRestoreTest {
         generateSequence(start) { it.superclass }.takeWhile { it != Any::class.java }.toList()
 
     private fun isEngineObject(value: Any): Boolean =
-        value.javaClass.name.startsWith("dev.stackfall.engine.") && value !is Enum<*>
+        value.javaClass.name.startsWith("dev.aitris.engine.") && value !is Enum<*>
 
     /** What the checkpoint test has reached, so its guards can check that each kind of state really occurred. */
     private class Coverage {

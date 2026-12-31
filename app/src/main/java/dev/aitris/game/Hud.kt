@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,8 +16,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
-import dev.stackfall.ui.hudTimeText
-import dev.stackfall.ui.theme.Palette
+import dev.aitris.ui.hudTimeText
+import dev.aitris.ui.theme.Palette
 
 /** Test tag of the running time. */
 internal const val HUD_TIME_TAG = "hudTime"

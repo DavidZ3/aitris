@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
@@ -13,10 +13,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.engine.Board
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.engine.Board
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.GameStatus
+import dev.aitris.ui.theme.DuskPalette
 import kotlin.math.abs
 import org.junit.Test
 import org.junit.Assert.assertTrue

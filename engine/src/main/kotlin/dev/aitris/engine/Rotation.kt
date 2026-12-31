@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** The four orientations of a piece, in clockwise order. */
 enum class Rotation {

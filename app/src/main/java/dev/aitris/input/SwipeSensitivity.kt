@@ -1,4 +1,4 @@
-package dev.stackfall.input
+package dev.aitris.input
 
 /**
  * How far and how fast a finger has to swipe, chosen on the Settings screen (APP.md sections 8 and

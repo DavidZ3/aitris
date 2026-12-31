@@ -1,9 +1,9 @@
-package dev.stackfall.data
+package dev.aitris.data
 
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameOverReason
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.SavedGame
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.SavedGame
 
 /**
  * What a game leaves behind. The ViewModel reports; the implementation decides per mode.

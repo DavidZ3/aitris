@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** The rules a game is played by (ENGINE.md section 17). */
 enum class GameMode {

@@ -1,4 +1,4 @@
-package dev.stackfall.ui.scores
+package dev.aitris.ui.scores
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,17 +44,17 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.stackfall.data.DailyScore
-import dev.stackfall.data.DailyScoreStore
-import dev.stackfall.data.HighScore
-import dev.stackfall.data.HighScoreRepository
-import dev.stackfall.data.HighScoreStore
-import dev.stackfall.data.SprintResult
-import dev.stackfall.data.SprintTimeStore
-import dev.stackfall.data.dataStore
-import dev.stackfall.ui.linesText
-import dev.stackfall.ui.theme.DuskPalette
-import dev.stackfall.ui.timeText
+import dev.aitris.data.DailyScore
+import dev.aitris.data.DailyScoreStore
+import dev.aitris.data.HighScore
+import dev.aitris.data.HighScoreRepository
+import dev.aitris.data.HighScoreStore
+import dev.aitris.data.SprintResult
+import dev.aitris.data.SprintTimeStore
+import dev.aitris.data.dataStore
+import dev.aitris.ui.linesText
+import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.timeText
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId

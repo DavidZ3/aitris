@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** Horizontal direction of a held left or right input. */
 enum class Direction { LEFT, RIGHT }

@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

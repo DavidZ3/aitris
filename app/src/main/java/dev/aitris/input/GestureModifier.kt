@@ -1,4 +1,4 @@
-package dev.stackfall.input
+package dev.aitris.input
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -12,7 +12,7 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
-import dev.stackfall.engine.Input
+import dev.aitris.engine.Input
 
 /**
  * Feeds touch gestures on the game screen into a [GestureController] and reports the resulting

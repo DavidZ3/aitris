@@ -1,9 +1,9 @@
-package dev.stackfall.ui.theme
+package dev.aitris.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import dev.stackfall.engine.PieceType
+import dev.aitris.engine.PieceType
 
 /** Colors used by the game screen. See APP.md section 5. */
 data class Palette(

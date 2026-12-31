@@ -1,4 +1,4 @@
-package dev.stackfall.ui
+package dev.aitris.ui
 
 import java.util.Locale
 import kotlin.test.Test

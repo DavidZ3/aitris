@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
@@ -13,15 +13,15 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.advanceFramesUntil
-import dev.stackfall.data.AppGraph
-import dev.stackfall.data.appGraph
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
-import dev.stackfall.game.GameViewModel
-import dev.stackfall.isPlayfieldShown
-import dev.stackfall.startGameFromMenu
-import dev.stackfall.ui.scores.SCORE_ROW_TAG
+import dev.aitris.advanceFramesUntil
+import dev.aitris.data.AppGraph
+import dev.aitris.data.appGraph
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
+import dev.aitris.game.GameViewModel
+import dev.aitris.isPlayfieldShown
+import dev.aitris.startGameFromMenu
+import dev.aitris.ui.scores.SCORE_ROW_TAG
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +69,7 @@ class GameRecordsWiringTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             navController = rememberNavController()
-            StackfallNavHost(navController, graph)
+            AiTrisNavHost(navController, graph)
         }
         composeRule.waitForIdle()
     }

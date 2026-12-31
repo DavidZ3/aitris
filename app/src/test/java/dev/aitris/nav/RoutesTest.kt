@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

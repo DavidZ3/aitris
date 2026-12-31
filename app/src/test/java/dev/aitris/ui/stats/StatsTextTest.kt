@@ -1,4 +1,4 @@
-package dev.stackfall.ui.stats
+package dev.aitris.ui.stats
 
 import java.util.Locale
 import kotlin.test.Test

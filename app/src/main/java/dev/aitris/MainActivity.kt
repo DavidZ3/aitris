@@ -1,4 +1,4 @@
-package dev.stackfall
+package dev.aitris
 
 import android.graphics.Color
 import android.os.Bundle
@@ -7,8 +7,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import dev.stackfall.nav.StackfallNavHost
-import dev.stackfall.ui.theme.StackfallTheme
+import dev.aitris.nav.AiTrisNavHost
+import dev.aitris.ui.theme.AiTrisTheme
 
 /** Single activity hosting the Compose UI. */
 class MainActivity : ComponentActivity() {
@@ -21,8 +21,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            StackfallTheme {
-                StackfallNavHost()
+            AiTrisTheme {
+                AiTrisNavHost()
             }
         }
     }

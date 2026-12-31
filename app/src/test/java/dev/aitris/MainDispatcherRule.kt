@@ -1,4 +1,4 @@
-package dev.stackfall
+package dev.aitris
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

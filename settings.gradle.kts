@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "stackfall"
+rootProject.name = "aitris"
 include(":engine", ":app")

@@ -1,11 +1,11 @@
-package dev.stackfall.data
+package dev.aitris.data
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import dev.stackfall.input.SwipeSensitivity
+import dev.aitris.input.SwipeSensitivity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

@@ -1,6 +1,6 @@
-package dev.stackfall.data
+package dev.aitris.data
 
-import dev.stackfall.input.SwipeSensitivity
+import dev.aitris.input.SwipeSensitivity
 
 /** The user's settings, as persisted by [SettingsRepository]. */
 data class GameSettings(

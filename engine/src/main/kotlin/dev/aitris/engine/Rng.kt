@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
  * Deterministic SplitMix64 pseudo-random generator. Same seed gives the same sequence on every device.

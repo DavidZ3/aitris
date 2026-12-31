@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.view.Choreographer
 import androidx.compose.foundation.layout.size
@@ -9,10 +9,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.Input
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.Input
+import dev.aitris.ui.theme.DuskPalette
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals

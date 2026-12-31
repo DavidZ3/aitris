@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
@@ -38,16 +38,16 @@ import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
-import dev.stackfall.MainActivity
-import dev.stackfall.PLAYFIELD_TAG
-import dev.stackfall.advanceFramesUntil
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.awaitSystemBars
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
-import dev.stackfall.startGameFromMenu
+import dev.aitris.MainActivity
+import dev.aitris.PLAYFIELD_TAG
+import dev.aitris.advanceFramesUntil
+import dev.aitris.awaitFullScreen
+import dev.aitris.awaitSystemBars
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
+import dev.aitris.startGameFromMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before

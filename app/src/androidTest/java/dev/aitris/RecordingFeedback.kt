@@ -1,9 +1,9 @@
-package dev.stackfall
+package dev.aitris
 
-import dev.stackfall.data.GameSettings
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.feedback.GameFeedback
+import dev.aitris.data.GameSettings
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameStatus
+import dev.aitris.feedback.GameFeedback
 
 /** One call of the game screen to its [GameFeedback]. */
 internal sealed interface FeedbackCall {

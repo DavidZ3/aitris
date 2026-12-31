@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.view.View
 import androidx.activity.compose.BackHandler
@@ -40,14 +40,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.stackfall.data.GameSettings
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.feedback.DeviceFeedback
-import dev.stackfall.feedback.GameFeedback
-import dev.stackfall.input.gameGestures
-import dev.stackfall.ui.theme.DuskPalette
-import dev.stackfall.ui.theme.Palette
+import dev.aitris.data.GameSettings
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameStatus
+import dev.aitris.feedback.DeviceFeedback
+import dev.aitris.feedback.GameFeedback
+import dev.aitris.input.gameGestures
+import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.theme.Palette
 import kotlinx.coroutines.delay
 
 /**

@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect

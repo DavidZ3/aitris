@@ -1,4 +1,4 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 /** A [Scheduler] whose time only moves when [advance] is called. Delayed actions run inside it. */
 internal class FakeScheduler : Scheduler {

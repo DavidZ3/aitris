@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.app.Dialog
 import android.view.ContextThemeWrapper
@@ -15,11 +15,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.MainActivity
-import dev.stackfall.advanceFramesUntil
-import dev.stackfall.assertSystemBarsStayHidden
-import dev.stackfall.awaitSystemBars
-import dev.stackfall.startGameFromMenu
+import dev.aitris.MainActivity
+import dev.aitris.advanceFramesUntil
+import dev.aitris.assertSystemBarsStayHidden
+import dev.aitris.awaitSystemBars
+import dev.aitris.startGameFromMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before

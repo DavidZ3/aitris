@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
@@ -9,15 +9,15 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.PLAYFIELD_TAG
-import dev.stackfall.RecordingFeedback
-import dev.stackfall.advanceFramesUntil
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
-import dev.stackfall.engine.PieceType
+import dev.aitris.PLAYFIELD_TAG
+import dev.aitris.RecordingFeedback
+import dev.aitris.advanceFramesUntil
+import dev.aitris.awaitFullScreen
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
+import dev.aitris.engine.PieceType
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

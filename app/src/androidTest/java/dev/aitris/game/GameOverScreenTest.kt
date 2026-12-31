@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -14,18 +14,18 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.RecordingFeedback
-import dev.stackfall.advanceFramesUntil
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.data.GameOverSummary
-import dev.stackfall.data.GameRecords
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameOverReason
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
-import dev.stackfall.engine.Rotation
-import dev.stackfall.engine.SavedGame
+import dev.aitris.RecordingFeedback
+import dev.aitris.advanceFramesUntil
+import dev.aitris.awaitFullScreen
+import dev.aitris.data.GameOverSummary
+import dev.aitris.data.GameRecords
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
+import dev.aitris.engine.Rotation
+import dev.aitris.engine.SavedGame
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals

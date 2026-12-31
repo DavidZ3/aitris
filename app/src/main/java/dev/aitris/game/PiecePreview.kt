@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -6,9 +6,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import dev.stackfall.engine.PieceType
-import dev.stackfall.engine.Rotation
-import dev.stackfall.ui.theme.Palette
+import dev.aitris.engine.PieceType
+import dev.aitris.engine.Rotation
+import dev.aitris.ui.theme.Palette
 
 /**
  * One upcoming or held piece, centered in a square. `null` draws nothing. `dimmed` draws the piece

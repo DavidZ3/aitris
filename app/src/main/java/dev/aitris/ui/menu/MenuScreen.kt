@@ -1,4 +1,4 @@
-package dev.stackfall.ui.menu
+package dev.aitris.ui.menu
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -27,8 +27,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
-import dev.stackfall.engine.GameMode
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.engine.GameMode
+import dev.aitris.ui.theme.DuskPalette
 
 /**
  * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores, Statistics

@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.runtime.CompositionLocalProvider
@@ -6,9 +6,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.Input
-import dev.stackfall.feedback.RecordingView
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.Input
+import dev.aitris.feedback.RecordingView
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Checks the wiring in [GameScreen]: a piece locking in the real game reaches [dev.stackfall.feedback.Haptics]
+ * Checks the wiring in [GameScreen]: a piece locking in the real game reaches [dev.aitris.feedback.Haptics]
  * through the screen's event collector, which must play CLOCK_TICK. The frame clock is manual, so the
  * game advances only when the test advances it.
  */

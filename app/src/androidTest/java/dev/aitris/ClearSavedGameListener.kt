@@ -1,8 +1,8 @@
-package dev.stackfall
+package dev.aitris
 
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.data.SavedGameRepository
-import dev.stackfall.data.dataStore
+import dev.aitris.data.SavedGameRepository
+import dev.aitris.data.dataStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.runner.Description

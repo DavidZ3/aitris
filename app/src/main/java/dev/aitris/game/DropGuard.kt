@@ -1,7 +1,7 @@
-package dev.stackfall.game
+package dev.aitris.game
 
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.Input
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.Input
 
 /**
  * Leaves out the drops of a touch that were meant for a piece that has already locked (APP.md
@@ -14,8 +14,8 @@ import dev.stackfall.engine.Input
  *
  * Every other input counts, and none is delayed. That a slow drop ends with its piece is up to the engine,
  * and that a finger starts only one is up to the gesture
- * ([dev.stackfall.input.GestureController]). Times are game time
- * ([dev.stackfall.engine.GameSnapshot.elapsedMs]).
+ * ([dev.aitris.input.GestureController]). Times are game time
+ * ([dev.aitris.engine.GameSnapshot.elapsedMs]).
  */
 internal class DropGuard {
     /** When the latest lock was, or null if a hard drop caused it or its time is over early. */

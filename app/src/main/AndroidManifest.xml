@@ -7,18 +7,25 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Stackfall">
+        android:theme="@style/Theme.AiTris">
         <!-- Portrait only is deliberate (ADR 0012): there is no landscape layout. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.Stackfall.Starting"
-            tools:ignore="LockedOrientationActivity,DiscouragedApi">
+            android:theme="@style/Theme.AiTris.Starting"
+            tools:ignore="LockedOrientationActivity,DiscouragedApi" />
+        <!-- The launcher entry, under the class name from before the package rename. Home screens pin
+             an icon to this component name, so it must not change (AppIconAndSplashTest and
+             tools/check_phone_apk.sh). -->
+        <activity-alias
+            android:name="dev.stackfall.MainActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
     </application>
 </manifest>

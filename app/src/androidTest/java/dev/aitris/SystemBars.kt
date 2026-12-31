@@ -1,4 +1,4 @@
-package dev.stackfall
+package dev.aitris
 
 import android.app.Activity
 import androidx.compose.ui.test.junit4.ComposeTestRule

@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.media.MediaPlayer
 import android.view.View
@@ -13,15 +13,15 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.data.GameSettings
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.feedback.DeviceFeedback
-import dev.stackfall.feedback.FakeAudioFocus
-import dev.stackfall.feedback.FakeSounds
-import dev.stackfall.feedback.GameFeedback
-import dev.stackfall.feedback.Haptics
-import dev.stackfall.feedback.Music
+import dev.aitris.data.GameSettings
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameStatus
+import dev.aitris.feedback.DeviceFeedback
+import dev.aitris.feedback.FakeAudioFocus
+import dev.aitris.feedback.FakeSounds
+import dev.aitris.feedback.GameFeedback
+import dev.aitris.feedback.Haptics
+import dev.aitris.feedback.Music
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

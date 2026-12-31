@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -11,13 +11,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.advanceFramesUntil
-import dev.stackfall.advanceFramesUntilPlayfield
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.chooseMode
-import dev.stackfall.isPlayfieldShown
-import dev.stackfall.ui.menu.MODE_PICKER_TAG
-import dev.stackfall.ui.theme.StackfallTheme
+import dev.aitris.advanceFramesUntil
+import dev.aitris.advanceFramesUntilPlayfield
+import dev.aitris.awaitFullScreen
+import dev.aitris.chooseMode
+import dev.aitris.isPlayfieldShown
+import dev.aitris.ui.menu.MODE_PICKER_TAG
+import dev.aitris.ui.theme.AiTrisTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,10 +53,10 @@ class MenuNavigationTest {
         composeRule.mainClock.autoAdvance = false
         activity = composeRule.activity
         composeRule.setContent {
-            StackfallTheme {
+            AiTrisTheme {
                 val controller = rememberNavController()
                 navController = controller
-                StackfallNavHost(navController = controller)
+                AiTrisNavHost(navController = controller)
             }
         }
     }

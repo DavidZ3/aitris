@@ -12,9 +12,9 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
 ## Decision
 
 - CI (`.github/workflows/ci.yml`) builds `assembleDebug` on every push to `main`, uploads
-  `app-debug.apk` as the `stackfall-debug-apk` artifact (30 days), and a separate `release` job (the
+  `app-debug.apk` as the `aitris-debug-apk` artifact (30 days), and a separate `release` job (the
   only one with `contents: write`) replaces the rolling `latest` prerelease with the APK as
-  `stackfall.apk`.
+  `aitris.apk`.
 - Debug builds are signed with `app/debug.keystore`, committed to the repo (standard debug
   passwords in `app/build.gradle.kts`, re-included by `!app/debug.keystore` in `.gitignore`), so
   every CI and local build has the same certificate and installs over the previous one.

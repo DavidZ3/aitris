@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import android.view.View
 import androidx.compose.foundation.background
@@ -22,24 +22,24 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import dev.stackfall.data.AppGraph
-import dev.stackfall.data.DailyScore
-import dev.stackfall.data.GameRecords
-import dev.stackfall.data.GameSettings
-import dev.stackfall.data.appGraph
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.SavedGame
-import dev.stackfall.feedback.DeviceFeedback
-import dev.stackfall.feedback.GameFeedback
-import dev.stackfall.game.GameScreen
-import dev.stackfall.game.GameViewModel
-import dev.stackfall.game.newGameConfig
-import dev.stackfall.ui.menu.MenuScreen
-import dev.stackfall.ui.menu.dailyBestText
-import dev.stackfall.ui.scores.ScoresScreen
-import dev.stackfall.ui.settings.SettingsScreen
-import dev.stackfall.ui.stats.StatsScreen
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.data.AppGraph
+import dev.aitris.data.DailyScore
+import dev.aitris.data.GameRecords
+import dev.aitris.data.GameSettings
+import dev.aitris.data.appGraph
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.SavedGame
+import dev.aitris.feedback.DeviceFeedback
+import dev.aitris.feedback.GameFeedback
+import dev.aitris.game.GameScreen
+import dev.aitris.game.GameViewModel
+import dev.aitris.game.newGameConfig
+import dev.aitris.ui.menu.MenuScreen
+import dev.aitris.ui.menu.dailyBestText
+import dev.aitris.ui.scores.ScoresScreen
+import dev.aitris.ui.settings.SettingsScreen
+import dev.aitris.ui.stats.StatsScreen
+import dev.aitris.ui.theme.DuskPalette
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -53,7 +53,7 @@ import kotlinx.coroutines.withContext
  * the process died, returns to the menu. See APP.md section 11.
  */
 @Composable
-fun StackfallNavHost(
+fun AiTrisNavHost(
     navController: NavHostController = rememberNavController(),
     graph: AppGraph = LocalContext.current.appGraph(),
     createFeedback: (View) -> GameFeedback = ::DeviceFeedback,

@@ -1,4 +1,4 @@
-package dev.stackfall.ui
+package dev.aitris.ui
 
 private const val MS_PER_HUNDREDTH = 10L
 private const val HUNDREDTHS_PER_SECOND = 100L

@@ -1,4 +1,4 @@
-package dev.stackfall.ui.menu
+package dev.aitris.ui.menu
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,8 +40,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.engine.GameMode
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.engine.GameMode
+import dev.aitris.ui.theme.DuskPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

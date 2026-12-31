@@ -1,4 +1,4 @@
-package dev.stackfall.ui.stats
+package dev.aitris.ui.stats
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -19,10 +19,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import dev.stackfall.data.LifetimeStats
-import dev.stackfall.data.StatsStore
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameSnapshot
+import dev.aitris.data.LifetimeStats
+import dev.aitris.data.StatsStore
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow

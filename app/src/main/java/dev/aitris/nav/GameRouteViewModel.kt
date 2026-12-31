@@ -1,9 +1,9 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.stackfall.engine.SavedGame
+import dev.aitris.engine.SavedGame
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

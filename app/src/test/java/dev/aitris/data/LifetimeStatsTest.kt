@@ -1,9 +1,9 @@
-package dev.stackfall.data
+package dev.aitris.data
 
-import dev.stackfall.engine.Game
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameStats
+import dev.aitris.engine.Game
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameStats
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

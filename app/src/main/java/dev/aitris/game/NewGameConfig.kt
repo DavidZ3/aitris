@@ -1,8 +1,8 @@
-package dev.stackfall.game
+package dev.aitris.game
 
-import dev.stackfall.data.epochDay
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
+import dev.aitris.data.epochDay
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
 
 /**
  * The config of a new game: the mode of the game it replaces, or [mode] for the first one. The seed

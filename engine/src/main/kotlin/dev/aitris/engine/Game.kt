@@ -1,7 +1,7 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
- * One game of Stackfall: the lifecycle, 1 ms simulation, gravity, locking, line clears and
+ * One game of AiTris: the lifecycle, 1 ms simulation, gravity, locking, line clears and
  * spawning. See ENGINE.md section 14.
  *
  * @param initialBoard the starting well; exists so tests can set up a board.

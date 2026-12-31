@@ -1,6 +1,6 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
-import dev.stackfall.engine.GameStatus
+import dev.aitris.engine.GameStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

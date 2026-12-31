@@ -1,10 +1,10 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import androidx.lifecycle.SavedStateHandle
-import dev.stackfall.MainDispatcherRule
-import dev.stackfall.engine.Game
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.SavedGame
+import dev.aitris.MainDispatcherRule
+import dev.aitris.engine.Game
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.SavedGame
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

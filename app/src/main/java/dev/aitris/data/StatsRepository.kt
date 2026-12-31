@@ -1,9 +1,9 @@
-package dev.stackfall.data
+package dev.aitris.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameSnapshot
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameSnapshot
 import kotlinx.coroutines.flow.Flow
 
 /** [StatsStore] backed by the `lifetime_stats` key of a Preferences DataStore. */

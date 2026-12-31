@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** A player action passed to [Game.tick]. Inputs are applied in list order before the time steps. */
 sealed interface Input {

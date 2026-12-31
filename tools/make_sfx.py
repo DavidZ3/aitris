@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the eight original Stackfall sound effects.
+"""Generate the eight original AiTris sound effects.
 
 Run from anywhere: python tools/make_sfx.py
 Writes 16-bit mono 44 100 Hz WAV files to app/src/main/res/raw/. Standard library only.
@@ -128,7 +128,7 @@ def render_wav(name):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Generate the Stackfall sound effects.")
+    parser = argparse.ArgumentParser(description="Generate the AiTris sound effects.")
     parser.add_argument("--out-dir", default=RAW_DIR, help="directory for the WAV files (default: app res/raw)")
     args = parser.parse_args(argv)
     os.makedirs(args.out_dir, exist_ok=True)

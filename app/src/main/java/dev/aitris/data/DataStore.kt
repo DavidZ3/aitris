@@ -1,4 +1,4 @@
-package dev.stackfall.data
+package dev.aitris.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -19,7 +19,14 @@ internal fun appPreferencesDataStore(name: String) =
     preferencesDataStore(name = name, corruptionHandler = replaceCorruptedPreferences)
 
 /**
+ * The name of the file with the scores, statistics, settings and saved game
+ * (`datastore/stackfall.preferences_pb`). It keeps the old name of the project for good: under any
+ * other name the app would open an empty file and leave all of that behind.
+ */
+internal const val DATA_STORE_NAME = "stackfall"
+
+/**
  * The single Preferences DataStore of the app, always used through the application context.
  * See APP.md section 10.
  */
-val Context.dataStore: DataStore<Preferences> by appPreferencesDataStore("stackfall")
+val Context.dataStore: DataStore<Preferences> by appPreferencesDataStore(DATA_STORE_NAME)

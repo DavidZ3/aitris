@@ -1,8 +1,8 @@
-package dev.stackfall.game
+package dev.aitris.game
 
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.Input
-import dev.stackfall.engine.PieceType
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.Input
+import dev.aitris.engine.PieceType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

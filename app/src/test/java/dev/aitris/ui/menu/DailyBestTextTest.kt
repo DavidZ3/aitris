@@ -1,6 +1,6 @@
-package dev.stackfall.ui.menu
+package dev.aitris.ui.menu
 
-import dev.stackfall.data.DailyScore
+import dev.aitris.data.DailyScore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

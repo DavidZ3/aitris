@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry

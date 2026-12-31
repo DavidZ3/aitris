@@ -1,11 +1,11 @@
-package dev.stackfall.game
+package dev.aitris.game
 
-import dev.stackfall.data.GameOverSummary
-import dev.stackfall.engine.Game
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameOverReason
-import dev.stackfall.engine.GameStatus
+import dev.aitris.data.GameOverSummary
+import dev.aitris.engine.Game
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.GameStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

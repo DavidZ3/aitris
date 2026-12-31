@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** Build information for the engine module. */
 object EngineInfo {

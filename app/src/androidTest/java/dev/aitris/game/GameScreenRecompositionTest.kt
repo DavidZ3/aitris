@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composer
@@ -18,15 +18,15 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.PLAYFIELD_TAG
-import dev.stackfall.RecordingFeedback
-import dev.stackfall.advanceFramesUntil
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
+import dev.aitris.PLAYFIELD_TAG
+import dev.aitris.RecordingFeedback
+import dev.aitris.advanceFramesUntil
+import dev.aitris.awaitFullScreen
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -280,11 +280,11 @@ class GameScreenRecompositionTest {
     }
 
     private companion object {
-        const val SCREEN = "dev.stackfall.game.GameScreen"
-        const val TOP_BAR = "dev.stackfall.game.TopBar"
-        const val PLAYFIELD = "dev.stackfall.game.Playfield"
-        const val HUD = "dev.stackfall.game.Hud"
-        const val TIME = "dev.stackfall.game.TimeNumber"
+        const val SCREEN = "dev.aitris.game.GameScreen"
+        const val TOP_BAR = "dev.aitris.game.TopBar"
+        const val PLAYFIELD = "dev.aitris.game.Playfield"
+        const val HUD = "dev.aitris.game.Hud"
+        const val TIME = "dev.aitris.game.TimeNumber"
 
         /** [FRAMES] frames are about a second: at most ten new tenths, and one for the boundary. */
         val TIME_RUNS = 5..11

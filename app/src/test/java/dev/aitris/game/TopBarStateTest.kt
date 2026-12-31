@@ -1,11 +1,11 @@
-package dev.stackfall.game
+package dev.aitris.game
 
-import dev.stackfall.engine.ActivePiece
-import dev.stackfall.engine.Game
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.PieceType
+import dev.aitris.engine.ActivePiece
+import dev.aitris.engine.Game
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.PieceType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

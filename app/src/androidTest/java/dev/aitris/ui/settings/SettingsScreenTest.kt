@@ -1,4 +1,4 @@
-package dev.stackfall.ui.settings
+package dev.aitris.ui.settings
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -46,15 +46,15 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.data.GameSettings
-import dev.stackfall.data.SettingsRepository
-import dev.stackfall.data.appPreferencesDataStore
-import dev.stackfall.data.dataStore
-import dev.stackfall.input.SwipeSensitivity
-import dev.stackfall.input.SwipeSensitivity.HIGH
-import dev.stackfall.input.SwipeSensitivity.LOW
-import dev.stackfall.input.SwipeSensitivity.NORMAL
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.data.GameSettings
+import dev.aitris.data.SettingsRepository
+import dev.aitris.data.appPreferencesDataStore
+import dev.aitris.data.dataStore
+import dev.aitris.input.SwipeSensitivity
+import dev.aitris.input.SwipeSensitivity.HIGH
+import dev.aitris.input.SwipeSensitivity.LOW
+import dev.aitris.input.SwipeSensitivity.NORMAL
+import dev.aitris.ui.theme.DuskPalette
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList

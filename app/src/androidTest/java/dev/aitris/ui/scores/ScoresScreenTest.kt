@@ -1,4 +1,4 @@
-package dev.stackfall.ui.scores
+package dev.aitris.ui.scores
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -37,16 +37,16 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.data.DailyResult
-import dev.stackfall.data.DailyScore
-import dev.stackfall.data.DailyScoreStore
-import dev.stackfall.data.HighScore
-import dev.stackfall.data.HighScoreRepository
-import dev.stackfall.data.HighScoreStore
-import dev.stackfall.data.SprintResult
-import dev.stackfall.data.SprintTimeStore
-import dev.stackfall.data.dataStore
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.data.DailyResult
+import dev.aitris.data.DailyScore
+import dev.aitris.data.DailyScoreStore
+import dev.aitris.data.HighScore
+import dev.aitris.data.HighScoreRepository
+import dev.aitris.data.HighScoreStore
+import dev.aitris.data.SprintResult
+import dev.aitris.data.SprintTimeStore
+import dev.aitris.data.dataStore
+import dev.aitris.ui.theme.DuskPalette
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first

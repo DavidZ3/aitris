@@ -1,11 +1,11 @@
-package dev.stackfall.game
+package dev.aitris.game
 
-import dev.stackfall.data.GameOverSummary
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameOverReason
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.ui.linesText
-import dev.stackfall.ui.timeText
+import dev.aitris.data.GameOverSummary
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.ui.linesText
+import dev.aitris.ui.timeText
 
 /** The texts of the game over overlay, top to bottom. [note] is null when there is nothing to add. */
 internal data class GameOverText(val title: String, val result: String, val detail: String, val note: String?)

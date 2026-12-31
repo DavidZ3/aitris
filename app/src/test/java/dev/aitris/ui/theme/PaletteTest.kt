@@ -1,7 +1,7 @@
-package dev.stackfall.ui.theme
+package dev.aitris.ui.theme
 
 import androidx.compose.ui.graphics.Color
-import dev.stackfall.engine.PieceType
+import dev.aitris.engine.PieceType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals

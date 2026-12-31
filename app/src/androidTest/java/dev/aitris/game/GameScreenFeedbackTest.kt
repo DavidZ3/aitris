@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,14 +13,14 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.FeedbackCall
-import dev.stackfall.RecordingFeedback
-import dev.stackfall.data.GameSettings
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
-import dev.stackfall.feedback.GameFeedback
+import dev.aitris.FeedbackCall
+import dev.aitris.RecordingFeedback
+import dev.aitris.data.GameSettings
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
+import dev.aitris.feedback.GameFeedback
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

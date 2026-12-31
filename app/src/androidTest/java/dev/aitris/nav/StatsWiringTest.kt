@@ -1,4 +1,4 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -14,18 +14,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.RecordingFeedback
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.awaitSystemBars
-import dev.stackfall.chooseMode
-import dev.stackfall.data.AppGraph
-import dev.stackfall.data.LifetimeStats
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
-import dev.stackfall.game.GameViewModel
-import dev.stackfall.isPlayfieldShown
-import dev.stackfall.ui.stats.STATS_ROW_TAG
+import dev.aitris.RecordingFeedback
+import dev.aitris.awaitFullScreen
+import dev.aitris.awaitSystemBars
+import dev.aitris.chooseMode
+import dev.aitris.data.AppGraph
+import dev.aitris.data.LifetimeStats
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
+import dev.aitris.game.GameViewModel
+import dev.aitris.isPlayfieldShown
+import dev.aitris.ui.stats.STATS_ROW_TAG
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +70,7 @@ class StatsWiringTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             navController = rememberNavController()
-            StackfallNavHost(navController, graph, createFeedback = { _: View -> RecordingFeedback() })
+            AiTrisNavHost(navController, graph, createFeedback = { _: View -> RecordingFeedback() })
         }
         composeRule.waitForIdle()
     }

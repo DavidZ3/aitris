@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
  * A plain-data snapshot of a [Game], enough to rebuild an identical game with [Game.restore].

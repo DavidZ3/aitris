@@ -1,4 +1,4 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -12,8 +12,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import dev.stackfall.R
-import dev.stackfall.engine.GameStatus
+import dev.aitris.R
+import dev.aitris.engine.GameStatus
 import java.io.IOException
 
 /**

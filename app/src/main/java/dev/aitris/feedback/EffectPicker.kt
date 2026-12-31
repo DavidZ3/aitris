@@ -1,7 +1,7 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
-import dev.stackfall.R
-import dev.stackfall.engine.GameEvent
+import dev.aitris.R
+import dev.aitris.engine.GameEvent
 
 /** The shortest time between two move sounds. Longer than the auto-repeat interval of the engine. */
 internal const val MOVE_SOUND_GAP_MS = 80L

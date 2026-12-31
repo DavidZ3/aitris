@@ -53,7 +53,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/upload-artifact@v7
         with:
-          name: stackfall-apk
+          name: aitris-apk
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
           if-no-files-found: error
@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: stackfall-apk
+          name: aitris-apk
           path: apk
 
       - name: Replace the rolling 'latest' prerelease
@@ -97,7 +97,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cp apk/app-release.apk apk/stackfall.apk
+          cp apk/app-release.apk apk/aitris.apk
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest apk/stackfall.apk --prerelease --title "Latest build" \
+          gh release create latest apk/aitris.apk --prerelease --title "Latest build" \
             --notes "Build of ${GITHUB_SHA:0:7}, $(date -u +%Y-%m-%d)" --target "$GITHUB_SHA"

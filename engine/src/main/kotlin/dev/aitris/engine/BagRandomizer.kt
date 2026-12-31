@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
  * 7-bag randomizer: each bag contains every [PieceType] exactly once, shuffled with [Rng].

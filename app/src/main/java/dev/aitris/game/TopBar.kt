@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +21,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.PieceType
-import dev.stackfall.ui.theme.Palette
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.PieceType
+import dev.aitris.ui.theme.Palette
 
 /**
  * What the top bar shows, and nothing that changes in every frame: two equal states draw the same

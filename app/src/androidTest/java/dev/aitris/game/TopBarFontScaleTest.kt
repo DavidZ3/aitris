@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,9 +20,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.PieceType
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.PieceType
+import dev.aitris.ui.theme.DuskPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

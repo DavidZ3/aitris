@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
@@ -12,15 +12,15 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.PLAYFIELD_TAG
-import dev.stackfall.awaitSystemBars
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.PieceType
-import dev.stackfall.isPlayfieldShown
-import dev.stackfall.nav.Routes
-import dev.stackfall.nav.StackfallNavHost
-import dev.stackfall.startGameFromMenu
-import dev.stackfall.ui.theme.StackfallTheme
+import dev.aitris.PLAYFIELD_TAG
+import dev.aitris.awaitSystemBars
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.PieceType
+import dev.aitris.isPlayfieldShown
+import dev.aitris.nav.Routes
+import dev.aitris.nav.AiTrisNavHost
+import dev.aitris.startGameFromMenu
+import dev.aitris.ui.theme.AiTrisTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class GameGesturesTest {
     /**
-     * A plain activity hosting [StackfallNavHost] with a controller the test owns. The game's view
+     * A plain activity hosting [AiTrisNavHost] with a controller the test owns. The game's view
      * model is scoped to its back-stack entry, so the test needs that entry to read the game state.
      */
     @get:Rule
@@ -54,10 +54,10 @@ class GameGesturesTest {
     fun startGameFromMenuAndMeasureLayout() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            StackfallTheme {
+            AiTrisTheme {
                 val controller = rememberNavController()
                 navController = controller
-                StackfallNavHost(navController = controller)
+                AiTrisNavHost(navController = controller)
             }
         }
         composeRule.startGameFromMenu()

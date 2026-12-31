@@ -1,6 +1,6 @@
-package dev.stackfall.data
+package dev.aitris.data
 
-import dev.stackfall.engine.SavedGame
+import dev.aitris.engine.SavedGame
 import kotlinx.coroutines.flow.Flow
 
 /** The one saved game, whatever its mode. */

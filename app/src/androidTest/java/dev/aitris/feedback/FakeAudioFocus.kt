@@ -1,4 +1,4 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 import android.media.AudioFocusRequest
 import android.media.AudioManager

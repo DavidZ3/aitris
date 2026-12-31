@@ -1,11 +1,11 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
-import dev.stackfall.R
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameOverReason
+import dev.aitris.R
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameOverReason
 
 /**
  * Plays the game's sound effects through one [SoundPool]. Pass every game event to [onEvent].

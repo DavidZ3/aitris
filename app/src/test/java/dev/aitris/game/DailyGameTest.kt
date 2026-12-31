@@ -1,13 +1,13 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import dev.stackfall.MainDispatcherRule
-import dev.stackfall.data.AppGraph
-import dev.stackfall.data.GameOverSummary
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.Input
+import dev.aitris.MainDispatcherRule
+import dev.aitris.data.AppGraph
+import dev.aitris.data.GameOverSummary
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
 import java.io.File
 import kotlin.test.assertEquals
 import kotlinx.coroutines.ExperimentalCoroutinesApi

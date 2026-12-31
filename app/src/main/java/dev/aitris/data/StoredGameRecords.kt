@@ -1,11 +1,11 @@
-package dev.stackfall.data
+package dev.aitris.data
 
-import dev.stackfall.engine.Game
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
-import dev.stackfall.engine.GameOverReason
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.SavedGame
+import dev.aitris.engine.Game
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
+import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.SavedGame
 import java.io.IOException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

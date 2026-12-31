@@ -1,7 +1,7 @@
-package dev.stackfall.game
+package dev.aitris.game
 
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameMode
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -1,4 +1,4 @@
-package dev.stackfall.data
+package dev.aitris.data
 
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -10,7 +10,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The app's single DataStore is the Preferences file named "stackfall". See APP.md section 10. */
+/**
+ * The app's single DataStore is the Preferences file named "stackfall", the old name of the project:
+ * the player's data is in that file. See APP.md section 10.
+ */
 @RunWith(AndroidJUnit4::class)
 class DataStoreFileTest {
     @Test

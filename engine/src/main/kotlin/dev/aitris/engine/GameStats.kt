@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /**
  * What the player has done so far in one game (ENGINE.md section 14). No rule reads it.

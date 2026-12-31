@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** True when every cell of [piece] is free on this board (inside the well and unoccupied). */
 fun Board.canPlace(piece: ActivePiece): Boolean =

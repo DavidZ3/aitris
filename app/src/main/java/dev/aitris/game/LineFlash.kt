@@ -1,6 +1,6 @@
-package dev.stackfall.game
+package dev.aitris.game
 
-import dev.stackfall.engine.Board
+import dev.aitris.engine.Board
 
 /**
  * A line-clear flash to draw over the well. [rows] are the board `y` values the game reported in

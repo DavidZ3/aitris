@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +21,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.stackfall.data.GameOverSummary
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.ui.theme.Palette
+import dev.aitris.data.GameOverSummary
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.ui.theme.Palette
 
 /**
  * Covers the whole game screen after a game: the result, what [summary] adds to it,

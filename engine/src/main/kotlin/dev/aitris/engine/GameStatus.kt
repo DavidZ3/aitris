@@ -1,4 +1,4 @@
-package dev.stackfall.engine
+package dev.aitris.engine
 
 /** Lifecycle state of a [Game]. */
 enum class GameStatus { READY, PLAYING, PAUSED, GAME_OVER }

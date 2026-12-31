@@ -32,7 +32,7 @@ echo "Surviving mutants (class:line, status, mutator, description):"
 survivors=$(
   { grep -E "status='(SURVIVED|NO_COVERAGE)'" "$report" || true; } \
     | sed -E "s/.*status='([A-Z_]+)'.*<mutatedClass>([^<]*)<\/mutatedClass><mutatedMethod>([^<]*)<\/mutatedMethod>.*<lineNumber>([0-9]+)<\/lineNumber><mutator>[^<]*\.([A-Za-z_]+)<\/mutator>.*<description>([^<]*)<\/description>.*/\2:\4|\1|\3|\5|\6/" \
-    | sed 's/^dev\.stackfall\.engine\.//' \
+    | sed 's/^dev\.aitris\.engine\.//' \
     | sort -t: -k1,1 -k2,2n \
     | awk -F'|' '{
         split($1, a, ":")

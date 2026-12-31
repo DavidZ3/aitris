@@ -1,4 +1,4 @@
-package dev.stackfall.ui.stats
+package dev.aitris.ui.stats
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +21,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.stackfall.data.LifetimeStats
-import dev.stackfall.data.StatsStore
-import dev.stackfall.data.piecesPerSecond
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.data.LifetimeStats
+import dev.aitris.data.StatsStore
+import dev.aitris.data.piecesPerSecond
+import dev.aitris.ui.theme.DuskPalette
 import java.util.Locale
 
 /** Test tag of each row of the statistics. */

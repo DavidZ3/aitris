@@ -1,4 +1,4 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 import android.content.Context
 import android.os.Build
@@ -6,10 +6,10 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.engine.Cell
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameOverReason
-import dev.stackfall.engine.PieceType
+import dev.aitris.engine.Cell
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.PieceType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

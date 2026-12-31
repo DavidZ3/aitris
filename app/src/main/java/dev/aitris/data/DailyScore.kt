@@ -1,4 +1,4 @@
-package dev.stackfall.data
+package dev.aitris.data
 
 import java.time.Clock
 import java.time.LocalDate

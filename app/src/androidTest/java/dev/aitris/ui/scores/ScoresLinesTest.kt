@@ -1,10 +1,10 @@
-package dev.stackfall.ui.scores
+package dev.aitris.ui.scores
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.data.HighScore
-import dev.stackfall.data.HighScoreStore
+import dev.aitris.data.HighScore
+import dev.aitris.data.HighScoreStore
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test

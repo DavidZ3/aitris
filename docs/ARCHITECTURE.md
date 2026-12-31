@@ -1,6 +1,6 @@
 # Architecture
 
-How AiTris (repository, Gradle project and package name: Stackfall) is built, described from the code
+How AiTris is built, described from the code
 as it is. The specs say what the code must do: [ENGINE.md](ENGINE.md) (game rules) and
 [APP.md](APP.md) (Android app). This document says how the pieces fit together and why. The
 reasons behind individual choices are recorded as decision records in [adr/](adr/README.md).
@@ -38,22 +38,22 @@ Two Gradle modules (`settings.gradle.kts`: `include(":engine", ":app")`).
 ```mermaid
 flowchart LR
     subgraph app [":app (Android application, Compose)"]
-        MainActivity --> nav["dev.stackfall.nav"]
+        MainActivity --> nav["dev.aitris.nav"]
         MainActivity --> theme
         nav --> game
-        nav --> screens["dev.stackfall.ui.menu, ui.scores, ui.stats, ui.settings"]
+        nav --> screens["dev.aitris.ui.menu, ui.scores, ui.stats, ui.settings"]
         nav -- "AppGraph" --> data
         screens --> theme
         screens --> data
-        game["dev.stackfall.game"] --> input["dev.stackfall.input"]
-        game --> theme["dev.stackfall.ui.theme"]
-        game --> feedback["dev.stackfall.feedback"]
-        game -- "GameRecords, GameSettings" --> data["dev.stackfall.data"]
+        game["dev.aitris.game"] --> input["dev.aitris.input"]
+        game --> theme["dev.aitris.ui.theme"]
+        game --> feedback["dev.aitris.feedback"]
+        game -- "GameRecords, GameSettings" --> data["dev.aitris.data"]
         feedback -- "GameSettings" --> data
         data -- "SwipeSensitivity" --> input
     end
     subgraph engine [":engine (pure Kotlin/JVM)"]
-        enginepkg["dev.stackfall.engine"]
+        enginepkg["dev.aitris.engine"]
     end
     app --> engine
 ```
@@ -63,7 +63,7 @@ flowchart LR
 ### 2.1 `:engine` (`engine/`)
 
 Kotlin/JVM library (`engine/build.gradle.kts` applies only `kotlin.jvm`), one package
-`dev.stackfall.engine`, Kotlin standard library only. Tests run on JUnit 5 through `kotlin-test`.
+`dev.aitris.engine`, Kotlin standard library only. Tests run on JUnit 5 through `kotlin-test`.
 
 | Group | Files | Role |
 |---|---|---|
@@ -81,26 +81,27 @@ public API and its own test file), but the app only calls `Game`, the value type
 
 ### 2.2 `:app` (`app/`)
 
-Android application, `namespace` and `applicationId` `dev.stackfall` (`app/build.gradle.kts`).
-Sources under `app/src/main/java/dev/stackfall/`.
+Android application, `namespace` `dev.aitris`, `applicationId` `dev.stackfall`, which never changes
+(`app/build.gradle.kts`).
+Sources under `app/src/main/java/dev/aitris/`.
 
 | Package | Files | Role |
 |---|---|---|
-| `dev.stackfall` | `MainActivity.kt` | Single activity; `setContent { StackfallTheme { StackfallNavHost() } }` |
-| `dev.stackfall.nav` | `StackfallNavHost.kt`, `Routes.kt`, `GameRouteViewModel.kt`, `ResumedOnly.kt` | Navigation graph with six string routes, starting on the menu. It takes the `AppGraph`, hands its members to the screens, and builds the `GameViewModel`. `GameRouteViewModel` loads the saved game once and notices a game lost with the process (ADR 0020). `whenResumed` ignores the second tap of a double tap (#172) |
-| `dev.stackfall.ui.menu` | `MenuScreen.kt`, `ModePicker.kt` | Continue, Play, High scores, Statistics, Settings; the picker for the four modes, a cover over the menu |
-| `dev.stackfall.ui.scores` | `ScoresScreen.kt` | Three tabs: Marathon, Sprint, Daily, each over its own store |
-| `dev.stackfall.ui.stats` | `StatsScreen.kt` | The lifetime totals |
-| `dev.stackfall.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece and swipe sensitivity, saved at once |
-| `dev.stackfall.ui` | `TimeText.kt` | Times as text for the HUD, the result and the Sprint table |
-| `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
-| `dev.stackfall.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; leaves out drops meant for a piece that has locked (ADR 0022); mode and seed of the next game |
+| `dev.aitris` | `MainActivity.kt` | Single activity; `setContent { AiTrisTheme { AiTrisNavHost() } }` |
+| `dev.aitris.nav` | `AiTrisNavHost.kt`, `Routes.kt`, `GameRouteViewModel.kt`, `ResumedOnly.kt` | Navigation graph with six string routes, starting on the menu. It takes the `AppGraph`, hands its members to the screens, and builds the `GameViewModel`. `GameRouteViewModel` loads the saved game once and notices a game lost with the process (ADR 0020). `whenResumed` ignores the second tap of a double tap (#172) |
+| `dev.aitris.ui.menu` | `MenuScreen.kt`, `ModePicker.kt` | Continue, Play, High scores, Statistics, Settings; the picker for the four modes, a cover over the menu |
+| `dev.aitris.ui.scores` | `ScoresScreen.kt` | Three tabs: Marathon, Sprint, Daily, each over its own store |
+| `dev.aitris.ui.stats` | `StatsScreen.kt` | The lifetime totals |
+| `dev.aitris.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece and swipe sensitivity, saved at once |
+| `dev.aitris.ui` | `TimeText.kt` | Times as text for the HUD, the result and the Sprint table |
+| `dev.aitris.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
+| `dev.aitris.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; leaves out drops meant for a piece that has locked (ADR 0022); mode and seed of the next game |
 | | `GameScreen.kt`, `TopBar.kt`, `Hud.kt`, `HideSystemBars.kt` | Layout and wiring of the one game screen, full screen during play |
 | | `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt` | Drawing |
 | | `PauseOverlay.kt`, `ResumeCountdown.kt`, `GameOverOverlay.kt`, `GameOverText.kt` | What lies over the board while the game stands still |
-| `dev.stackfall.input` | `GestureController.kt`, `GestureThresholds.kt`, `SwipeSensitivity.kt` (all pure), `GestureModifier.kt` | Touch to `Input` |
-| `dev.stackfall.feedback` | `GameFeedback.kt` (also `DeviceFeedback`), `Haptics.kt`, `Music.kt`, `SoundPlayer.kt`, `SoundEffects.kt`, `EffectPicker.kt` | The one seam for what the player hears and feels (#169), and what is behind it |
-| `dev.stackfall.data` | `DataStore.kt`, `JsonPreference.kt`, `AppGraph.kt` | The one preferences file, one JSON value in it, and the one place that builds the stores |
+| `dev.aitris.input` | `GestureController.kt`, `GestureThresholds.kt`, `SwipeSensitivity.kt` (all pure), `GestureModifier.kt` | Touch to `Input` |
+| `dev.aitris.feedback` | `GameFeedback.kt` (also `DeviceFeedback`), `Haptics.kt`, `Music.kt`, `SoundPlayer.kt`, `SoundEffects.kt`, `EffectPicker.kt` | The one seam for what the player hears and feels (#169), and what is behind it |
+| `dev.aitris.data` | `DataStore.kt`, `JsonPreference.kt`, `AppGraph.kt` | The one preferences file, one JSON value in it, and the one place that builds the stores |
 | | `GameRecords.kt`, `StoredGameRecords.kt` | What a finished, paused or abandoned game leaves behind (ADRs 0015 and 0018) |
 | | `GameSettings.kt`, `SettingsRepository.kt`; `HighScore*.kt`; `SprintTime*.kt`; `DailyScore*.kt`; `LifetimeStats.kt`, `StatsRepository.kt`; `SavedGame*.kt` | The stores (section 5.2) |
 
@@ -189,7 +190,7 @@ flowchart TD
    further frame may come.
 8. **Records.** The ViewModel reports to `GameRecords`: `onGameOver` with the config, the last snapshot and the
    reason, `onPaused` with the saved game, `onAbandoned` from "Restart" and "Play again". The menu reports
-   `onAbandoned` when a mode is chosen (`StackfallNavHost.kt`). `StoredGameRecords` decides per mode what
+   `onAbandoned` when a mode is chosen (`AiTrisNavHost.kt`). `StoredGameRecords` decides per mode what
    is written, and in which order (ADRs 0015 and 0018). The answer, a `GameOverSummary`, only adds a
    note to the game over screen: everything else on it comes from the snapshot (`GameOverText.kt`).
 
@@ -390,12 +391,12 @@ Notes:
   `python3 tools/test_make_sfx.py` and `bash tools/test_emulator_slot.sh`, and uploads the lint report.
 - A guard in `app/build.gradle.kts` protects the owner's phone (#154): tasks whose names start with
   `connected`, `device`, `install` or `uninstall` refuse to run unless `ANDROID_SERIAL` names an
-  emulator, and `--serial` is rejected. `-Pairis.allowDevice=true` overrides it and is for the owner only.
+  emulator, and `--serial` is rejected. `-Paitris.allowDevice=true` overrides it and is for the owner only.
   `tools/device_guard_test.gradle` checks in CI that every device task has the guard.
 - The phone gets the `release` build type (ADR 0021): not debuggable, no R8, signed like the debug build.
   CI checks it with `tools/check_phone_apk.sh`. On a push to `main` the `build` job uploads
-  `app-release.apk` as the `stackfall-apk` artifact (30 days), and a separate `release` job (the only
-  job with `contents: write`) deletes and recreates the `latest` prerelease with it as `stackfall.apk`.
+  `app-release.apk` as the `aitris-apk` artifact (30 days), and a separate `release` job (the only
+  job with `contents: write`) deletes and recreates the `latest` prerelease with it as `aitris.apk`.
 - Both build types are signed with the committed `app/debug.keystore` (standard `android` passwords,
   `.gitignore` re-includes it with `!app/debug.keystore`), so every CI and local build has the same
   certificate and installs over the previous one (ADR 0014).
@@ -415,7 +416,7 @@ Notes:
 | Instrumented tests only run locally on shared emulators; CI compiles them but cannot catch a UI regression. They hold what the owner cares about most: gestures in the real screen, drawing, pausing, Continue | `ci.yml` | Accepted (ADR 0013). A run of the full suite on the merged `main` before an APK goes to the owner is what covers it |
 | `GameScreen` is where everything on the game screen meets, so most app issues edit it. It is wiring: what can be tested alone is outside (`ResumeCountdown`, `GameOverText`, `TopBar`, `GameFeedback`). The order of its effects matters (settings before the music, `game/GameScreen.kt`) and is pinned by `GameScreenFeedbackTest` | `game/GameScreen.kt` | No split planned |
 | The end of a game is several writes, not one. A process that dies between them can count a game twice if it was ever paused, and leaves it out of the statistics if it was not. The result is written first, so it is not lost in between | `data/StoredGameRecords.kt` | Accepted (ADR 0018) |
-| The buttons of the pause overlay are not guarded while the screen fades out after "Quit to menu"; only leaving is (`whenResumed`). A tap on "Restart" in that moment would give up the saved game. Found by reading, not tried | `nav/StackfallNavHost.kt`, `game/GameScreen.kt` | Listed in #188 |
+| The buttons of the pause overlay are not guarded while the screen fades out after "Quit to menu"; only leaving is (`whenResumed`). A tap on "Restart" in that moment would give up the saved game. Found by reading, not tried | `nav/AiTrisNavHost.kt`, `game/GameScreen.kt` | Listed in #188 |
 | Save/restore is kept complete by hand: new `Game` state and new `GameConfig` fields must be added in several places (ENGINE.md section 15, "State checklist"). `restoreAtManyCheckpointsContinuesIdentically` compares private state by reflection at 684 save points, so a forgotten field fails if the scripts change it | `engine/Game.kt`, `data/SavedGameRepository.kt` | Accepted (#140) |
 | Events emitted with no collector are dropped (`MutableSharedFlow` without replay). `start()` runs in a different `LaunchedEffect` than the collector, so the first `Spawned` can be lost. Harmless for feedback; what must see every event (the records) is in the ViewModel | `GameViewModel.kt`, `GameScreen.kt` | ADR 0007 |
 | Inputs are quantized to frame boundaries (section 3) | `GameViewModel.advanceFrame` | Accepted (ADR 0002) |

@@ -26,7 +26,7 @@ tasks.test {
 pitest {
     pitestVersion.set(libs.versions.pitest)
     junit5PluginVersion.set(libs.versions.pitestJunit5)
-    targetClasses.set(setOf("dev.stackfall.engine.*"))
+    targetClasses.set(setOf("dev.aitris.engine.*"))
     threads.set(8)
     outputFormats.set(setOf("HTML", "XML"))
     timestampedReports.set(false)

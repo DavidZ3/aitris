@@ -1,6 +1,6 @@
-package dev.stackfall.nav
+package dev.aitris.nav
 
-/** Route strings of [StackfallNavHost]. See APP.md section 11. */
+/** Route strings of [AiTrisNavHost]. See APP.md section 11. */
 object Routes {
     const val MENU = "menu"
     const val GAME = "game"

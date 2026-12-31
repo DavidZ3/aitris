@@ -1,10 +1,10 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import dev.stackfall.engine.PieceType
-import dev.stackfall.ui.theme.DuskPalette
+import dev.aitris.engine.PieceType
+import dev.aitris.ui.theme.DuskPalette
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

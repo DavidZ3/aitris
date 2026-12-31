@@ -1,10 +1,10 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 import android.os.SystemClock
 import android.view.View
-import dev.stackfall.data.GameSettings
-import dev.stackfall.engine.GameEvent
-import dev.stackfall.engine.GameStatus
+import dev.aitris.data.GameSettings
+import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameStatus
 
 /** Everything the game screen makes the player hear and feel. */
 interface GameFeedback {

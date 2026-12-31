@@ -1,4 +1,4 @@
-package dev.stackfall.game
+package dev.aitris.game
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -18,16 +18,16 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.stackfall.MainActivity
-import dev.stackfall.PLAYFIELD_TAG
-import dev.stackfall.advanceFramesUntil
-import dev.stackfall.awaitFullScreen
-import dev.stackfall.engine.Board
-import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameSnapshot
-import dev.stackfall.engine.GameStatus
-import dev.stackfall.engine.PieceType
-import dev.stackfall.startGameFromMenu
+import dev.aitris.MainActivity
+import dev.aitris.PLAYFIELD_TAG
+import dev.aitris.advanceFramesUntil
+import dev.aitris.awaitFullScreen
+import dev.aitris.engine.Board
+import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.GameStatus
+import dev.aitris.engine.PieceType
+import dev.aitris.startGameFromMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull

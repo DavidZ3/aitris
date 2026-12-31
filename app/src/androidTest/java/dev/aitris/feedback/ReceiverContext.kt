@@ -1,4 +1,4 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 import android.content.BroadcastReceiver
 import android.content.Context

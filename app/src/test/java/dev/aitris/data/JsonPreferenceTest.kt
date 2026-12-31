@@ -1,4 +1,4 @@
-package dev.stackfall.data
+package dev.aitris.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory

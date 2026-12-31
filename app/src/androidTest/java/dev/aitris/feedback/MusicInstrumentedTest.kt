@@ -1,12 +1,12 @@
-package dev.stackfall.feedback
+package dev.aitris.feedback
 
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.stackfall.R
-import dev.stackfall.engine.GameStatus
+import dev.aitris.R
+import dev.aitris.engine.GameStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

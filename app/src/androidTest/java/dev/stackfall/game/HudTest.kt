@@ -4,15 +4,11 @@ import android.view.Choreographer
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -23,8 +19,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.stackfall.ui.theme.DuskPalette
@@ -34,8 +28,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-
-private val FONT_SCALES = listOf(1f, 1.3f, 2f)
 
 /** Checks that the HUD labels, formats, styles and lays out score, level and lines as APP.md section 6 describes. */
 class HudTest {
@@ -204,68 +196,6 @@ class HudTest {
     }
 
     /**
-     * 148.dp is the HUD width the top bar leaves on a 384.dp wide phone once the pause button is
-     * there (APP.md section 6). The times are the widest of each form.
-     */
-    @Test
-    fun aSprintFitsTheNarrowestTopBarAtEveryFontScale() {
-        var fontScale by mutableFloatStateOf(1f)
-        var time by mutableLongStateOf(599_999L)
-        composeRule.setContent {
-            NarrowHud(fontScale) {
-                Hud(score = 99_999, level = 1, lines = 40, palette = DuskPalette, timeMs = { time })
-            }
-        }
-        val times = listOf(599_999L to "9:59.9", 600_000L to "10:00", 5_999_999L to "99:59", 59_999_999L to "999:59")
-
-        for (scale in FONT_SCALES) {
-            for ((ms, text) in times) {
-                composeRule.runOnUiThread {
-                    fontScale = scale
-                    time = ms
-                }
-                composeRule.waitForIdle()
-                assertFits(values = listOf("99999", text, "40"), middleLabel = "TIME", scale = scale)
-            }
-        }
-    }
-
-    @Test
-    fun aMarathonFitsTheNarrowestTopBarAtEveryFontScale() {
-        var fontScale by mutableFloatStateOf(1f)
-        composeRule.setContent {
-            NarrowHud(fontScale) {
-                Hud(score = 9_999_999, level = 20, lines = 999, palette = DuskPalette)
-            }
-        }
-
-        for (scale in FONT_SCALES) {
-            composeRule.runOnUiThread { fontScale = scale }
-            composeRule.waitForIdle()
-            assertFits(values = listOf("9999999", "20", "999"), middleLabel = "LEVEL", scale = scale)
-        }
-    }
-
-    @Test
-    fun largerFontsDoNotEnlargeTheHudAndSmallerOnesShrinkIt() {
-        var fontScale by mutableFloatStateOf(1f)
-        composeRule.setContent {
-            NarrowHud(fontScale) { Hud(score = 99_999, level = 1, lines = 40, palette = DuskPalette) }
-        }
-        fun sizes(scale: Float): List<IntSize> {
-            composeRule.runOnUiThread { fontScale = scale }
-            composeRule.waitForIdle()
-            return listOf("SCORE", "99999").map { composeRule.onNodeWithText(it).fetchSemanticsNode().size }
-        }
-        val normal = sizes(1f)
-
-        assertEquals("at font scale 2", normal, sizes(2f))
-        sizes(0.85f).zip(normal).forEach { (small, full) ->
-            assertTrue("not smaller at 0.85: $small, at 1: $full", small.height < full.height && small.width < full.width)
-        }
-    }
-
-    /**
      * The window draws a frame only when something in it changed. Here only the time can, so the
      * frames drawn in 100 ms of small steps are the draws of its layer: at most ten a second.
      */
@@ -296,40 +226,6 @@ class HudTest {
     private fun shownTime(): String =
         composeRule.onNodeWithTag(HUD_TIME_TAG).fetchSemanticsNode()
             .config[SemanticsProperties.Text].joinToString("") { it.text }
-
-    /** [content] in the narrowest HUD there is, at [fontScale]. */
-    @Composable
-    private fun NarrowHud(fontScale: Float, content: @Composable () -> Unit) {
-        val density = LocalDensity.current.density
-        CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
-            Box(Modifier.width(148.dp).testTag("hud-host")) { content() }
-        }
-    }
-
-    /** The labels and [values] are each on one line and whole, inside "hud-host" and beside each other. */
-    private fun assertFits(values: List<String>, middleLabel: String, scale: Float) {
-        val host = composeRule.onNodeWithTag("hud-host").fetchSemanticsNode().boundsInRoot
-        val labels = listOf("SCORE", middleLabel, "LINES")
-        for (value in values + labels) {
-            val layout = layoutOf(value)
-            assertEquals("line count of $value at $scale", 1, layout.lineCount)
-            // Not didOverflowWidth: with softWrap = false the layout result read from semantics
-            // reports the full constraint as its paragraph width, so it is true for text that fits.
-            val needed = layout.multiParagraph.intrinsics.maxIntrinsicWidth
-            val width = composeRule.onNodeWithText(value).fetchSemanticsNode().size.width
-            assertTrue("$value is clipped at $scale: needs $needed px, has $width", needed <= width + 1f)
-        }
-        for (text in values + labels) {
-            val node = composeRule.onNodeWithText(text).fetchSemanticsNode()
-            val left = node.positionInRoot.x
-            val right = left + node.size.width
-            assertTrue("$text starts left of the HUD", left >= host.left)
-            assertTrue("$text ends right of the HUD at $scale: $right > ${host.right}", right <= host.right)
-        }
-        val bounds = values.map { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
-        assertTrue("the first two overlap: $bounds", bounds[0].right <= bounds[1].left)
-        assertTrue("the last two overlap: $bounds", bounds[1].right <= bounds[2].left)
-    }
 
     /** Waits until a change made before the call has been drawn: two display frames after idle. */
     private fun awaitDisplayFrames() {

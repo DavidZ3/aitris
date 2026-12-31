@@ -206,7 +206,9 @@ input's turn comes in the next frame.
   the middle of a tick.
 - `DropGuard` takes a lock for a hard drop when `HardDropped` comes right before `PieceLocked`. So the order
   of the two events in `Game.hardDrop` is part of the contract (ENGINE.md 14.3 and 14.4).
-- `TouchStart` goes through the queue like an input, so a new touch cannot free a drop that still waits before it.
+- `TouchStart` goes through the queue like an input. A drop that waits before it locks its piece, and the lock makes
+  every finger that is already down an old one. In the queue the new finger counts from after that lock, so its own
+  flick is not ignored.
 - At most one finger is in a slow drop at any time, because its first input ends the older ones. So the engine needs
   one `softDropHeld` and no finger.
 - **What can be tuned** (#29): distances and speeds in `GestureThresholds` (scaled by the sensitivity setting) and the
@@ -391,8 +393,9 @@ Notes:
 - **A full emulator run takes about 16 minutes,** 878 s of it in the 488 tests (`a81ed2c`, one emulator). 82 tests
   that go through the whole app take 322 s, 105 on the game screen 216 s, 74 on gestures 108 s, 86 on the other
   screens 123 s, 61 on parts of the game screen 81 s, the other 80 28 s. 415 tests open an
-  activity, and the shortest of them take about 1 s, so about half of the time is opening. A rule that a JVM test
-  covers needs one test of its wiring here, not one for each case (#248).
+  activity, and the shortest of them take about 1 s, so about half of the time is opening. Some rules have
+  their cases both in JVM tests and here. #248 proposes to merge some of these and to split the run over two
+  emulators; neither is decided.
 - `GameViewModel.advanceFrame` is `internal` so tests drive frames with exact nanosecond times
   instead of a real clock.
 - CI compiles the instrumented tests but does not run them (section 9). They run on two
@@ -497,7 +500,7 @@ attention pauses the game).
 | Spec says | Code at `a81ed2c` | Status |
 |---|---|---|
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
-| APP.md 1 lists what each package contains | `DropGuard` and `TopBar` (`game`), `LinesText.kt` (`ui`), `DailyScoreRepository` (`data`) and `GameRouteViewModel` (`nav`) are missing there. Section 2.2 above is complete | Gap in the list only |
+| APP.md 1 lists what each package contains | 13 files are missing there: `DropGuard`, `TopBar`, `HideSystemBars`, `LineFlash`, `ResumeCountdown` (`game`); `GameFeedback`, `SoundPlayer`, `EffectPicker` (`feedback`); `DailyScore`, `DailyScoreRepository` (`data`); `GameRouteViewModel`, `ResumedOnly` (`nav`); `LinesText` (`ui`). Section 2.2 above is complete | Gap in the list only |
 
 ## Review log
 

@@ -3,6 +3,7 @@ package dev.stackfall.ui.scores
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
@@ -35,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -54,6 +57,7 @@ import dev.stackfall.ui.timeText
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.max
 
 /** Test tag of each row of the high score list. */
 internal const val SCORE_ROW_TAG = "score_row"
@@ -65,6 +69,53 @@ private val LINES_MIN_WIDTH = 62.sp
 
 /** A tab label shrinks from its usual size rather than wrap: three tabs are narrow with large fonts. */
 private val TAB_LABEL_SIZE = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+
+/** A cell shrinks in the same way when its row does not fit: a score, a time or a date never wraps. */
+private val CELL_SIZE = 14.sp
+private val CELL_AUTO_SIZE = TextAutoSize.StepBased(minFontSize = 4.sp, maxFontSize = CELL_SIZE, stepSize = 0.5.sp)
+private val CELL_GAP = 8.dp
+
+/** How wide a column is while every row fits. */
+private sealed interface ColumnWidth {
+    class Exactly(val width: TextUnit) : ColumnWidth
+
+    class AtLeast(val width: TextUnit) : ColumnWidth
+
+    /** As wide as its own text. */
+    data object OfText : ColumnWidth
+
+    /** What the other columns leave. */
+    data object Rest : ColumnWidth
+}
+
+/** One column of a table: its width, and the [text] it shows for the entry at a place. */
+private class TableColumn<T>(
+    val width: ColumnWidth,
+    val textAlign: TextAlign? = null,
+    val text: (place: Int, entry: T) -> String,
+)
+
+/** Rank, score, level, lines and local date. */
+private val MARATHON_COLUMNS = listOf<TableColumn<HighScore>>(
+    TableColumn(ColumnWidth.Exactly(RANK_WIDTH)) { rank, _ -> "$rank." },
+    TableColumn(ColumnWidth.Rest, TextAlign.End) { _, score -> score.score.toString() },
+    TableColumn(ColumnWidth.AtLeast(LEVEL_MIN_WIDTH), TextAlign.End) { _, score -> "L${score.level}" },
+    TableColumn(ColumnWidth.AtLeast(LINES_MIN_WIDTH), TextAlign.End) { _, score -> "${score.lines} lines" },
+    TableColumn(ColumnWidth.OfText) { _, score -> localDate(score.epochMillis) },
+)
+
+/** Place, time and local date. */
+private val SPRINT_COLUMNS = listOf<TableColumn<SprintResult>>(
+    TableColumn(ColumnWidth.Exactly(RANK_WIDTH)) { place, _ -> "$place." },
+    TableColumn(ColumnWidth.Rest, TextAlign.End) { _, result -> timeText(result.elapsedMs) },
+    TableColumn(ColumnWidth.OfText) { _, result -> localDate(result.epochMillis) },
+)
+
+/** The day and its best score. The day is a date without a time zone. */
+private val DAILY_COLUMNS = listOf<TableColumn<DailyScore>>(
+    TableColumn(ColumnWidth.OfText) { _, score -> LocalDate.ofEpochDay(score.epochDay).toString() },
+    TableColumn(ColumnWidth.Rest, TextAlign.End) { _, score -> score.score.toString() },
+)
 
 /** One tab of the screen: its label, and the table it shows while it is chosen. */
 private class ScoreTab(val title: String, val content: @Composable () -> Unit)
@@ -150,63 +201,83 @@ private fun ScoreTabRow(tabs: List<ScoreTab>, chosen: Int, onChoose: (Int) -> Un
 @Composable
 private fun MarathonTable(store: HighScoreStore) {
     val scores by store.scores.collectAsStateWithLifecycle(initialValue = null as List<HighScore>?)
-    Table(scores, emptyText = "No scores yet") { rank, score -> ScoreRow(rank, score) }
+    Table(scores, emptyText = "No scores yet", MARATHON_COLUMNS)
 }
 
 @Composable
 private fun SprintTable(store: SprintTimeStore) {
     val times by store.times.collectAsStateWithLifecycle(initialValue = null as List<SprintResult>?)
-    Table(times, emptyText = "No times yet") { place, result -> SprintRow(place, result) }
+    Table(times, emptyText = "No times yet", SPRINT_COLUMNS)
 }
 
 @Composable
 private fun DailyTable(store: DailyScoreStore) {
     val scores by store.scores.collectAsStateWithLifecycle(initialValue = null as List<DailyScore>?)
-    Table(scores, emptyText = "No daily games yet") { _, score -> DailyRow(score) }
+    Table(scores, emptyText = "No daily games yet", DAILY_COLUMNS)
 }
 
 /** Nothing while [entries] is null (not loaded yet), [emptyText] for none, else one row for each. */
 @Composable
-private fun <T> Table(entries: List<T>?, emptyText: String, row: @Composable (place: Int, entry: T) -> Unit) {
+private fun <T> Table(entries: List<T>?, emptyText: String, columns: List<TableColumn<T>>) {
     if (entries == null) return
     if (entries.isEmpty()) {
         Text(emptyText, color = DuskPalette.textMuted)
     } else {
-        LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(entries) { index, entry -> row(index + 1, entry) }
+        // The width is known before the rows are composed, so they never show at another size.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val shrunk = shrunkWidths(entries, columns, maxWidth)
+            LazyColumn(Modifier.fillMaxSize()) {
+                itemsIndexed(entries) { index, entry ->
+                    TableRow {
+                        columns.forEachIndexed { number, column ->
+                            val modifier = cellModifier(column.width, shrunk?.get(number))
+                            Cell(column.text(index + 1, entry), modifier, column.textAlign)
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-/** One table row: rank, score, level, lines and local date. */
+/**
+ * Null while the widest texts of the columns fit side by side in [available]. Otherwise a width for
+ * each column, all cut by the same share: the cells shrink to it, and the columns stay aligned.
+ */
 @Composable
-private fun ScoreRow(rank: Int, score: HighScore) {
-    TableRow {
-        Cell("$rank.", Modifier.width(RANK_WIDTH.toWidth()))
-        Cell(score.score.toString(), Modifier.weight(1f), textAlign = TextAlign.End)
-        Cell("L${score.level}", Modifier.widthIn(min = LEVEL_MIN_WIDTH.toWidth()), TextAlign.End)
-        Cell("${score.lines} lines", Modifier.widthIn(min = LINES_MIN_WIDTH.toWidth()), TextAlign.End)
-        Cell(localDate(score.epochMillis))
+private fun <T> shrunkWidths(entries: List<T>, columns: List<TableColumn<T>>, available: Dp): List<Dp>? {
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current.copy(fontSize = CELL_SIZE)
+    val density = LocalDensity.current
+    return remember(entries, columns, available, style, density, measurer) {
+        with(density) {
+            val wanted = columns.map { column ->
+                val widest = entries.indices.maxOf {
+                    val text = column.text(it + 1, entries[it])
+                    measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
+                }
+                val least = when (val width = column.width) {
+                    is ColumnWidth.Exactly -> width.width.toPx()
+                    is ColumnWidth.AtLeast -> width.width.toPx()
+                    ColumnWidth.OfText, ColumnWidth.Rest -> 0f
+                }
+                max(least, widest.toFloat())
+            }
+            val room = available.toPx() - CELL_GAP.toPx() * (columns.size - 1)
+            val total = wanted.sum()
+            if (total <= room) null else wanted.map { (it * room / total).toDp() }
+        }
     }
 }
 
-/** One row of the Sprint table: place, time and local date. */
+/** The width of one cell: [shrunk] when the table does not fit. The rest column takes what is left. */
 @Composable
-private fun SprintRow(place: Int, result: SprintResult) {
-    TableRow {
-        Cell("$place.", Modifier.width(RANK_WIDTH.toWidth()))
-        Cell(timeText(result.elapsedMs), Modifier.weight(1f), textAlign = TextAlign.End)
-        Cell(localDate(result.epochMillis))
-    }
-}
-
-/** One row of the daily table: the day and its best score. The day is a date without a time zone. */
-@Composable
-private fun DailyRow(score: DailyScore) {
-    TableRow {
-        Cell(LocalDate.ofEpochDay(score.epochDay).toString())
-        Cell(score.score.toString(), Modifier.weight(1f), textAlign = TextAlign.End)
-    }
+private fun RowScope.cellModifier(width: ColumnWidth, shrunk: Dp?): Modifier = when {
+    width == ColumnWidth.Rest -> Modifier.weight(1f)
+    shrunk != null -> Modifier.width(shrunk)
+    width is ColumnWidth.Exactly -> Modifier.width(width.width.toWidth())
+    width is ColumnWidth.AtLeast -> Modifier.widthIn(min = width.width.toWidth())
+    else -> Modifier
 }
 
 /** The cells of one row, read out as a single item. */
@@ -218,15 +289,15 @@ private fun TableRow(cells: @Composable RowScope.() -> Unit) {
             .testTag(SCORE_ROW_TAG)
             .semantics(mergeDescendants = true) {}
             .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
         verticalAlignment = Alignment.CenterVertically,
         content = cells,
     )
 }
 
 @Composable
-private fun Cell(text: String, modifier: Modifier = Modifier, textAlign: TextAlign? = null) {
-    Text(text, modifier, color = DuskPalette.text, fontSize = 14.sp, textAlign = textAlign)
+private fun Cell(text: String, modifier: Modifier, textAlign: TextAlign?) {
+    Text(text, modifier, DuskPalette.text, textAlign = textAlign, maxLines = 1, autoSize = CELL_AUTO_SIZE)
 }
 
 /** This text size as a width at the current font scale. */

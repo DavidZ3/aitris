@@ -3,6 +3,9 @@ package dev.stackfall.ui.scores
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -579,6 +583,161 @@ class ScoresScreenTest {
             assertEquals("lines of $label", 1, layout.lineCount)
             assertTrue("$label is cut off", fits(layout))
         }
+    }
+
+    private val longValues = 99_999_999L
+
+    /**
+     * Ten rows each, with long values and one short one to line up with. Sprint and Daily rows with any
+     * time or score that play can reach still fit at double font scale, so the first row of each holds the
+     * largest the type allows: only that shows whether those two tables shrink.
+     */
+    private fun showLongValues(fontScale: () -> Float) {
+        val scores = (0 until 10).map {
+            val score = if (it == 9) 900 else longValues - it
+            HighScore(score = score, level = 20, lines = 999 - it, epochMillis = epochAt(11, 20 + it, 12))
+        }
+        val times = (0 until 10).map {
+            val elapsed = when (it) {
+                0 -> Long.MAX_VALUE
+                9 -> 59_990L
+                else -> 59_999_990L - it * 10
+            }
+            SprintResult(elapsedMs = elapsed, epochMillis = epochAt(11, 20 + it, 12))
+        }
+        val days = (0 until 10).map {
+            val score = when (it) {
+                0 -> Long.MAX_VALUE
+                9 -> 900L
+                else -> longValues - it
+            }
+            DailyScore(epochDay = 20816L - it, score = score, lines = 31, level = 4)
+        }
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale())) {
+                Box(Modifier.size(width = 384.dp, height = 700.dp)) {
+                    ScoresScreen(
+                        onBack = {},
+                        store = FakeStore(scores),
+                        sprintTimes = FakeSprintTimes(times),
+                        daily = FakeDailyScores(days),
+                    )
+                }
+            }
+        }
+    }
+
+    /** The cells of each composed row, left to right. */
+    private fun rowCells(): List<List<SemanticsNode>> =
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.children }
+
+    private fun textOf(node: SemanticsNode): String = node.config[SemanticsProperties.Text].joinToString("") { it.text }
+
+    /** Every cell is whole on one line, beside its neighbors and inside its row. */
+    private fun assertEveryCellFits(cellsPerRow: Int, at: String) {
+        val rows = rowCells()
+        assertTrue("no rows $at", rows.size >= 5)
+        for (row in rows) {
+            assertEquals("cells of a row $at", cellsPerRow, row.size)
+            for (node in row) {
+                val text = textOf(node)
+                val layout = layoutOf(node)
+                assertEquals("lines of $text $at", 1, layout.lineCount)
+                assertEquals("$text is cut short $at", text.length, layout.getLineEnd(0))
+                assertTrue("$text is cut off $at", fits(layout))
+                val needed = layout.multiParagraph.intrinsics.maxIntrinsicWidth
+                assertTrue("$text needs $needed, has ${node.size.width} $at", needed <= node.size.width + 1f)
+            }
+            row.zipWithNext().forEach { (left, right) ->
+                assertTrue(
+                    "${textOf(left)} runs into ${textOf(right)} $at",
+                    left.positionInRoot.x + left.size.width <= right.positionInRoot.x,
+                )
+            }
+            val last = row.last()
+            assertTrue("a row is too wide $at", last.positionInRoot.x + last.size.width <= last.parent!!.boundsInRoot.right + 0.5f)
+        }
+        // The columns line up, also between a short value and a long one.
+        for (column in 0 until cellsPerRow) {
+            val lefts = rows.map { it[column].positionInRoot.x }
+            assertTrue("column $column $at starts at $lefts", lefts.max() - lefts.min() <= 1f)
+            val widths = rows.map { it[column].size.width }
+            assertTrue("column $column $at is $widths wide", widths.max() - widths.min() <= 1)
+        }
+    }
+
+    private fun lineWidth(layout: TextLayoutResult): Float = layout.getLineRight(0) - layout.getLineLeft(0)
+
+    /**
+     * How wide [node]'s text is at the table's usual 14.sp. The layout's own style does not tell the
+     * size that auto sizing chose, so the widths are compared.
+     */
+    private fun usualWidth(node: SemanticsNode): Int {
+        val input = layoutOf(node).layoutInput
+        return TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection)
+            .measure(textOf(node), input.style.copy(fontSize = 14.sp), softWrap = false, maxLines = 1)
+            .size.width
+    }
+
+    private val tablesAndCells = listOf("Marathon" to 5, "Sprint" to 3, "Daily" to 2)
+
+    /** One test for each table, so that a failure in one does not hide the others. */
+    private fun assertTableFitsAtEveryFontScale(tab: String, cellsPerRow: Int) {
+        var fontScale by mutableFloatStateOf(1f)
+        showLongValues { fontScale }
+        chooseTab(tab)
+
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            composeRule.runOnUiThread { fontScale = scale }
+            assertEveryCellFits(cellsPerRow, "in $tab at $scale")
+        }
+    }
+
+    @Test
+    fun everyMarathonCellStaysWholeOnOneLineAtEveryFontScale() =
+        assertTableFitsAtEveryFontScale("Marathon", cellsPerRow = 5)
+
+    @Test
+    fun everySprintCellStaysWholeOnOneLineAtEveryFontScale() =
+        assertTableFitsAtEveryFontScale("Sprint", cellsPerRow = 3)
+
+    @Test
+    fun everyDailyCellStaysWholeOnOneLineAtEveryFontScale() =
+        assertTableFitsAtEveryFontScale("Daily", cellsPerRow = 2)
+
+    @Test
+    fun nothingShrinksAtFontScaleOne() {
+        showLongValues { 1f }
+
+        for ((tab, _) in tablesAndCells) {
+            chooseTab(tab)
+            rowCells().flatten().forEach {
+                val width = lineWidth(layoutOf(it))
+                assertEquals("width of ${textOf(it)} in $tab", usualWidth(it).toFloat(), width, 1f)
+            }
+        }
+    }
+
+    /** Frame by frame: the first frame that shows rows already shows them as they stay. */
+    @Test
+    fun theRowsFitInTheFirstFrameThatShowsThem() {
+        composeRule.mainClock.autoAdvance = false
+        showLongValues { 2f }
+        var frames = 0
+        while (rowCells().isEmpty()) {
+            assertTrue("no rows after $frames frames", ++frames <= 10)
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        fun shown() = rowCells().flatten().map {
+            Triple(textOf(it), it.boundsInRoot, lineWidth(layoutOf(it)))
+        }
+        assertEveryCellFits(cellsPerRow = 5, at = "in the first frame")
+        val first = shown()
+        composeRule.mainClock.advanceTimeBy(1_000)
+
+        assertEquals(first, shown())
     }
 
     /** Without a store argument the screen reads the app's own DataStore. */

@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.stackfall.engine.GameMode
@@ -51,6 +54,8 @@ internal fun GameSnapshot.toTopBarState() = TopBarState(
 /**
  * HOLD on the left, the HUD in the middle, then the next pieces and the pause button. In a Sprint the
  * HUD shows the time: [elapsedMs] is passed on to it unread, so that the bar does not recompose with it.
+ *
+ * Nothing in the bar grows with a font scale above 1, because the bar has no room for that.
  */
 @Composable
 internal fun TopBar(
@@ -60,51 +65,61 @@ internal fun TopBar(
     elapsedMs: () -> Long = { 0L },
     onPause: () -> Unit = {},
 ) {
-    Row(
-        modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Column(Modifier.width(HOLD_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
-            TopBarLabel("HOLD", palette)
-            PiecePreview(
-                type = state.hold,
+    WithoutLargerFonts {
+        Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Column(Modifier.width(HOLD_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+                TopBarLabel("HOLD", palette)
+                PiecePreview(
+                    type = state.hold,
+                    palette = palette,
+                    dimmed = !state.holdAvailable,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .testTag("holdPreview"),
+                )
+            }
+            Hud(
+                score = state.score,
+                level = state.level,
+                lines = state.lines,
                 palette = palette,
-                dimmed = !state.holdAvailable,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .testTag("holdPreview"),
+                modifier = Modifier.weight(1f),
+                timeMs = elapsedMs.takeIf { state.mode == GameMode.SPRINT },
             )
-        }
-        Hud(
-            score = state.score,
-            level = state.level,
-            lines = state.lines,
-            palette = palette,
-            modifier = Modifier.weight(1f),
-            timeMs = elapsedMs.takeIf { state.mode == GameMode.SPRINT },
-        )
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            TopBarLabel("NEXT", palette)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                NEXT_PREVIEW_SIZES.forEachIndexed { index, size ->
-                    PiecePreview(
-                        type = state.next.getOrNull(index),
-                        palette = palette,
-                        dimmed = false,
-                        modifier = Modifier
-                            .size(size)
-                            .testTag("next$index"),
-                    )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TopBarLabel("NEXT", palette)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    NEXT_PREVIEW_SIZES.forEachIndexed { index, size ->
+                        PiecePreview(
+                            type = state.next.getOrNull(index),
+                            palette = palette,
+                            dimmed = false,
+                            modifier = Modifier
+                                .size(size)
+                                .testTag("next$index"),
+                        )
+                    }
                 }
             }
+            PauseButton(palette, onPause)
         }
-        PauseButton(palette, onPause)
     }
+}
+
+/** Shows [content] at a font scale of at most 1. A smaller scale stays as it is. */
+@Composable
+private fun WithoutLargerFonts(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val capped = Density(density.density, density.fontScale.coerceAtMost(1f))
+    CompositionLocalProvider(LocalDensity provides capped, content = content)
 }
 
 /** The pause button at the end of the top bar. */

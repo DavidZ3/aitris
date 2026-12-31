@@ -339,8 +339,9 @@ too. A new game, "Restart" and "Play again" have no countdown.
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).
 
-The HUD, in every mode, is drawn at a font scale of at most 1: a larger system font does not enlarge it,
-because the bar has no room, and a smaller one still shrinks it.
+The whole top bar (HOLD, the HUD in every mode, NEXT and the pause sign) is drawn at a font scale of at
+most 1, capped once in `TopBar`: a larger system font does not enlarge it, because the bar has no room,
+and a smaller one still shrinks it.
 
 In a Sprint "TIME" stands in place of "LEVEL". The value is `hudTimeText(elapsedMs)` (`ui/TimeText.kt`):
 `m:ss.t` below ten minutes, then `m:ss`, cut off and not rounded. Tenths, so that the time is drawn
@@ -682,6 +683,9 @@ for its tab. A Sprint row is place, time (`timeText`) and local date; an empty
 table says "No times yet". A Daily row is the date and the score, newest day first; the date is
 `LocalDate.ofEpochDay(epochDay)` (`2026-12-29`), with no time zone involved; an empty table says
 "No daily games yet". Until a store has emitted, neither its rows nor its empty text are shown.
+Every cell of the three tables stays on one line. When the widest texts of the columns do not fit side
+by side (a large system font), every column is cut by the same share and its texts shrink to fit
+(`TextAutoSize`), so the columns stay aligned. This is worked out before the rows are first shown.
 
 ## 11. Navigation
 

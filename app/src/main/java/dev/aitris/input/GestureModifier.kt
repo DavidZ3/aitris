@@ -1,8 +1,11 @@
 package dev.aitris.input
 
+import android.os.Build
+import android.view.MotionEvent
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -84,12 +87,13 @@ private class GameGesturesNode(
         awaitPointerEventScope {
             try {
                 while (true) {
-                    val changes = awaitPointerEvent().changes
+                    val event = awaitPointerEvent()
+                    val changes = event.changes
                     for (change in changes) {
                         if (change.changedToDownIgnoreConsumed()) {
                             startGesture(change, gestures, areaAtDown)
                         } else {
-                            continueGesture(change, gestures, areaAtDown)
+                            continueGesture(change, event.isLiftRejected(), gestures, areaAtDown)
                         }
                     }
                     // An event has every finger on the area. One that is missing is gone without a lift.
@@ -128,6 +132,7 @@ private class GameGesturesNode(
     @OptIn(ExperimentalComposeUiApi::class)
     private fun continueGesture(
         change: PointerInputChange,
+        isLiftRejected: Boolean,
         gestures: FingerGestures,
         areaAtDown: MutableMap<PointerId, Offset>,
     ) {
@@ -135,7 +140,7 @@ private class GameGesturesNode(
         val finger = change.id.value
         if (!change.pressed) areaAtDown -= change.id
         // A cancel arrives as a consumed up: the finger is gone, but it is not a lift.
-        if (!change.pressed && !change.changedToUp()) {
+        if (!change.pressed && (isLiftRejected || !change.changedToUp())) {
             gestures.onCancel(finger)
             return
         }
@@ -156,6 +161,15 @@ private class GameGesturesNode(
         }
         change.consume()
     }
+
+    /**
+     * Whether the system took back the finger that goes up in this event, as when a palm touched the
+     * screen. That happens to one finger of several, and Compose reports it as a lift. For the last
+     * finger the system sends a cancel, which Compose does tell apart.
+     */
+    private fun PointerEvent.isLiftRejected(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ((motionEvent?.flags ?: 0) and MotionEvent.FLAG_CANCELED) != 0
 
     /** The top left corner of the area on the screen. */
     private fun areaOnScreen(): Offset = requireLayoutCoordinates().localToScreen(Offset.Zero)

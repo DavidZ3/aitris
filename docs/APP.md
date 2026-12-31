@@ -554,10 +554,13 @@ converts all of them with the layout of the moment it delivers the event.
 A change of `onInput` does not restart anything either; from then on the new one is called.
 A change of screen density does not end a gesture either: it finishes with the old density.
 A cancelled touch (`ACTION_CANCEL`) arrives as a consumed up: the pointer is no longer pressed but
-`changedToUp()` is false. The modifier then ends the gesture of that finger at once, without feeding the point.
-If a gesture ends without its finger going up (a cancel, or the coroutine being cancelled
-because the modifier was removed, as at a pause or game over, or the screen left), it calls the
-controller's `onCancel()` in a `finally`, so a held soft drop is always released.
+`changedToUp()` is false. The modifier then ends the gesture of that finger at once with `onCancel()`, without
+feeding the point. It does the same with a finger that is missing from an event, and from Android 13 on with a
+finger that goes up in an event with `MotionEvent.FLAG_CANCELED`: the system took it back as a palm, which Compose
+reports as a lift. (For the last finger the system sends `ACTION_CANCEL` instead.) Compose also cancels every finger
+when the modifier is removed, as at a pause or game over, or when the screen is left. If the pointer input ends
+without that, as after a change of the `ViewConfiguration`, a `finally` cancels the gestures that are left. So a held
+soft drop is always released.
 `GameScreen` measures the well with `Modifier.onSizeChanged { cellPx = it.width / 10f }` on the
 Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`) and applies
 `Modifier.gameGestures({ cellPx }, viewModel::onTouchInput, settings.swipeSensitivity, viewModel::onTouchStart)` to the Box that wraps the Playfield

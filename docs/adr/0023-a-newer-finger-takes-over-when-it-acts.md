@@ -24,6 +24,11 @@ Every finger has a gesture of its own, with the rules it has alone. Then:
 Until a finger does something it changes nothing for the others. So a palm that rests, before or during a swipe,
 neither blocks nor stops it, and a gesture that is lifted before the next one acts counts in full.
 
+A finger that is lost without a lift is cancelled: it does not turn or drop the piece, and a slow drop it was in is
+released. That is so when the system cancels the touch, when a finger is missing from an event, and from Android 13
+on when the system takes back one finger of several as a palm (`MotionEvent.FLAG_CANCELED` on its up, which Compose
+reports as a lift).
+
 ADR 0022 holds for each finger on its own: `DropGuard` knows which fingers went down after the latest lock or
 have moved the new piece. A second finger does not make an old one new.
 
@@ -32,18 +37,23 @@ The rule is in `input/FingerGestures.kt`, plain Kotlin, with one unchanged `Gest
 
 ## Simulation
 
-Synthetic swipes, 4000 per row, second gesture of any kind. Per cent of the pairs where both gestures give all
-that each gives alone:
+Synthetic swipes, 4000 per row. The four columns in the middle count **inputs**: per cent of the pairs where both
+gestures give all that each gives alone. The last column counts what the **game** does with them: per cent of the
+pairs where, besides that, `DropGuard` lets every hard drop through (ADR 0022).
 
-| Overlap, first gesture | First finger only (before) | Newer finger takes over at its down | All fingers count | Decision |
-|---|---|---|---|---|
-| 20 to 60 ms, any | 0 | 37 | 100 | 96 |
-| 20 to 60 ms, flick down | 0 | 0 | 100 | 87 |
-| 20 to 60 ms, tap | 0 | 0 | 100 | 93 |
-| 60 to 100 ms, any | 0 | 8 | 100 | 78 |
-| 100 to 150 ms, any | 0 | 0 | 100 | 61 |
+| Overlap, first and second gesture | First finger only (before) | Newer finger takes over at its down | All fingers count | Decision | Decision, in the game |
+|---|---|---|---|---|---|
+| 20 to 60 ms, any and any | 0 | 37 | 100 | 96 | 92 |
+| 20 to 60 ms, flick down and any | 0 | 0 | 100 | 87 | 71 |
+| 20 to 60 ms, flick down twice | 0 | 0 | 100 | 79 | 0 |
+| 20 to 60 ms, tap and any | 0 | 0 | 100 | 93 | 93 |
+| 60 to 100 ms, any and any | 0 | 8 | 100 | 78 | 77 |
+| 100 to 150 ms, any and any | 0 | 0 | 100 | 61 | 61 |
 
-The second gesture was whole in every row but the first column. Other cases:
+Of two flicks that overlap the game takes one hard drop, never two: the second finger was down when the first
+piece locked.
+
+The inputs of the second gesture were whole in every row but the first column. Other cases:
 
 | Case | First finger only | At its down | All count | Decision |
 |---|---|---|---|---|
@@ -68,7 +78,7 @@ The second gesture was whole in every row but the first column. Other cases:
   steps or drops stays a slow drop. A missed hard drop costs a swipe, a wrong one a piece.
 - A finger that stays down after another one took over has to be lifted before it counts again.
 - A second finger can now do what a first one could: a palm that touches for less than 250 ms turns the piece,
-  and one that slides moves it. Before, this needed an empty screen.
+  and one that slides moves it, unless Android takes the palm back. Before, this needed an empty screen.
 - Two flicks that overlap: the first hard drops, the second was down at that lock, so it slow drops the next
   piece but does not hard drop it (ADR 0022, rule 2).
 - 40 ms (`FingerGestures.TOGETHER_MS`) is a guess, to be tuned on the phone.

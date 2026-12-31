@@ -544,6 +544,26 @@ class StoredGameRecordsTest {
         assertNull(savedGames.stored)
     }
 
+
+    @Test
+    fun theSaveOfAFinishedGameIsKeptUntilItsStatisticsAreWritten() = runTest {
+        val savedGames = FakeSavedGames()
+        val gate = CompletableDeferred<Unit>()
+        val stats = FakeStats(gate = gate)
+        val records = recordsWith(savedGames, stats)
+        records.onPaused(saved())
+
+        val over = async { records.marathonOver() }
+        runCurrent()
+
+        // A process killed now still has the save, so the game can be finished and counted.
+        assertEquals(1, stats.recorded.size)
+        assertEquals(listOf("save"), savedGames.log)
+
+        gate.complete(Unit)
+        over.await()
+        assertEquals(listOf("save", "clear"), savedGames.log)
+    }
     @Test
     fun aReachedSprintGoalRemovesTheSaveAlsoWhenItsTimeCannotBeWritten() = runTest {
         for (failure in listOf(null, IOException("disk full"))) {
@@ -772,6 +792,27 @@ class StoredGameRecordsTest {
 
         assertEquals(listOf(GameMode.ZEN to Game.restore(game).snapshot()), stats.recorded)
         assertEquals(3, stats.recorded.single().second.stats.pieces)
+        assertNull(savedGames.stored)
+    }
+
+    @Test
+    fun anAbandonedZenGameInWhichNoPieceWasPlacedIsNotCounted() = runTest {
+        // Played, held and dropped a little, but nothing has locked.
+        val game = Game(GameConfig(seed = 1L, mode = GameMode.ZEN)).apply {
+            start()
+            tick(16, listOf(Input.Hold, Input.MoveLeftPressed, Input.SoftDropPressed))
+            tick(100)
+        }
+        assertEquals(0, game.snapshot().stats.pieces)
+        assertTrue(game.snapshot().elapsedMs > 0)
+        val savedGames = FakeSavedGames()
+        val stats = FakeStats()
+        val records = recordsWith(savedGames, stats)
+        records.onPaused(game.save())
+
+        records.onAbandoned()
+
+        assertEquals(emptyList(), stats.recorded)
         assertNull(savedGames.stored)
     }
 

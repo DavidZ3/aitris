@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.withLock
  * @property highScores the Marathon high score table.
  * @property savedGames the game that can be continued.
  * @property sprintTimes the Sprint best times.
- * @property stats the lifetime statistics, which count every finished game and abandoned Zen games.
+ * @property stats the lifetime statistics, which count every finished game and every abandoned Zen game with a placed piece.
  * @property now the time of a record, in milliseconds since the epoch.
  */
 class StoredGameRecords(
@@ -56,19 +56,21 @@ class StoredGameRecords(
         unlessIoFails(Unit) { savedGames.save(saved) }
     }
 
-    /** Counts the stored game if it is a Zen game, then removes it, also when it cannot be counted. */
+    /** Counts the stored game if it is a Zen game that counts, then removes it, also when it cannot be counted. */
     override suspend fun onAbandoned() = mutex.withLock {
         unlessIoFails(Unit) { countAbandoned() }
         unlessIoFails(Unit) { savedGames.clear() }
     }
 
     /**
-     * A Zen game never ends by itself, so it counts when it is abandoned. A Marathon or Sprint game
-     * that is abandoned does not count.
+     * A Zen game never ends by itself, so it counts when it is abandoned, unless no piece was placed
+     * in it. A Marathon or Sprint game that is abandoned does not count.
      */
     private suspend fun countAbandoned() {
         val saved = savedGames.load() ?: return
-        if (saved.config.mode == GameMode.ZEN) stats.record(GameMode.ZEN, Game.restore(saved).snapshot())
+        if (saved.config.mode != GameMode.ZEN) return
+        val final = Game.restore(saved).snapshot()
+        if (final.stats.pieces > 0) stats.record(GameMode.ZEN, final)
     }
 
     /** Runs [read] once every record call made before this one has taken effect. */

@@ -159,6 +159,7 @@ fun GameScreen(
                     .fillMaxWidth()
                     .height(TOP_BAR_HEIGHT)
                     .testTag("topBar"),
+                elapsedMs = { snapshot.value.elapsedMs },
                 onPause = pause,
             )
             Box(
@@ -215,8 +216,14 @@ fun GameScreen(
  * row, and only the bar has to recompose for it.
  */
 @Composable
-private fun LiveTopBar(state: State<TopBarState>, palette: Palette, modifier: Modifier, onPause: () -> Unit) {
-    TopBar(state.value, palette, modifier, onPause)
+private fun LiveTopBar(
+    state: State<TopBarState>,
+    palette: Palette,
+    modifier: Modifier,
+    elapsedMs: () -> Long,
+    onPause: () -> Unit,
+) {
+    TopBar(state.value, palette, modifier, elapsedMs, onPause)
 }
 
 /**

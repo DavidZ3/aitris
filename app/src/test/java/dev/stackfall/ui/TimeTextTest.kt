@@ -25,12 +25,27 @@ class TimeTextTest {
     }
 
     @Test
+    fun theHudDropsTheHundredthsFromTenMinutesOn() {
+        val expected = mapOf(
+            0L to "0:00.00",
+            61_230L to "1:01.23",
+            599_999L to "9:59.99",
+            600_000L to "10:00",
+            601_999L to "10:01",
+            3_725_999L to "62:05",
+        )
+
+        for ((ms, text) in expected) assertEquals(text, hudTimeText(ms), "$ms ms")
+    }
+
+    @Test
     fun doesNotFollowTheLanguageOfThePhone() {
         val original = Locale.getDefault()
         try {
             Locale.setDefault(Locale.forLanguageTag("ar-EG"))
 
             assertEquals("1:01.23", timeText(61_230))
+            assertEquals("62:05", hudTimeText(3_725_999))
         } finally {
             Locale.setDefault(original)
         }

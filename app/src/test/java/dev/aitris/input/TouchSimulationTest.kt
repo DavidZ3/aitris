@@ -425,10 +425,10 @@ class TouchSimulationTest {
         listOf(
             inTurns(
                 "Lifts 20 to 60 ms after the other lands, any two", 20, 60, atLeast(BOTH_WHOLE, 90.0),
-            ), { any() to any() },
+            ) { any() to any() },
             inTurns(
                 "Overlap 20 to 60 ms, a flick and then any", 20, 60, atLeast(BOTH_WHOLE, 80.0),
-            ), { flick() to any() },
+            ) { flick() to any() },
             inTurns("Overlap 20 to 60 ms, two flicks", 20, 60, atMost(MORE_DROPS, 0.5)) { flick() to flick() },
             inTurns("Overlap 20 to 60 ms, a tap and then any", 20, 60, atLeast(BOTH_WHOLE, 85.0)) { tap() to any() },
             inTurns("Overlap 60 to 100 ms, any two", 60, 100, atLeast(BOTH_WHOLE, 70.0)) { any() to any() },

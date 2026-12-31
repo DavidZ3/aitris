@@ -23,12 +23,12 @@ class DropGuardTest {
             Input.RotateCw, Input.RotateCcw, Input.Hold, Input.SoftDropReleased,
         )
 
-    private fun touch() = guard.onTouchStart()
+    private fun touch(finger: Long = FINGER) = guard.onTouchStart(finger)
 
-    private fun accepts(input: Input, nowMs: Long = LATE) = guard.accepts(input, nowMs)
+    private fun accepts(input: Input, nowMs: Long = LATE, finger: Long = FINGER) = guard.accepts(finger, input, nowMs)
 
-    /** The game after an input of the touch that moved the piece by a column. */
-    private fun step(nowMs: Long = 1000) = guard.onEvents(listOf(GameEvent.Moved), nowMs, byTouch = true)
+    /** The game after an input of the finger that moved the piece by a column. */
+    private fun step(nowMs: Long = 1000, finger: Long = FINGER) = guard.onEvents(listOf(GameEvent.Moved), nowMs, finger)
 
     private fun lockUnderTheFinger() {
         touch()
@@ -244,7 +244,7 @@ class DropGuardTest {
         // A step against the wall gives no event. A rotation or a hold is no sideways move.
         for (events in listOf(emptyList(), listOf(GameEvent.Rotated), listOf(GameEvent.Held(PieceType.T), spawn))) {
             lockUnderTheFinger()
-            guard.onEvents(events, nowMs = 1000, byTouch = true)
+            guard.onEvents(events, nowMs = 1000, FINGER)
             assertFalse(accepts(Input.SoftDropPressed, nowMs = 1100), "$events")
             assertFalse(accepts(Input.HardDrop), "$events")
         }
@@ -258,7 +258,57 @@ class DropGuardTest {
         assertFalse(accepts(Input.HardDrop))
     }
 
+    // Two fingers: each is new or old for itself.
+
+    @Test
+    fun aFingerThatGoesDownAfterTheLockDoesNotMakeAnOlderOneNew() {
+        lockUnderTheFinger()
+        touch(SECOND)
+        assertFalse(accepts(Input.SoftDropPressed, nowMs = 1199))
+        assertTrue(accepts(Input.SoftDropPressed, nowMs = 1199, finger = SECOND))
+        assertFalse(accepts(Input.HardDrop))
+        assertTrue(accepts(Input.HardDrop, finger = SECOND))
+    }
+
+    @Test
+    fun twoFingersThatGoDownAfterTheLockAreBothNew() {
+        guard.onEvents(autoLock, nowMs = 1000)
+        touch()
+        touch(SECOND)
+        assertTrue(accepts(Input.HardDrop))
+        assertTrue(accepts(Input.HardDrop, finger = SECOND))
+    }
+
+    @Test
+    fun aLockMakesEveryFingerThatIsDownOld() {
+        touch()
+        touch(SECOND)
+        guard.onEvents(autoLock, nowMs = 1000)
+        assertFalse(accepts(Input.HardDrop))
+        assertFalse(accepts(Input.HardDrop, finger = SECOND))
+    }
+
+    @Test
+    fun aStepMakesOnlyItsOwnFingerNew() {
+        touch(SECOND)
+        lockUnderTheFinger()
+        step(finger = SECOND)
+        assertFalse(accepts(Input.HardDrop))
+        assertTrue(accepts(Input.HardDrop, finger = SECOND))
+    }
+
+    @Test
+    fun theTimeAfterAnAutomaticLockHoldsForBothFingersAndEndsForBoth() {
+        guard.onEvents(autoLock, nowMs = 1000)
+        touch()
+        touch(SECOND)
+        assertFalse(accepts(Input.HardDrop, nowMs = 1100))
+        assertTrue(accepts(Input.HardDrop, nowMs = 1110, finger = SECOND))
+    }
+
     private companion object {
         const val LATE = 100_000L
+        const val FINGER = 7L
+        const val SECOND = 8L
     }
 }

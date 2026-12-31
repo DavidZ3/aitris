@@ -15,6 +15,7 @@ import dev.aitris.engine.GameStatus
 import dev.aitris.engine.Input
 import dev.aitris.engine.PieceType
 import dev.aitris.engine.Rotation
+import dev.aitris.input.FingerGestures
 import dev.aitris.input.GestureController
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,7 +57,9 @@ class GameViewModelTouchTest {
         }
     }
 
-    private fun send(vararg inputs: Input) = inputs.forEach(vm::onTouchInput)
+    private fun send(vararg inputs: Input) = inputs.forEach { vm.onTouchInput(FINGER, it) }
+
+    private fun sendSecond(vararg inputs: Input) = inputs.forEach { vm.onTouchInput(SECOND, it) }
 
     /** What a flick down gives (APP.md section 8). */
     private fun flick() = send(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop)
@@ -69,7 +72,7 @@ class GameViewModelTouchTest {
     private fun slideAcrossTheLock() {
         start()
         run(AUTO_LOCK_MS - 600)
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         stepLeft()
         run(600)
         assertEquals(1, snapshot.stats.pieces)
@@ -77,7 +80,7 @@ class GameViewModelTouchTest {
     }
 
     private fun touchAndFlick() {
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         flick()
     }
 
@@ -123,18 +126,18 @@ class GameViewModelTouchTest {
     @Test
     fun movesRotationAndHoldWorkRightAfterAnAutomaticLock() {
         lockTheFirstPiece()
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         send(Input.MoveLeftPressed, Input.MoveLeftReleased)
         run(1)
         assertEquals(O_SPAWN.moved(-1, 0), snapshot.active)
 
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         send(Input.Hold)
         run(1)
         assertEquals(PieceType.O, snapshot.hold)
         assertEquals(PieceType.J, snapshot.active?.type)
 
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         send(Input.RotateCw)
         run(1)
         assertEquals(Rotation.RIGHT, snapshot.active?.rotation)
@@ -143,7 +146,7 @@ class GameViewModelTouchTest {
     @Test
     fun aHoldDoesNotEndTheTimeAfterAnAutomaticLock() {
         lockTheFirstPiece()
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         send(Input.Hold)
         run(199)
         touchAndFlick()
@@ -197,7 +200,7 @@ class GameViewModelTouchTest {
     fun aFlickThatStartsBeforeTheFrameOfTheLastOneDrops() {
         start()
         touchAndFlick()
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         run(FRAME_MS)
         assertEquals(1, snapshot.stats.pieces)
         flick()
@@ -220,7 +223,7 @@ class GameViewModelTouchTest {
     private fun pullOfARestingFinger(msAfterTheLock: Long) {
         start()
         run(AUTO_LOCK_MS - 1)
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         run(1)
         assertEquals(1, snapshot.stats.pieces)
         run(msAfterTheLock)
@@ -278,7 +281,7 @@ class GameViewModelTouchTest {
     fun aNewTouchDoesNotFreeTheDropWaitingBeforeIt() {
         pullOfARestingFinger(150)
         send(Input.SoftDropReleased, Input.HardDrop)
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         run(FRAME_MS)
         assertEquals(1, snapshot.stats.pieces)
         flick()
@@ -290,7 +293,7 @@ class GameViewModelTouchTest {
     fun aTouchFromBeforeALockStillMovesRotatesAndHoldsTheNextPiece() {
         start()
         run(AUTO_LOCK_MS - 1)
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         run(1)
         send(Input.MoveRightPressed, Input.MoveRightReleased)
         run(1)
@@ -332,7 +335,7 @@ class GameViewModelTouchTest {
     @Test
     fun aStepAgainstANeighbourThatMovesNothingDropsNothingAtFirst() {
         restore(rowsBelowTheTop = List(2) { "...#..#..." })
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         run(1)
         assertEquals(O_SPAWN, snapshot.active)
         stepRight()
@@ -366,10 +369,10 @@ class GameViewModelTouchTest {
     @Test
     fun aFingerThatSlidesOverALockAndThenPullsDownDropsTheNewPiece() {
         val finger = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 1f)
-        fun feed(inputs: List<Input>) = inputs.forEach(vm::onTouchInput)
+        fun feed(inputs: List<Input>) = inputs.forEach { vm.onTouchInput(FINGER, it) }
         start()
         run(AUTO_LOCK_MS - 600) // The I has not landed, so the steps do not restart its lock delay.
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         feed(finger.onDown(100f, 300f, 0))
         feed(finger.onMove(150f, 300f, 50))
         run(600)
@@ -391,7 +394,7 @@ class GameViewModelTouchTest {
     @Test
     fun aFlickOfAFingerFromBeforeTheLockDoesNotHardDropAndTheNextOneDoes() {
         val finger = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 1f)
-        fun feed(inputs: List<Input>) = inputs.forEach(vm::onTouchInput)
+        fun feed(inputs: List<Input>) = inputs.forEach { vm.onTouchInput(FINGER, it) }
         fun flickFrom(ms: Long) {
             for (i in 1..4) {
                 feed(finger.onMove(100f, 300f + 25f * i, ms + FRAME_MS * i))
@@ -404,13 +407,13 @@ class GameViewModelTouchTest {
         }
         start()
         run(AUTO_LOCK_MS - 1)
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         feed(finger.onDown(100f, 300f, 0))
         run(501)
         flickFrom(501)
         assertEquals(1, snapshot.stats.pieces)
 
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         feed(finger.onDown(100f, 300f, 600))
         flickFrom(600)
         assertEquals(2, snapshot.stats.pieces)
@@ -420,10 +423,10 @@ class GameViewModelTouchTest {
     @Test
     fun aFingerInASlowDropAtTheLockDropsNothingUntilItIsLifted() {
         val finger = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 1f)
-        fun feed(inputs: List<Input>) = inputs.forEach(vm::onTouchInput)
+        fun feed(inputs: List<Input>) = inputs.forEach { vm.onTouchInput(FINGER, it) }
         start()
         run(AUTO_LOCK_MS - 100)
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         feed(finger.onDown(100f, 300f, 0))
         feed(finger.onMove(100f, 330f, 20))
         run(100)
@@ -440,6 +443,70 @@ class GameViewModelTouchTest {
         run(1)
         assertEquals(O_SPAWN, snapshot.active)
         assertEquals(1, snapshot.stats.pieces)
+    }
+
+    /** The second finger is new, but its going down does not make the resting one new. */
+    @Test
+    fun aSecondFingerAfterTheLockHardDropsAndTheRestingOneStillDoesNot() {
+        start()
+        run(AUTO_LOCK_MS - 100)
+        vm.onTouchStart(FINGER)
+        run(100)
+        assertEquals(1, snapshot.stats.pieces)
+
+        run(300)
+        vm.onTouchStart(SECOND)
+        flick()
+        run(1)
+        assertEquals(1, snapshot.stats.pieces, "the resting finger")
+
+        sendSecond(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop)
+        run(1)
+        assertEquals(2, snapshot.stats.pieces, "the second finger")
+    }
+
+    @Test
+    fun aStepOfTheSecondFingerDoesNotLetTheRestingOneHardDrop() {
+        start()
+        run(AUTO_LOCK_MS - 100)
+        vm.onTouchStart(FINGER)
+        vm.onTouchStart(SECOND)
+        run(400)
+        sendSecond(Input.MoveLeftPressed, Input.MoveLeftReleased)
+        flick()
+        run(1)
+        assertEquals(1, snapshot.stats.pieces, "the resting finger")
+
+        sendSecond(Input.HardDrop)
+        run(1)
+        assertEquals(2, snapshot.stats.pieces, "the finger that moved the piece")
+    }
+
+    /** Two real fingers: B pulls the I down while A is in a slow drop of it, and the game sees one slow drop. */
+    @Test
+    fun aSlowDropGoesOverFromOneFingerToTheOther() {
+        val fingers = FingerGestures(vm::onTouchInput)
+        fun down(finger: Long, timeMs: Long) {
+            vm.onTouchStart(finger)
+            fingers.onDown(finger, GestureController(400f, 40f, 1f), 200f, 300f, timeMs)
+        }
+        start()
+        val top = snapshot.active!!.y
+        down(FINGER, 0)
+        fingers.onMove(FINGER, 200f, 330f, 20)
+        run(100)
+        assertEquals(top - 2, snapshot.active!!.y)
+
+        down(SECOND, 100)
+        fingers.onMove(SECOND, 200f, 330f, 120)
+        fingers.onUp(FINGER, 200f, 400f, 130)
+        run(100)
+        assertEquals(top - 4, snapshot.active!!.y, "still a slow drop, and no hard drop")
+
+        fingers.onUp(SECOND, 200f, 330f, 600)
+        run(100)
+        assertEquals(top - 4, snapshot.active!!.y, "released")
+        assertEquals(0, snapshot.stats.pieces)
     }
 
     /**
@@ -475,7 +542,7 @@ class GameViewModelTouchTest {
     fun aFrameWithAStepAndAnAutomaticLockGivesTheEventsOfBothInOrder() = runTest {
         restore(rowsBelowTheTop = List(2) { ".........." })
         val received = collectEvents()
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         stepLeft()
         run(FRAME_MS)
 
@@ -503,7 +570,7 @@ class GameViewModelTouchTest {
         }
         restore(rowsBelowTheTop = List(2) { "....##...." }, records)
         val received = collectEvents()
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         stepLeft()
         run(FRAME_MS)
         run(FRAME_MS)
@@ -531,7 +598,7 @@ class GameViewModelTouchTest {
     @Test
     fun aFlickOnThePieceItStartedOnDrops() {
         start()
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         run(500)
         flick()
         run(1)
@@ -541,7 +608,7 @@ class GameViewModelTouchTest {
     @Test
     fun aSlowDropEndsWithItsPieceAndANewTouchStartsAnother() {
         start()
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         send(Input.SoftDropPressed)
         run(SOFT_LOCK_MS)
         assertEquals(1, snapshot.stats.pieces)
@@ -555,7 +622,7 @@ class GameViewModelTouchTest {
         run(1)
         assertEquals(O_SPAWN.moved(0, -1), snapshot.active)
 
-        vm.onTouchStart()
+        vm.onTouchStart(FINGER)
         send(Input.SoftDropPressed)
         run(100)
         assertEquals(O_SPAWN.moved(0, -3), snapshot.active)
@@ -589,6 +656,8 @@ class GameViewModelTouchTest {
         /** The same with soft drop, 19 rows of 50 ms. */
         const val SOFT_LOCK_MS = 1449L
         const val FRAME_MS = 16L
+        const val FINGER = 3L
+        const val SECOND = 4L
         val O_SPAWN = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 18)
     }
 }

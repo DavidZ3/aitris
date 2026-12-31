@@ -16,7 +16,7 @@ the same PR (or before it) that supersedes the old one; the reviewer checks for 
 | [0003](0003-immutable-snapshots-for-rendering.md) | Immutable snapshots for rendering | Accepted |
 | [0004](0004-compose-canvas-for-rendering.md) | Compose `Canvas` for the playfield, Compose for everything else | Accepted |
 | [0005](0005-pure-geometry-helpers.md) | Pure, tested geometry helpers extracted from composables | Accepted |
-| [0006](0006-pure-gesture-controller-and-thin-modifier.md) | Gesture recognition as a pure `GestureController` plus a thin modifier | Accepted |
+| [0006](0006-pure-gesture-controller-and-thin-modifier.md) | Gesture recognition as a pure `GestureController` plus a thin modifier | Accepted, "first pointer only" superseded by 0023 |
 | [0007](0007-events-as-a-sharedflow-with-one-collector.md) | Game events as a `SharedFlow` consumed by one collector | Accepted |
 | [0008](0008-preferences-datastore-with-json-and-fallbacks.md) | One Preferences DataStore, JSON via kotlinx.serialization, fallback on bad data | Accepted |
 | [0009](0009-no-di-framework.md) | No dependency injection framework; manual construction | Accepted |
@@ -33,6 +33,7 @@ the same PR (or before it) that supersedes the old one; the reviewer checks for 
 | [0020](0020-a-game-lost-with-the-process-returns-to-the-menu.md) | A paused game is saved; a game lost with the process returns to the menu | Accepted |
 | [0021](0021-phone-build-is-a-non-debuggable-release-apk.md) | The phone gets a non-debuggable release APK, without R8 | Accepted |
 | [0022](0022-a-drop-belongs-to-one-piece.md) | A drop belongs to one piece: soft drop ends in the engine, touches are checked in the ViewModel | Accepted |
+| [0023](0023-a-newer-finger-takes-over-when-it-acts.md) | A newer finger takes over when it acts, not when it lands | Accepted |
 
 ## Adding an ADR
 

@@ -342,6 +342,52 @@ class GameGesturesTest {
         composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
     }
 
+    /** The second thumb goes down before the first one lifts, and both swipes move the piece (#242). */
+    @Test
+    fun twoOverlappingSwipesBothMoveThePiece() {
+        val cell = cellWidthPx()
+        val before = checkNotNull(viewModel.state.value.active)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            val second = secondThumb()
+            down(0, center)
+            moveTo(0, center + Offset(cell * DRAG_CELLS, 0f), delayMillis = 60)
+            down(1, second)
+            advanceEventTime(40)
+            up(0)
+            moveTo(1, second + Offset(-cell * 0.6f, 0f), delayMillis = 60)
+            up(1)
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        assertEquals(before.x + 3 - 1, checkNotNull(viewModel.state.value.active).x)
+    }
+
+    /** Of two fingers, only the one that was down at the lock is held back (ADR 0022, #242). */
+    @Test
+    fun aFingerFromBeforeTheLockHardDropsNothingAndTheOneAfterItDoes() {
+        lockUnderARestingFinger()
+        composeRule.mainClock.advanceTimeBy(GUARD_MS)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            down(1, secondThumb())
+            advanceEventTime(100)
+            flickPoints()
+            up(0)
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("the one from before", 1, viewModel.state.value.stats.pieces)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            for (step in 1..3) moveTo(1, secondThumb() + Offset(0f, height * 0.1f * step), delayMillis = 20)
+            up(1)
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("the one after it", 2, viewModel.state.value.stats.pieces)
+    }
+
+    private fun TouchInjectionScope.secondThumb(): Offset = center + Offset(width * 0.3f, 0f)
+
     /** Puts a finger down and pulls it into a slow drop. The finger stays down. */
     private fun startSlowDrop() {
         val pull = cellWidthPx() * DRAG_CELLS

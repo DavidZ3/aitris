@@ -23,7 +23,7 @@ keep the project's old name, because the installed app and the player's data han
 | `dev.aitris.ui` | `TimeText.kt` (`timeText`, section 6) |
 | `dev.aitris.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
 | `dev.aitris.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
-| `dev.aitris.input` | `GestureController` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
+| `dev.aitris.input` | `GestureController` and `FingerGestures` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.aitris.feedback` | `Haptics`, `SoundEffects`, `Music` |
 | `dev.aitris.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `SprintTimeStore`, `SprintTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
 | `dev.aitris.nav` | `AiTrisNavHost`, `Routes` |
@@ -61,8 +61,8 @@ class GameViewModel(
     val events: SharedFlow<GameEvent>           // MutableSharedFlow(extraBufferCapacity = 64), tryEmit each event
     val gameOverSummary: StateFlow<GameOverSummary>  // None until the records answer, and after restart()
     fun onInput(input: Input)                   // appends to a pending list; applied on the next frame
-    fun onTouchStart()                          // a finger went down on the board
-    fun onTouchInput(input: Input)              // like onInput, but DropGuard leaves out a drop meant for a piece that has locked
+    fun onTouchStart(finger: Long)              // a finger went down on the board
+    fun onTouchInput(finger: Long, input: Input)   // like onInput, but DropGuard leaves out a drop meant for a piece that has locked
     fun start()                                 // calls game.start() if READY
     fun pause()
     fun resume()                                // from PAUSED, drops pending inputs first
@@ -120,7 +120,8 @@ A finger that has moved the new piece sideways counts as a new one: it takes a `
 against a wall or a block does not count. Everything else counts, at once. A hard drop after a hard drop is
 never ignored or delayed. That a running slow drop ends with its piece is a rule of the engine (ENGINE.md
 14.3), and the finger starts no second one, because `GestureController` sends `SoftDropPressed` once for each
-touch (section 8).
+touch (section 8). With several fingers down, each is new or old for itself: a second finger that goes down
+does not make the first one new. An ignored `HardDrop` of either ends the 200 ms for both.
 
 The time is `elapsedMs`, from the frame that shows the lock: ignored below 200 ms, allowed from 200 ms on.
 An ignored drop is gone, not kept for later. No timer or frame runs for this. `restart()` starts with a
@@ -517,17 +518,29 @@ A misfired hard drop costs the player a piece, and a missed one costs a retry. T
 rule) is what separates a slow drop from a hard drop; the speed test only filters out slow drags.
 A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
+**Several fingers** (#242; the reasons are in ADR 0023, the code in `input/FingerGestures.kt`, pure Kotlin too).
+Every finger has a `GestureController` of its own and counts as if it were alone, until its gesture is ended:
+
+- When a finger gives a step, a drop or a hold, the gestures of all fingers that went down before it end.
+- When a finger gives a rotation, they go on. So one thumb can tap while the other one drags.
+- Fingers that went down less than `TOGETHER_MS` (40) apart are one touch: when one of them gives any input,
+  the gestures of the others end.
+
+Ending a gesture is an `onCancel`: a slow drop is released, before the input that ended it is passed on, and
+nothing more comes from that finger until it is lifted. A finger that gives no input, a resting one or a palm,
+ends nothing and blocks nothing.
+
 `GestureModifier.kt` provides
-`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit, sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL, onTouchStart: () -> Unit = {}): Modifier`, a modifier
-node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it calls
-`onTouchStart()` (not for a gesture it ignores, below), reads
+`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (finger: Long, input: Input) -> Unit, sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL, onTouchStart: (finger: Long) -> Unit = {}): Modifier`, a modifier
+node around a suspending pointer input. When a finger goes down, also a second one, it calls
+`onTouchStart(finger)` (not for a gesture it ignores, below), reads
 `cellWidthPx()` and creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`,
 but only if `size.width >= 10` and the cell width is `>= 1f`; otherwise it ignores that gesture
 (consumes nothing). The gesture keeps that cell width, and the thresholds of the sensitivity set at
 that moment, until it ends; the next one reads both again. A change of the setting neither ends nor
 changes a running gesture.
-It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
-For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
+It uses `PointerInputChange.uptimeMillis` as the time and the pointer id as the finger.
+For every event and every finger (moves and the lift), it first feeds each `change.historical` point
 (position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
 
 **A resize does not end a gesture,** and neither does a move of the area: the system bars hide
@@ -541,10 +554,13 @@ converts all of them with the layout of the moment it delivers the event.
 A change of `onInput` does not restart anything either; from then on the new one is called.
 A change of screen density does not end a gesture either: it finishes with the old density.
 A cancelled touch (`ACTION_CANCEL`) arrives as a consumed up: the pointer is no longer pressed but
-`changedToUp()` is false. The modifier then ends the gesture at once, without feeding the point.
-If the gesture ends without the first pointer going up (a cancel, or the coroutine being cancelled
-because the modifier was removed, as at a pause or game over, or the screen left), it calls the
-controller's `onCancel()` in a `finally`, so a held soft drop is always released.
+`changedToUp()` is false. The modifier then ends the gesture of that finger at once with `onCancel()`, without
+feeding the point. It does the same with a finger that is missing from an event, and from Android 13 on with a
+finger that goes up in an event with `MotionEvent.FLAG_CANCELED`: the system took it back as a palm, which Compose
+reports as a lift. (For the last finger the system sends `ACTION_CANCEL` instead.) Compose also cancels every finger
+when the modifier is removed, as at a pause or game over, or when the screen is left. If the pointer input ends
+without that, as after a change of the `ViewConfiguration`, a `finally` cancels the gestures that are left. So a held
+soft drop is always released.
 `GameScreen` measures the well with `Modifier.onSizeChanged { cellPx = it.width / 10f }` on the
 Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`) and applies
 `Modifier.gameGestures({ cellPx }, viewModel::onTouchInput, settings.swipeSensitivity, viewModel::onTouchStart)` to the Box that wraps the Playfield

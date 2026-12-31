@@ -98,7 +98,8 @@ are 1 row at level 1, 3 at level 5, 8 at level 8 and 18, nearly the whole well, 
 
 ## Consequences
 
-- Fast play is unchanged, and one automatic lock swallows at most one flick.
+- Fast play is unchanged. An automatic lock swallows at most one flick of the fingers that go down after it, and the
+  flick of every finger that was down at it (with ADR 0023 that can be more than one).
 - 200 ms (`DropGuard.GUARD_MS`) is a guess, to be tuned on the phone.
 - An ignored flick of a finger that went down after the lock still soft drops while it is on its way. From
   about level 8 on this can take the next piece far down. It does not lock and can be steered. Accepted by

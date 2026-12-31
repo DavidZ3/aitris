@@ -99,7 +99,7 @@ Sources under `app/src/main/java/dev/aitris/`.
 | | `GameScreen.kt`, `TopBar.kt`, `Hud.kt`, `HideSystemBars.kt` | Layout and wiring of the one game screen, full screen during play |
 | | `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt` | Drawing |
 | | `PauseOverlay.kt`, `ResumeCountdown.kt`, `GameOverOverlay.kt`, `GameOverText.kt` | What lies over the board while the game stands still |
-| `dev.aitris.input` | `GestureController.kt`, `GestureThresholds.kt`, `SwipeSensitivity.kt` (all pure), `GestureModifier.kt` | Touch to `Input` |
+| `dev.aitris.input` | `GestureController.kt`, `FingerGestures.kt`, `GestureThresholds.kt`, `SwipeSensitivity.kt` (all pure), `GestureModifier.kt` | Touch to `Input`; which of several fingers counts (ADR 0023) |
 | `dev.aitris.feedback` | `GameFeedback.kt` (also `DeviceFeedback`), `Haptics.kt`, `Music.kt`, `SoundPlayer.kt`, `SoundEffects.kt`, `EffectPicker.kt` | The one seam for what the player hears and feels (#169), and what is behind it |
 | `dev.aitris.data` | `DataStore.kt`, `JsonPreference.kt`, `AppGraph.kt` | The one preferences file, one JSON value in it, and the one place that builds the stores |
 | | `GameRecords.kt`, `StoredGameRecords.kt` | What a finished, paused or abandoned game leaves behind (ADRs 0015 and 0018) |
@@ -112,8 +112,8 @@ Sources under `app/src/main/java/dev/aitris/`.
    types carry no serialization annotations: `SavedGameRepository.kt` mirrors them in DTOs.
 2. `:app` depends on `:engine` (`implementation(project(":engine"))`), never the reverse.
 3. Inside `:app`:
-   - `input` uses only `engine.Input` from the rest of the code. `GestureController`, `GestureThresholds` and
-     `SwipeSensitivity` must stay free of Android imports so they run in JVM tests (APP.md section 8).
+   - `input` uses only `engine.Input` from the rest of the code. `GestureController`, `FingerGestures`,
+     `GestureThresholds` and `SwipeSensitivity` must stay free of Android imports so they run in JVM tests (APP.md section 8).
    - `data` and `feedback` must not depend on `game` or on Compose UI. They take engine types
      (`GameEvent`, `GameSnapshot`, `SavedGame`) and Android services (`Context`, `DataStore`). `feedback` also
      takes `data.GameSettings`, and `data` takes `input.SwipeSensitivity`, because that is what the setting holds.
@@ -135,7 +135,7 @@ the rest. At this review the imports follow the rules, and there is no cycle bet
 ```mermaid
 flowchart TD
     touch["Touch"] --> gm["Modifier.gameGestures"]
-    gm --> gc["GestureController (pure)"]
+    gm --> gc["FingerGestures, one GestureController per finger (pure)"]
     gc -- "List of Input" --> onInput["GameViewModel.onTouchInput: pending list"]
     clock["withFrameNanos, only while PLAYING"] --> af["GameViewModel.advanceFrame"]
     onInput --> af
@@ -158,8 +158,8 @@ flowchart TD
 ```
 
 1. **Input.** `Modifier.gameGestures(cellWidthPx, onInput, sensitivity, onTouchStart)`
-   (`input/GestureModifier.kt`) runs `awaitEachGesture`, builds a fresh `GestureController` per gesture and
-   forwards its `Input`s.
+   (`input/GestureModifier.kt`) builds a fresh `GestureController` for each finger that goes down.
+   `FingerGestures` decides which finger counts (ADR 0023), and its `Input`s are forwarded with the finger.
    `GameScreen.kt` applies it to everything under the top bar (tag `gestureArea`). There is no other
    source of input. A sideways step is a press and a release at once, so the auto-shift of the engine
    (`dasMs`, `arrMs`) never comes into play in the app.

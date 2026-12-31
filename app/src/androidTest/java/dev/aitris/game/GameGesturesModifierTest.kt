@@ -27,9 +27,9 @@ import org.junit.runner.RunWith
 
 /**
  * Tests [gameGestures] on its own, in a plain Box, so the cell size and the area size can be set
- * directly. Covers the measurement guard, the release of a cancelled gesture, and the rule that
- * only the first pointer counts. What a resize does is in GestureModifierTest. See APP.md
- * section 8.
+ * directly. Covers the measurement guard, the release of a cancelled gesture, and a
+ * second finger that only rests. What a resize does is in GestureModifierTest, and what a second
+ * finger does in SecondThumbTest. See APP.md section 8.
  */
 @RunWith(AndroidJUnit4::class)
 class GameGesturesModifierTest {
@@ -137,18 +137,18 @@ class GameGesturesModifierTest {
     }
 
     @Test
-    fun secondPointerDoesNotChangeTheFirstPointersGesture() {
+    fun secondPointerThatRestsDoesNotChangeTheFirstPointersGesture() {
         setHost(width = HOST_WIDTH)
         composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
-        // Pointer 1 is the tracked one (it goes down first). Pointer 0 is the intruder: it has the
-        // lower id, so it comes first in the event's change list, and it drags five cells right.
+        // Pointer 1 swipes. Pointer 0 is the intruder: it has the lower id, so it comes first in the
+        // event's change list, and it moves by less than the slop.
         composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
             down(1, center)
             down(0, center + Offset(0f, CELL_PX * 2f))
             move()
-            moveTo(0, center + Offset(CELL_PX * 5f, CELL_PX * 2f))
+            moveTo(0, center + Offset(5f, CELL_PX * 2f + 5f))
             move()
             moveTo(1, center + Offset(CELL_PX * THREE_STEP_CELLS, 0f))
             move()
@@ -159,7 +159,7 @@ class GameGesturesModifierTest {
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
         assertEquals(rightMoves(count = 3), recorded)
-        assertEquals("only the first finger is a touch", listOf(0), inputsBeforeEachTouch)
+        assertEquals("both fingers are touches", listOf(0, 0), inputsBeforeEachTouch)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -309,7 +309,7 @@ class GameGesturesModifierTest {
                     .size(width = width, height = HOST_HEIGHT)
                     .gameGestures(
                         cellWidthPx = { cellWidth.floatValue },
-                        onInput = { recorded += it },
+                        onInput = { _, input -> recorded += input },
                         onTouchStart = { inputsBeforeEachTouch += recorded.size },
                     ),
             )

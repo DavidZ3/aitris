@@ -201,7 +201,7 @@ Column(fillMaxSize, background = palette.background, padding 8.dp, verticalArran
  │   │                          3 next pieces: PiecePreview 44.dp, 30.dp, 30.dp (square)
  │   └─ Pause button (#33)      last child, after the NEXT column: Box 40.dp square, glyph "II" (palette.text, 18.sp),
  │                              testTag "pauseButton", contentDescription "Pause", clickable { viewModel.pause() }
- └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).systemGestureExclusion()
+ └─ Box(Modifier.weight(1f).fillMaxWidth().testTag(GESTURE_AREA_TAG).systemGestureExclusion() (PLAYING only)
         .gameGestures(...), contentAlignment = Alignment.Center)              the gesture area (#117)
      └─ Playfield               aspectRatio(0.5f, matchHeightConstraintsFirst = true), testTag "playfield",
                                 Modifier.onSizeChanged { cellPx = it.width / 10f }
@@ -225,11 +225,12 @@ swipes and taps, not only the well itself (section 8 says how `widthPx` and `cel
 `GESTURE_AREA_TAG` is `"gestureArea"` (`internal const val` in `GameScreen.kt`).
 
 The wide board brings sideways swipes close to the screen edges, inside Android's back gesture zone.
-Hiding the bars keeps a single swipe in the game; the gesture area also has
-`Modifier.systemGestureExclusion()`, which covers a second swipe made while the bars are showing
+Hiding the bars keeps a single swipe in the game; while the game is `PLAYING` the gesture area also
+has `Modifier.systemGestureExclusion()`, which covers a second swipe made while the bars are showing
 (measured on the emulator: without it, two quick swipes from the board's edge went Back; with it they
 moved the piece, at every height). The 8 dp of padding at the screen edge is not excluded, so two
-quick swipes that start there still go Back.
+quick swipes that start there still go Back. When the game is paused or over nothing is excluded, so
+a back swipe over an overlay works.
 
 Overlays: `PauseOverlay` (#33) and `GameOverOverlay` (#34) are full-screen and drawn over the
 whole screen, consuming all touches. Paused: `PauseOverlay` with three buttons ("Resume",
@@ -237,7 +238,11 @@ whole screen, consuming all touches. Paused: `PauseOverlay` with three buttons (
 Back is pressed while playing. "Quit to menu" keeps the saved game (#57), so the menu offers
 Continue; game over, "Restart" and choosing a mode for a new game clear it. A Zen game never reaches
 game over (ENGINE.md section 17); it is left with "Quit to menu". `GameOverOverlay` has testTag
-`"gameOverOverlay"` and the buttons "Play again" and "Menu". While the game status is `PLAYING`
+`"gameOverOverlay"` and the buttons "Play again" and "Menu". Both buttons ignore touches for the
+first 600 ms after the overlay appears (`BUTTONS_CLOSED_MS`), and a finger that went down before the
+end of that time never clicks them, so a tap meant for the board does not leave the result. They look
+the same during that time. Back is not delayed, and the rank arriving does not start the time again.
+While the game status is `PLAYING`
 the screen is kept on (`Modifier.keepScreenOn()` or `FLAG_KEEP_SCREEN_ON`, tied to the status and
 cleared when paused, game over or when the screen leaves). The board takes no touches while the game
 status is not `PLAYING`, which also ends a gesture in progress at a pause, and for the double tap

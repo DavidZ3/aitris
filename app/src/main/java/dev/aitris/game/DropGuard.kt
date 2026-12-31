@@ -4,7 +4,7 @@ import dev.aitris.engine.GameEvent
 import dev.aitris.engine.Input
 
 /**
- * Leaves out the drops of a touch that were meant for a piece that has already locked (APP.md
+ * Leaves out the drops of a finger that were meant for a piece that has already locked (APP.md
  * section 3, ADR 0022):
  *
  * - A finger that was down when a piece locked does not hard drop the next one, unless it has moved it
@@ -21,12 +21,12 @@ internal class DropGuard {
     /** When the latest lock was, or null if a hard drop caused it or its time is over early. */
     private var autoLockMs: Long? = null
 
-    /** The current touch was down when the latest piece locked, and has not moved the new one. */
-    private var isFromBeforeLock = false
+    /** The fingers that went down after the latest piece locked, or have moved the new one. */
+    private val newFingers = mutableSetOf<Long>()
 
-    /** A finger went down. */
-    fun onTouchStart() {
-        isFromBeforeLock = false
+    /** [finger] went down. */
+    fun onTouchStart(finger: Long) {
+        newFingers += finger
     }
 
     /** No flick after a pause can be meant for a piece that locked before it. */
@@ -34,11 +34,11 @@ internal class DropGuard {
         autoLockMs = null
     }
 
-    /** Whether [input] of the current touch reaches the game at [nowMs]. Ask once for each input. */
-    fun accepts(input: Input, nowMs: Long): Boolean = when (input) {
-        Input.SoftDropPressed -> !isFromBeforeLock || !isJustAfterAutoLock(nowMs)
+    /** Whether [input] of [finger] reaches the game at [nowMs]. Ask once for each input. */
+    fun accepts(finger: Long, input: Input, nowMs: Long): Boolean = when (input) {
+        Input.SoftDropPressed -> finger in newFingers || !isJustAfterAutoLock(nowMs)
         Input.HardDrop -> {
-            val accepted = !isFromBeforeLock && !isJustAfterAutoLock(nowMs)
+            val accepted = finger in newFingers && !isJustAfterAutoLock(nowMs)
             if (!accepted) autoLockMs = null
             accepted
         }
@@ -46,17 +46,17 @@ internal class DropGuard {
     }
 
     /**
-     * Takes the [events] that the game gave up to [nowMs]. [byTouch] says that they come from an input
-     * of the current touch. A step that moved nothing gives no event, and so does not count.
+     * Takes the [events] that the game gave up to [nowMs]. [finger] is the one whose input they come from,
+     * or null. A step that moved nothing gives no event, and so does not count.
      */
-    fun onEvents(events: List<GameEvent>, nowMs: Long, byTouch: Boolean = false) {
+    fun onEvents(events: List<GameEvent>, nowMs: Long, finger: Long? = null) {
         events.forEachIndexed { index, event ->
             when (event) {
                 is GameEvent.PieceLocked -> {
                     autoLockMs = if (events.getOrNull(index - 1) is GameEvent.HardDropped) null else nowMs
-                    isFromBeforeLock = true
+                    newFingers.clear()
                 }
-                GameEvent.Moved -> if (byTouch) isFromBeforeLock = false
+                GameEvent.Moved -> if (finger != null) newFingers += finger
                 else -> Unit
             }
         }

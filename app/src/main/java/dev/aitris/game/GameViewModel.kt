@@ -69,20 +69,20 @@ class GameViewModel(
 
     /** Queues [input] to be applied on the next frame. */
     fun onInput(input: Input) {
-        pending.add(Queued.Of(input, byTouch = false))
+        pending.add(Queued.Of(input, finger = null))
     }
 
-    /** A finger went down on the board. Its inputs follow through [onTouchInput]. */
-    fun onTouchStart() {
-        pending.add(Queued.TouchStart)
+    /** [finger] went down on the board. Its inputs follow through [onTouchInput]. */
+    fun onTouchStart(finger: Long) {
+        pending.add(Queued.TouchStart(finger))
     }
 
     /**
-     * Queues [input] of the current touch. When its turn comes on the next frame, a drop that was meant
+     * Queues [input] of [finger]. When its turn comes on the next frame, a drop that was meant
      * for a piece that has locked is left out (see [DropGuard]).
      */
-    fun onTouchInput(input: Input) {
-        pending.add(Queued.Of(input, byTouch = true))
+    fun onTouchInput(finger: Long, input: Input) {
+        pending.add(Queued.Of(input, finger))
     }
 
     /** Starts the game if it is READY. */
@@ -183,10 +183,10 @@ class GameViewModel(
         val events = mutableListOf<GameEvent>()
         for (queued in pending) {
             when (queued) {
-                Queued.TouchStart -> dropGuard.onTouchStart()
-                is Queued.Of -> if (!queued.byTouch || dropGuard.accepts(queued.input, nowMs)) {
+                is Queued.TouchStart -> dropGuard.onTouchStart(queued.finger)
+                is Queued.Of -> if (queued.finger == null || dropGuard.accepts(queued.finger, queued.input, nowMs)) {
                     val applied = game.tick(0, listOf(queued.input)).events
-                    dropGuard.onEvents(applied, nowMs, queued.byTouch)
+                    dropGuard.onEvents(applied, nowMs, queued.finger)
                     events += applied
                 }
             }
@@ -224,9 +224,10 @@ class GameViewModel(
     /** What waits for the next frame, in order. */
     private sealed interface Queued {
         /** A finger went down. In the queue, so that it counts from behind a drop that is still waiting. */
-        data object TouchStart : Queued
+        data class TouchStart(val finger: Long) : Queued
 
-        data class Of(val input: Input, val byTouch: Boolean) : Queued
+        /** [finger] is null for an input that is not a touch. */
+        data class Of(val input: Input, val finger: Long?) : Queued
     }
 
     private companion object {

@@ -58,7 +58,7 @@ You can slide a piece sideways and pull it down in one go, without lifting your 
 
 You need a phone with Android 8.0 or newer. The game is not in an app store, so you install it from here:
 
-1. On the phone, open the [latest build](https://github.com/DavidZ3/stackfall/releases/tag/latest) and tap `stackfall.apk`.
+1. On the phone, open the [latest build](https://github.com/DavidZ3/stackfall/releases/latest) and tap `stackfall.apk`, or [download it directly](https://github.com/DavidZ3/stackfall/releases/latest/download/stackfall.apk).
 2. The first time, Android asks whether your browser or file manager may install apps. Allow it.
 3. Tap **Install**.
 

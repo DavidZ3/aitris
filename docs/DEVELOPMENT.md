@@ -68,8 +68,8 @@ Wait for the boot to finish before running Gradle (a cold boot takes a few minut
 
 The easiest route is the phone itself, see ["Install on your phone"](../README.md#install-on-your-phone) in the README.
 
-Every green CI run on `main` replaces the rolling prerelease `latest` on the
-[Releases page](https://github.com/DavidZ3/stackfall/releases/tag/latest), which holds the release APK (not debuggable) as `stackfall.apk`.
+Every green CI run on `main` publishes a release of its own (tag `build-<run number>`) with the release APK (not debuggable) as `stackfall.apk`,
+and makes it the latest one: [release page](https://github.com/DavidZ3/stackfall/releases/latest), [direct download](https://github.com/DavidZ3/stackfall/releases/latest/download/stackfall.apk). The newest three builds are kept.
 The APK is signed with the committed `app/debug.keystore`, so every build has the same certificate and installs over the previous one.
 If an older build signed with a different key is installed (the first install after #124), uninstall it first. This erases saved games once.
 

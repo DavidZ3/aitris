@@ -31,6 +31,10 @@ jobs:
         run: bash tools/test_emulator_slot.sh
         timeout-minutes: 3
 
+      - name: Release script tests
+        run: bash tools/test_publish_release.sh
+        timeout-minutes: 3
+
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build, test, lint
@@ -87,17 +91,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@v8
         with:
           name: stackfall-apk
           path: apk
 
-      - name: Replace the rolling 'latest' prerelease
+      # A new release per build: nothing is removed before the new download is public (#237).
+      - name: Publish the APK as the latest release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          cp apk/app-release.apk apk/stackfall.apk
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest apk/stackfall.apk --prerelease --title "Latest build" \
-            --notes "Build of ${GITHUB_SHA:0:7}, $(date -u +%Y-%m-%d)" --target "$GITHUB_SHA"
+        run: bash tools/publish_release.sh apk/app-release.apk

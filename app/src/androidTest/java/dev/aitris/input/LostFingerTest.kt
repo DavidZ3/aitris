@@ -220,7 +220,9 @@ class LostFingerTest {
                 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, flags,
             )
             assertEquals("the event carries the flags", flags, event.flags and flags)
-            assertTrue("the view takes the event", view.dispatchTouchEvent(event))
+            val isTaken = view.dispatchTouchEvent(event)
+            // Compose passes a cancel on too, but answers false to it.
+            assertTrue("the view takes the event", isTaken || action == MotionEvent.ACTION_CANCEL)
             event.recycle()
         }
         composeRule.waitForIdle()

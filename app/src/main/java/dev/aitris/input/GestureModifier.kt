@@ -100,7 +100,8 @@ private class GameGesturesNode(
                     }
                 }
             } finally {
-                // Releases a held soft drop when the modifier is removed under a finger (APP.md section 8).
+                // When the modifier is removed, Compose cancels every finger first, which has released a held
+                // soft drop already. This is for an end without such a cancel (APP.md section 8).
                 gestures.cancelAll()
             }
         }

@@ -587,18 +587,31 @@ class ScoresScreenTest {
 
     private val longValues = 99_999_999L
 
-    /** Ten rows each, with the widest values the tables are built for, and one short one to line up with. */
+    /**
+     * Ten rows each, with long values and one short one to line up with. Sprint and Daily rows with any
+     * time or score that play can reach still fit at double font scale, so the first row of each holds the
+     * largest the type allows: only that shows whether those two tables shrink.
+     */
     private fun showLongValues(fontScale: () -> Float) {
         val scores = (0 until 10).map {
             val score = if (it == 9) 900 else longValues - it
             HighScore(score = score, level = 20, lines = 999 - it, epochMillis = epochAt(11, 20 + it, 12))
         }
         val times = (0 until 10).map {
-            val elapsed = if (it == 9) 59_990L else 59_999_990L - it * 10
+            val elapsed = when (it) {
+                0 -> Long.MAX_VALUE
+                9 -> 59_990L
+                else -> 59_999_990L - it * 10
+            }
             SprintResult(elapsedMs = elapsed, epochMillis = epochAt(11, 20 + it, 12))
         }
         val days = (0 until 10).map {
-            DailyScore(epochDay = 20816L - it, score = if (it == 9) 900 else longValues - it, lines = 31, level = 4)
+            val score = when (it) {
+                0 -> Long.MAX_VALUE
+                9 -> 900L
+                else -> longValues - it
+            }
+            DailyScore(epochDay = 20816L - it, score = score, lines = 31, level = 4)
         }
         composeRule.setContent {
             val density = LocalDensity.current.density
@@ -669,19 +682,29 @@ class ScoresScreenTest {
 
     private val tablesAndCells = listOf("Marathon" to 5, "Sprint" to 3, "Daily" to 2)
 
-    @Test
-    fun everyCellOfTheThreeTablesStaysWholeOnOneLineAtEveryFontScale() {
+    /** One test for each table, so that a failure in one does not hide the others. */
+    private fun assertTableFitsAtEveryFontScale(tab: String, cellsPerRow: Int) {
         var fontScale by mutableFloatStateOf(1f)
         showLongValues { fontScale }
+        chooseTab(tab)
 
         for (scale in listOf(1f, 1.3f, 2f)) {
             composeRule.runOnUiThread { fontScale = scale }
-            for ((tab, cells) in tablesAndCells) {
-                chooseTab(tab)
-                assertEveryCellFits(cells, "in $tab at $scale")
-            }
+            assertEveryCellFits(cellsPerRow, "in $tab at $scale")
         }
     }
+
+    @Test
+    fun everyMarathonCellStaysWholeOnOneLineAtEveryFontScale() =
+        assertTableFitsAtEveryFontScale("Marathon", cellsPerRow = 5)
+
+    @Test
+    fun everySprintCellStaysWholeOnOneLineAtEveryFontScale() =
+        assertTableFitsAtEveryFontScale("Sprint", cellsPerRow = 3)
+
+    @Test
+    fun everyDailyCellStaysWholeOnOneLineAtEveryFontScale() =
+        assertTableFitsAtEveryFontScale("Daily", cellsPerRow = 2)
 
     @Test
     fun nothingShrinksAtFontScaleOne() {

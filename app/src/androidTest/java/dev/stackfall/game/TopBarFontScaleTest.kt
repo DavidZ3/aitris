@@ -108,7 +108,7 @@ class TopBarFontScaleTest {
                 val layout = layoutOf(node)
                 assertEquals("line count of $text at $scale", 1, layout.lineCount)
                 assertEquals("$text is cut short at $scale", text.length, layout.getLineEnd(0))
-                // As in the HUD's own tests: with softWrap = false the line reports the whole constraint.
+                // Not the line width: with softWrap = false the line reports the whole constraint.
                 val needed = layout.multiParagraph.intrinsics.maxIntrinsicWidth
                 assertTrue("$text is clipped at $scale: needs $needed, has ${node.size.width}", needed <= node.size.width + 1f)
                 assertTrue("$text is cut off below at $scale", !layout.didOverflowHeight)

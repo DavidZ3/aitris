@@ -138,7 +138,7 @@ sealed interface GameOverSummary {
 }
 ```
 
-`GameOverOverlay` shows "New high score! #n" only for a `Score` with a rank, and "New best time! #n"
+`GameOverOverlay` names a place ("New high score!", "2nd highest score") only for a `Score` with a rank, and ("New best time!", "2nd best time")
 only for a `SprintPlace` with a place (section 6).
 
 `withFrameNanos` needs a frame clock, so the loop is launched from the composable:
@@ -180,7 +180,7 @@ screen leaves composition the loop is cancelled and simulated time stops.
     with `color`; then a highlight: a rounded rect covering the top 35% of the inset area,
     same corner radius, filled with white at alpha 0.18.
   - `fun DrawScope.drawGhost(left: Float, top: Float, size: Float, color: Color)`: same
-    rounded rect, stroke only, stroke width `0.08 * size`, `color` at alpha 0.5.
+    rounded rect, stroke only, stroke width `0.08 * size`, in `color` as given: `Palette.ghosts` is the piece color at the smallest alpha from 0.5 up (at most 1) with a contrast of at least 3 to 1 against the well, worked out once.
 - `PiecePreview(type: PieceType?, palette: Palette, dimmed: Boolean)` draws one piece
   centered in a square, using `type.cells(Rotation.SPAWN)` and the block painter. `null`
   draws nothing. `dimmed` draws at alpha 0.35.
@@ -284,8 +284,8 @@ so they are right before the records have answered, and when the write fails.
 
 | Game | title | result | detail | note |
 |---|---|---|---|---|
-| Marathon, and Zen (which never gets here) | `Game over` | `12345` | `Level 4  ·  31 lines` | `New high score! #3` for `Score(3)` |
-| Sprint, `GOAL_REACHED` | `Sprint complete` | `1:01.23` | `40 lines` | `New best time! #1` for `SprintPlace(1)` |
+| Marathon, and Zen (which never gets here) | `Game over` | `12345` | `Level 4  ·  31 lines` (`1 line` for one, as everywhere) | `New high score!` for `Score(1)`, `3rd highest score` for `Score(3)` |
+| Sprint, `GOAL_REACHED` | `Sprint complete` | `1:01.23` | `40 lines` | `New best time!` for `SprintPlace(1)`, `2nd best time` for `SprintPlace(2)` |
 | Sprint, any other reason | `Game over` | `27 lines` | `Goal not reached` | none |
 | Daily | as Marathon | as Marathon | as Marathon | see below |
 

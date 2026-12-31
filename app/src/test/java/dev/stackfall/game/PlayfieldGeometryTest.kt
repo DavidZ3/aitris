@@ -11,6 +11,7 @@ import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
 import dev.stackfall.ui.theme.DuskPalette
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 // Classic piece colors copied from APP.md section 5. They are literals on purpose: reading them from
@@ -46,7 +47,7 @@ class PlayfieldGeometryTest {
         val board = Board.fromText("...T......")
         assertEquals(
             listOf(CellDraw(Offset(30f, 190f), CLASSIC_T)),
-            visibleCells(snapshot(board), 10f, DuskPalette, showGhost = true),
+            visibleCells(well(board), 10f, DuskPalette, showGhost = true),
         )
     }
 
@@ -57,7 +58,7 @@ class PlayfieldGeometryTest {
         val board = Board.fromText(rows.joinToString("\n"))
         assertEquals(
             listOf(CellDraw(Offset(0f, 0f), CLASSIC_I)),
-            visibleCells(snapshot(board), 10f, DuskPalette, showGhost = true),
+            visibleCells(well(board), 10f, DuskPalette, showGhost = true),
         )
     }
 
@@ -72,7 +73,7 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(20f, 10f), i),
                 CellDraw(Offset(20f, 0f), i),
             ),
-            visibleCells(snapshot(Board.empty(), active), 10f, DuskPalette, showGhost = true),
+            visibleCells(well(Board.empty(), active), 10f, DuskPalette, showGhost = true),
         )
     }
 
@@ -88,13 +89,13 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(40f, 80f), o),
                 CellDraw(Offset(50f, 80f), o),
             ),
-            visibleCells(snapshot(Board.empty(), active), 10f, DuskPalette, showGhost = true),
+            visibleCells(well(Board.empty(), active), 10f, DuskPalette, showGhost = true),
         )
     }
 
     @Test
     fun noActivePieceDrawsOnlyLockedCells() {
-        assertEquals(emptyList<CellDraw>(), visibleCells(snapshot(Board.empty()), 10f, DuskPalette, showGhost = true))
+        assertEquals(emptyList<CellDraw>(), visibleCells(well(Board.empty()), 10f, DuskPalette, showGhost = true))
     }
 
     @Test
@@ -105,7 +106,7 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(0f, 190f), CLASSIC_T),
                 CellDraw(Offset(90f, 190f), CLASSIC_L),
             ),
-            visibleCells(snapshot(board), 10f, DuskPalette, showGhost = true),
+            visibleCells(well(board), 10f, DuskPalette, showGhost = true),
         )
     }
 
@@ -122,7 +123,7 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(40f, 180f), o, ghost = true),
                 CellDraw(Offset(50f, 180f), o, ghost = true),
             ),
-            ghostCells(snapshot(Board.empty(), active, ghost), showGhost = true, 10f, DuskPalette),
+            ghostCells(well(Board.empty(), active, ghost), showGhost = true, 10f, DuskPalette),
         )
     }
 
@@ -138,7 +139,7 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(20f, 10f), i, ghost = true),
                 CellDraw(Offset(20f, 0f), i, ghost = true),
             ),
-            ghostCells(snapshot(Board.empty(), active, ghost), showGhost = true, 10f, DuskPalette),
+            ghostCells(well(Board.empty(), active, ghost), showGhost = true, 10f, DuskPalette),
         )
     }
 
@@ -148,7 +149,7 @@ class PlayfieldGeometryTest {
         val ghost = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
         assertEquals(
             emptyList<CellDraw>(),
-            ghostCells(snapshot(Board.empty(), active, ghost), showGhost = false, 10f, DuskPalette),
+            ghostCells(well(Board.empty(), active, ghost), showGhost = false, 10f, DuskPalette),
         )
     }
 
@@ -157,7 +158,7 @@ class PlayfieldGeometryTest {
         val ghost = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
         assertEquals(
             emptyList<CellDraw>(),
-            ghostCells(snapshot(Board.empty(), null, ghost), showGhost = true, 10f, DuskPalette),
+            ghostCells(well(Board.empty(), null, ghost), showGhost = true, 10f, DuskPalette),
         )
     }
 
@@ -172,7 +173,7 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(40f, 190f), o, ghost = true),
                 CellDraw(Offset(50f, 190f), o, ghost = true),
             ),
-            ghostCells(snapshot(Board.empty(), active, ghost), showGhost = true, 10f, DuskPalette),
+            ghostCells(well(Board.empty(), active, ghost), showGhost = true, 10f, DuskPalette),
         )
     }
 
@@ -181,7 +182,7 @@ class PlayfieldGeometryTest {
         val piece = ActivePiece(PieceType.O, Rotation.SPAWN, 4, 0)
         assertEquals(
             emptyList<CellDraw>(),
-            ghostCells(snapshot(Board.empty(), piece, piece), showGhost = true, 10f, DuskPalette),
+            ghostCells(well(Board.empty(), piece, piece), showGhost = true, 10f, DuskPalette),
         )
     }
 
@@ -203,7 +204,7 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(40f, 80f), o),
                 CellDraw(Offset(50f, 80f), o),
             ),
-            visibleCells(snapshot(board, active, ghost), 10f, DuskPalette, showGhost = true),
+            visibleCells(well(board, active, ghost), 10f, DuskPalette, showGhost = true),
         )
     }
 
@@ -219,7 +220,7 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(40f, 80f), o),
                 CellDraw(Offset(50f, 80f), o),
             ),
-            visibleCells(snapshot(Board.empty(), active, ghost), 10f, DuskPalette, showGhost = false),
+            visibleCells(well(Board.empty(), active, ghost), 10f, DuskPalette, showGhost = false),
         )
     }
 
@@ -254,11 +255,37 @@ class PlayfieldGeometryTest {
         assertEquals(0.5f, GHOST_ALPHA, 0f)
     }
 
-    private fun snapshot(board: Board, active: ActivePiece? = null, ghost: ActivePiece? = null) = GameSnapshot(
+    @Test
+    fun aSnapshotThatLooksTheSameGivesAnEqualWellState() {
+        val later = snapshot().copy(
+            status = GameStatus.PAUSED,
+            hold = PieceType.I,
+            next = listOf(PieceType.O),
+            score = 100L,
+            level = 2,
+            lines = 4,
+            elapsedMs = 16L,
+        )
+        assertEquals(snapshot().toWellState(), later.toWellState())
+    }
+
+    @Test
+    fun theBoardThePieceAndTheGhostEachChangeTheWellState() {
+        val before = snapshot().toWellState()
+        val piece = ActivePiece(PieceType.T, Rotation.SPAWN, 4, 17)
+        assertNotEquals(before, snapshot().copy(board = Board.fromText("I.........")).toWellState())
+        assertNotEquals(before, snapshot().copy(active = piece).toWellState())
+        assertNotEquals(before, snapshot().copy(ghost = piece).toWellState())
+    }
+
+    private fun well(board: Board, active: ActivePiece? = null, ghost: ActivePiece? = null) =
+        WellState(board, active, ghost)
+
+    private fun snapshot() = GameSnapshot(
         status = GameStatus.PLAYING,
-        board = board,
-        active = active,
-        ghost = ghost,
+        board = Board.empty(),
+        active = ActivePiece(PieceType.T, Rotation.SPAWN, 3, 17),
+        ghost = ActivePiece(PieceType.T, Rotation.SPAWN, 3, -1),
         hold = null,
         holdAvailable = true,
         next = emptyList(),

@@ -37,6 +37,7 @@ class GameGesturesModifierTest {
     val composeRule = createComposeRule()
 
     private val recorded = mutableListOf<Input>()
+    private val inputsBeforeEachTouch = mutableListOf<Int>()
     private val cellWidth = mutableFloatStateOf(0f)
 
     @Before
@@ -76,6 +77,27 @@ class GameGesturesModifierTest {
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
         assertEquals(emptyList<Input>(), recorded)
+    }
+
+    @Test
+    fun eachTouchIsReportedOnceAsSoonAsTheFingerIsDown() {
+        setHost(width = HOST_WIDTH)
+        composeRule.runOnIdle { cellWidth.floatValue = CELL_PX }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput { down(center) }
+        composeRule.runOnIdle { assertEquals("at the first finger", listOf(0), inputsBeforeEachTouch) }
+
+        composeRule.onNodeWithTag(HOST_TAG).performTouchInput {
+            moveTo(center + Offset(CELL_PX * THREE_STEP_CELLS, 0f), delayMillis = 16)
+            up()
+            advanceEventTime(INPUT_SETTLE_MS)
+            dragRight(cells = THREE_STEP_CELLS)
+        }
+        composeRule.runOnIdle {
+            assertEquals(rightMoves(count = 6), recorded)
+            assertEquals("after the second one", listOf(0, rightMoves(count = 3).size), inputsBeforeEachTouch)
+        }
     }
 
     @Test
@@ -284,7 +306,11 @@ class GameGesturesModifierTest {
                 Modifier
                     .testTag(HOST_TAG)
                     .size(width = width, height = HOST_HEIGHT)
-                    .gameGestures({ cellWidth.floatValue }, { recorded += it }),
+                    .gameGestures(
+                        cellWidthPx = { cellWidth.floatValue },
+                        onInput = { recorded += it },
+                        onTouchStart = { inputsBeforeEachTouch += recorded.size },
+                    ),
             )
         }
         composeRule.setContent {

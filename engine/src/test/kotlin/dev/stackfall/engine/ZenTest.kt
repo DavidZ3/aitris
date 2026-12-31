@@ -294,6 +294,16 @@ class ZenTest {
     }
 
     @Test
+    fun aLockOutThatResetsTheBoardEndsASoftDrop() {
+        val game = aboutToLockOut(zenConfig)
+        val locked = game.tick(500, listOf(Input.SoftDropPressed))
+        assertTrue(GameEvent.BoardReset in locked.events)
+
+        assertEquals(18, game.tick(999).snapshot.active?.y)
+        assertEquals(17, game.tick(1).snapshot.active?.y)
+    }
+
+    @Test
     fun inputsLeftInTheTickApplyToThePieceAfterAReset() {
         val game = aboutToLockOut(zenConfig)
 

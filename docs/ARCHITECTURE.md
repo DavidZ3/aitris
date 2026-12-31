@@ -94,7 +94,7 @@ Sources under `app/src/main/java/dev/stackfall/`.
 | `dev.stackfall.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece and swipe sensitivity, saved at once |
 | `dev.stackfall.ui` | `TimeText.kt` | Times as text for the HUD, the result and the Sprint table |
 | `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
-| `dev.stackfall.game` | `GameViewModel.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; mode and seed of the next game |
+| `dev.stackfall.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; keeps a drop on the piece it was meant for (ADR 0022); mode and seed of the next game |
 | | `GameScreen.kt`, `TopBar.kt`, `Hud.kt`, `HideSystemBars.kt` | Layout and wiring of the one game screen, full screen during play |
 | | `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt` | Drawing |
 | | `PauseOverlay.kt`, `ResumeCountdown.kt`, `GameOverOverlay.kt`, `GameOverText.kt` | What lies over the board while the game stands still |
@@ -161,7 +161,8 @@ flowchart TD
    `GameScreen.kt` applies it to everything under the top bar (tag `gestureArea`). There is no other
    source of input. A sideways step is a press and a release at once, so the auto-shift of the engine
    (`dasMs`, `arrMs`) never comes into play in the app.
-2. **Queueing.** `GameViewModel.onInput` appends to `pending`. Inputs are applied at the start of
+2. **Queueing.** `GameViewModel.onTouchInput` leaves out a drop that was meant for an earlier piece
+   (`DropGuard`, ADR 0022) and hands the rest to `onInput`, which appends to `pending`. Inputs are applied at the start of
    the next frame's `tick`, before that frame's simulated milliseconds (ENGINE.md 14.1). An input
    is therefore quantized to a frame boundary: up to one frame of latency, and its simulated time is
    the start of the frame, not the moment of the touch.

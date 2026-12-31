@@ -3,6 +3,7 @@ package dev.stackfall.game
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -230,6 +231,88 @@ class GameGesturesTest {
         assertNotNull(after.active)
     }
 
+    /** One finger goes down once and stays: it drops one piece, and the next one falls by itself (#232). */
+    @Test
+    fun aSlowDropEndsWithItsPieceAndTheNextTouchStartsAnother() {
+        slowDropUntilThePieceLocks()
+        val locked = viewModel.state.value
+        val spawned = checkNotNull(locked.active)
+
+        composeRule.mainClock.advanceTimeBy(UNDER_ONE_ROW_MS)
+        val waiting = viewModel.state.value
+        assertEquals("the next piece must not fall fast", spawned.y, checkNotNull(waiting.active).y)
+        assertEquals("no points for it", locked.score, waiting.score)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+        startSlowDrop()
+        composeRule.mainClock.advanceTimeBy(UNDER_ONE_ROW_MS)
+        assertTrue("a new touch drops it", checkNotNull(viewModel.state.value.active).y < spawned.y - 5)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+    }
+
+    /** The flick was meant for the piece that has just locked. A little later the same flick counts (#232). */
+    @Test
+    fun aFlickRightAfterAnAutomaticLockDoesNotDropTheNextPiece() {
+        slowDropUntilThePieceLocks()
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(GUARD_MS)
+        assertEquals("right after the lock", 1, viewModel.state.value.stats.pieces)
+
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("later", 2, viewModel.state.value.stats.pieces)
+    }
+
+    @Test
+    fun aFlickThatStartsBeforeALockDoesNotDropTheNextPiece() {
+        startSlowDrop()
+        composeRule.mainClock.advanceTimeBy(TO_THE_FLOOR_MS)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+        assertEquals("still in play", 0, viewModel.state.value.stats.pieces)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { down(center) }
+        advanceFramesUntil { viewModel.state.value.stats.pieces == 1 }
+        composeRule.mainClock.advanceTimeBy(GUARD_MS)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            flickPoints()
+            up()
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("the touch from before the lock", 1, viewModel.state.value.stats.pieces)
+
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("a new touch", 2, viewModel.state.value.stats.pieces)
+    }
+
+    /** Puts a finger down and pulls it into a slow drop. The finger stays down. */
+    private fun startSlowDrop() {
+        val pull = cellWidthPx() * DRAG_CELLS
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, pull), delayMillis = 16)
+        }
+    }
+
+    private fun slowDropUntilThePieceLocks() {
+        startSlowDrop()
+        advanceFramesUntil { viewModel.state.value.stats.pieces == 1 }
+    }
+
+    private fun flickDown() {
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            down(center)
+            flickPoints()
+            up()
+        }
+    }
+
+    private fun TouchInjectionScope.flickPoints() {
+        for (step in 1..3) moveTo(center + Offset(0f, height * 0.1f * step), delayMillis = 20)
+    }
+
     /**
      * An O piece never rotates (ENGINE.md), and the first piece of a game is random. The rotation
      * tests therefore start new games until the active piece can rotate. Each restart uses a new seed.
@@ -268,6 +351,15 @@ class GameGesturesTest {
         const val DRAG_CELLS = 2f
         const val COLUMN_GAP_DP = 8f
         const val TAP_HOLD_MS = 50L
+
+        /** At level 1 a piece falls a row in 1000 ms. */
+        const val UNDER_ONE_ROW_MS = 800L
+
+        /** A slow drop from the spawn to the empty floor takes 950 ms, and the lock 500 ms more. */
+        const val TO_THE_FLOOR_MS = 1100L
+
+        /** Longer than the time for which a hard drop is ignored after an automatic lock. */
+        const val GUARD_MS = 300L
         const val INPUT_SETTLE_MS = 100L
         const val MAX_FRAMES = 120
         const val MAX_RESTARTS = 50

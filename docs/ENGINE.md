@@ -551,13 +551,14 @@ If `toWall`, move repeatedly until blocked; if it moved at least once, call
 | MoveLeftPressed / MoveRightPressed | `applyShift(autoShift.press(dir))` |
 | MoveLeftReleased / MoveRightReleased | `autoShift.release(dir)` |
 | SoftDropPressed | `softDropHeld = true; gravityAccumulator = 0.0` |
-| SoftDropReleased | `softDropHeld = false; gravityAccumulator = 0.0` |
+| SoftDropReleased | if `softDropHeld`: `softDropHeld = false; gravityAccumulator = 0.0`. Otherwise nothing, so a release that comes after the lock does not delay the next piece |
 | RotateCw / RotateCcw | `wasGrounded`; `Rotator.rotateWithKick(...)`; if non-null: apply, set `lastActionWasRotation` and `lastKickIndex` (section 16.2), `onSuccessfulMoveOrRotate(wasGrounded)`, emit `Rotated`, update `lowestY` like gravity does |
 | HardDrop | `d = board.dropDistance(active)`; move down d; `scoring.onHardDrop(d)`; emit `HardDropped(d)`; `lockActive()` |
 | Hold | `outcome = holdSlot.hold(active.type)`; if null ignore (no event). Else emit `Held(active.type)`, then `spawnNext(outcome.previouslyHeld ?: queue.take())` |
 
-Auto-shift and soft-drop state is **not** reset when a new piece spawns (holding left
-keeps moving the next piece too).
+**Soft drop ends when its piece locks** (ADR 0022), however it locks: the next piece falls at normal
+speed until `SoftDropPressed` comes again. A hold does not end it. Auto-shift is **not** reset when a
+new piece spawns (holding left keeps moving the next piece too).
 
 ### 14.4 Locking and spawning
 
@@ -565,7 +566,7 @@ keeps moving the next piece too).
 lockActive():
     piece = active
     tSpin = TSpinDetector.detect(board, piece, lastActionWasRotation, lastKickIndex)   // before the lock
-    board = board.lock(piece); emit PieceLocked(piece.type, piece.cells())
+    board = board.lock(piece); softDropHeld = false; emit PieceLocked(piece.type, piece.cells())
     stats.pieces += 1                                    // also on a lock that ends the game
     rows = board.fullRows()
     goalReached = config.mode == SPRINT && scoring.lines + rows.size >= config.sprintGoal   // section 17
@@ -802,8 +803,8 @@ enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
     where `GameOver` would have been, and play continues in the same tick with a piece spawned at its
     normal position. The status stays PLAYING.
   - The new piece starts like any spawned piece (gravity accumulator, lock delay, lock resets,
-    `lowestY` and T-spin state are fresh). Held keys stay held, and the remaining inputs and time of the
-    tick apply to it.
+    `lowestY` and T-spin state are fresh). Held keys stay held, except soft drop after a lock-out, which
+    is a lock (14.3), and the remaining inputs and time of the tick apply to it.
   - Score, lines, elapsed time, next queue, held piece and the counters of `stats` are kept. The combo
     ends (-1). Back-to-back is kept.
   - The reset itself does not touch the hold-used flag. Only a lock frees hold, as described for the

@@ -45,6 +45,7 @@ class GameViewModel(
 
     private var game: Game
     private val pending = mutableListOf<Input>()
+    private var dropGuard = DropGuard()
     private val _state: MutableStateFlow<GameSnapshot>
     private val _events = MutableSharedFlow<GameEvent>(extraBufferCapacity = 64)
     private var lastNanos = -1L
@@ -69,6 +70,14 @@ class GameViewModel(
     /** Queues [input] to be applied on the next frame. */
     fun onInput(input: Input) {
         pending.add(input)
+    }
+
+    /** A finger went down on the board. Its inputs follow through [onTouchInput]. */
+    fun onTouchStart() = dropGuard.onTouchStart(pending)
+
+    /** Queues [input] of the current touch, unless it is a drop meant for an earlier piece (see [DropGuard]). */
+    fun onTouchInput(input: Input) {
+        if (dropGuard.allows(input, pending, nowMs = _state.value.elapsedMs)) onInput(input)
     }
 
     /** Starts the game if it is READY. */
@@ -107,6 +116,7 @@ class GameViewModel(
         report { records.onAbandoned() }
         pending.clear()
         _gameOverSummary.value = GameOverSummary.None
+        dropGuard = DropGuard()
         game = Game(configFactory(game.config))
         publish(game.start().events, game.snapshot())
     }
@@ -157,6 +167,7 @@ class GameViewModel(
     }
 
     private fun publish(events: List<GameEvent>, snapshot: GameSnapshot) {
+        dropGuard.onEvents(events, snapshot.elapsedMs)
         events.forEach { _events.tryEmit(it) }
         _state.value = snapshot
         val over = events.filterIsInstance<GameEvent.GameOver>().firstOrNull()

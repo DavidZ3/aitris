@@ -72,7 +72,7 @@ class MenuScreenTest {
         }
     }
 
-    private val menu = listOf("Airis", "Continue", "Play", "High scores", "Statistics", "Settings")
+    private val menu = listOf("AiTris", "Continue", "Play", "High scores", "Statistics", "Settings")
 
     @Test
     fun theMenuFits() {

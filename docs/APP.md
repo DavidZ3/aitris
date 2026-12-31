@@ -4,7 +4,7 @@ Single source of truth for the Android app module `:app`. Issues refer to sectio
 number ("APP.md section 5"). If an issue and this document disagree, stop and ask.
 Game rules live in `:engine` and are specified in [ENGINE.md](ENGINE.md).
 
-The game is named **Airis** (app label, menu title, text shown to the player). The repository, the
+The game is named **AiTris** (app label, menu title, text shown to the player). The repository, the
 Gradle modules, the package `dev.stackfall`, the applicationId and all code identifiers keep the
 name Stackfall.
 

@@ -1,0 +1,53 @@
+// Fails when a task that reaches a device is not stopped by the guard in app/build.gradle.kts.
+//
+//   ANDROID_SERIAL=not-an-emulator ./gradlew -I tools/device_guard_test.gradle checkDeviceGuard
+//
+// It walks every task Gradle has and executes the guard action only, never the work of a task, so no
+// device is touched, also when the guard is broken.
+//
+// A device task is found by its name or by what it is, not by asking the build's own rule. A task that
+// calls adb from a plain doLast block is out of its reach: register such a task as Exec.
+
+def devicePrefixes = ['connected', 'device', 'install', 'uninstall']
+
+def usesDevice = { Task task ->
+    for (def type = task.class; type != null; type = type.superclass) {
+        if (type.simpleName ==~ /\w*(Install|Uninstall|DeviceProvider|DeviceSerial|DeviceTest)\w*Task(_Decorated)?/) return true
+        def handles = type.declaredMethods.findAll { it.parameterCount == 0 }*.returnType +
+                type.declaredFields*.type
+        if (handles.any { it.simpleName ==~ /(?i)\w*(DeviceProvider|DeviceConnector|AdbExecutable)\w*/ }) return true
+    }
+    task instanceof org.gradle.api.tasks.AbstractExecTask &&
+            task.commandLine.join(' ') =~ /(^|[\\\/ ])adb(\.exe)?( |$)/
+}
+
+rootProject {
+    tasks.register('checkDeviceGuard') {
+        doLast {
+            def serial = System.getenv('ANDROID_SERIAL') ?: ''
+            if (serial ==~ /emulator-\d+/) {
+                throw new GradleException('checkDeviceGuard needs a serial that is no emulator, as ANDROID_SERIAL=not-an-emulator.')
+            }
+            def all = rootProject.allprojects.collectMany { it.tasks.toList() }
+            def byName = all.findAll { task -> devicePrefixes.any { task.name.startsWith(it) } }
+            def missing = devicePrefixes.findAll { prefix -> !byName.any { it.name.startsWith(prefix) } }
+            if (missing) throw new GradleException("No task starts with $missing: the test is looking at the wrong tasks.")
+            def devices = (byName + all.findAll(usesDevice)).unique().sort { it.path }
+
+            def open = devices.findAll { task ->
+                def guard = task.actions ? task.actions.first() : null
+                if (guard?.displayName != 'Execute airisDeviceGuard') return true
+                try {
+                    guard.execute(task)
+                    return true
+                } catch (GradleException refused) {
+                    return !refused.message.startsWith('Set ANDROID_SERIAL=emulator-NNNN')
+                }
+            }
+            if (open) {
+                throw new GradleException("These tasks reach a device and run without an emulator serial: ${open*.path}")
+            }
+            println "checkDeviceGuard: the guard refuses all ${devices.size()} device tasks: ${devices*.path.join(' ')}"
+        }
+    }
+}

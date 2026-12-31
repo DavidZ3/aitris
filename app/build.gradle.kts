@@ -27,12 +27,21 @@ android {
     }
 
     signingConfigs {
-        // Committed debug key so every debug APK (CI and local) carries the same certificate.
+        // Committed debug key so every APK (CI and local, both build types) carries the same certificate.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+    }
+
+    buildTypes {
+        // The APK for the phone (ADR 0021): not debuggable, not minified, and signed like the debug
+        // build, so that it installs over it and keeps the saved data.
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
         }
     }
 
@@ -72,7 +81,7 @@ dependencies {
 
 // Device tasks act on every attached device unless ANDROID_SERIAL is set, and a connected run
 // uninstalls the app afterwards. Refuse to run them unless the target is an emulator.
-// `./gradlew :app:guardedDeviceTasks` lists what this covers.
+// `./gradlew :app:guardedDeviceTasks` lists what this covers; tools/device_guard_test.gradle tests it.
 fun isDeviceTask(name: String): Boolean =
     listOf("connected", "device", "install", "uninstall").any { name.startsWith(it) }
 
@@ -83,7 +92,7 @@ tasks.matching { isDeviceTask(it.name) }.configureEach {
     val serialOption = gradle.startParameter.taskRequests.any { request ->
         request.args.any { it.startsWith("--serial") }
     }
-    doFirst {
+    doFirst("airisDeviceGuard") {
         if (!allowed.get() && (serialOption || !Regex("emulator-\\d+").matches(serial.get()))) {
             throw GradleException(
                 "Set ANDROID_SERIAL=emulator-NNNN (tools/emulator_slot.sh prints it). " +

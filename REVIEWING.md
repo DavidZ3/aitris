@@ -8,13 +8,13 @@ production code.
 ## 1. Gather context
 
 1. Read the PR and its linked issue:
-   - `gh pr view <pr> --repo DavidZ3/stackfall --json title,body,headRefName,files`
-   - `gh issue view <issue> --repo DavidZ3/stackfall --json title,body --jq '.title, .body'`
+   - `gh pr view <pr> --repo DavidZ3/aitris --json title,body,headRefName,files`
+   - `gh issue view <issue> --repo DavidZ3/aitris --json title,body --jq '.title, .body'`
    (Always pass `--json`; plain `gh issue view` and `gh pr edit` fail on this machine.)
 2. Read the spec sections the issue links (`docs/ENGINE.md`, `docs/APP.md`). The spec wins
    over the issue; the issue wins over the implementer's judgment.
-3. Read earlier review rounds on the PR: `gh api repos/DavidZ3/stackfall/issues/<pr>/comments --jq '.[].body'`
-   and `gh api repos/DavidZ3/stackfall/pulls/<pr>/reviews --jq '.[].body'`.
+3. Read earlier review rounds on the PR: `gh api repos/DavidZ3/aitris/issues/<pr>/comments --jq '.[].body'`
+   and `gh api repos/DavidZ3/aitris/pulls/<pr>/reviews --jq '.[].body'`.
 4. Check out the PR head in your own worktree (never in `C:\dev\stackfall` itself):
    ```bash
    cd /c/dev/stackfall && git fetch origin <branch>
@@ -84,7 +84,7 @@ Post one comment on the PR (GitHub does not allow formal approve/request-changes
 every PR has the same author account):
 
 ```bash
-gh api repos/DavidZ3/stackfall/issues/<pr>/comments -F body=@review.md
+gh api repos/DavidZ3/aitris/issues/<pr>/comments -F body=@review.md
 ```
 
 Format of `review.md`:

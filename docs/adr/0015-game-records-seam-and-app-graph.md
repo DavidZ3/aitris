@@ -26,7 +26,7 @@ game must not be removed by the clear that belongs to the previous one.
 - `StoredGameRecords` decides per `GameMode` with a `when` that has no `else`, runs every method
   inside one `Mutex`, and turns an `IOException` of a store into `GameOverSummary.None`.
 - `AppGraph` (`data/AppGraph.kt`) builds the repositories and `StoredGameRecords` over the one
-  DataStore. `Context.appGraph()` keeps one instance per process. `StackfallNavHost` takes the graph
+  DataStore. `Context.appGraph()` keeps one instance per process. `AiTrisNavHost` takes the graph
   as a parameter and hands its members to the screens and ViewModels.
 - The ViewModel starts the call with `CoroutineStart.UNDISPATCHED` and `NonCancellable`, and drops
   the summary of a game that has been replaced.

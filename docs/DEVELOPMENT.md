@@ -43,7 +43,7 @@ export ANDROID_SERIAL=emulator-5554   # device tasks refuse to run without an em
 until [ "$("$SDK/platform-tools/adb" shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
 ./gradlew :app:connectedDebugAndroidTest
 ./gradlew installDebug
-"$SDK/platform-tools/adb" shell am start -n dev.stackfall/.MainActivity
+"$SDK/platform-tools/adb" shell am start -n dev.stackfall/dev.aitris.MainActivity
 "$SDK/platform-tools/adb" emu kill
 ```
 
@@ -58,7 +58,7 @@ Start-Process "$sdk\emulator\emulator.exe" -ArgumentList "-avd Pixel_8_API_36 -n
 while ((& "$sdk\platform-tools\adb.exe" shell getprop sys.boot_completed).Trim() -ne "1") { Start-Sleep -Seconds 2 }
 .\gradlew.bat :app:connectedDebugAndroidTest
 .\gradlew.bat installDebug
-& "$sdk\platform-tools\adb.exe" shell am start -n dev.stackfall/.MainActivity
+& "$sdk\platform-tools\adb.exe" shell am start -n dev.stackfall/dev.aitris.MainActivity
 & "$sdk\platform-tools\adb.exe" emu kill
 ```
 
@@ -68,11 +68,11 @@ Wait for the boot to finish before running Gradle (a cold boot takes a few minut
 
 The easiest route is the phone itself, see ["Install on your phone"](../README.md#install-on-your-phone) in the README.
 
-Every green CI run on `main` publishes a release of its own (tag `build-<run number>`) with the release APK (not debuggable) as `stackfall.apk`,
-and makes it the latest one: [release page](https://github.com/DavidZ3/stackfall/releases/latest), [direct download](https://github.com/DavidZ3/stackfall/releases/latest/download/stackfall.apk). The newest three builds are kept.
+Every green CI run on `main` publishes a release of its own (tag `build-<run number>`) with the release APK (not debuggable) as `aitris.apk`,
+and makes it the latest one: [release page](https://github.com/DavidZ3/aitris/releases/latest), [direct download](https://github.com/DavidZ3/aitris/releases/latest/download/aitris.apk). The newest three builds are kept.
 The APK is signed with the committed `app/debug.keystore`, so every build has the same certificate and installs over the previous one.
 If an older build signed with a different key is installed (the first install after #124), uninstall it first. This erases saved games once.
 
-- Without a phone: open the latest green CI run on `main` in the [Actions tab](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml?query=branch%3Amain) (a GitHub login is needed) and download the `stackfall-apk` artifact (kept for 30 days). Unzip it to get `app-release.apk`.
-- With USB: `adb install -r stackfall.apk` (or `app-release.apk` from the artifact), with adb on the PATH, USB debugging on, and the phone connected.
-- With USB, using Gradle (owner only): device tasks (`connected*`, `device*`, `install*`, `uninstall*`; `./gradlew :app:guardedDeviceTasks` lists them) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial and no `--serial` option is given. To install on a phone, get its serial from `adb devices`, pin it and pass the override. Git Bash: `ANDROID_SERIAL=<phone serial> ./gradlew installRelease -Pairis.allowDevice=true`. PowerShell: `$env:ANDROID_SERIAL = "<phone serial>"; .\gradlew.bat installRelease "-Pairis.allowDevice=true"`, then `Remove-Item Env:ANDROID_SERIAL`.
+- Without a phone: open the latest green CI run on `main` in the [Actions tab](https://github.com/DavidZ3/aitris/actions/workflows/ci.yml?query=branch%3Amain) (a GitHub login is needed) and download the `aitris-apk` artifact (kept for 30 days). Unzip it to get `app-release.apk`.
+- With USB: `adb install -r aitris.apk` (or `app-release.apk` from the artifact), with adb on the PATH, USB debugging on, and the phone connected.
+- With USB, using Gradle (owner only): device tasks (`connected*`, `device*`, `install*`, `uninstall*`; `./gradlew :app:guardedDeviceTasks` lists them) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial and no `--serial` option is given. To install on a phone, get its serial from `adb devices`, pin it and pass the override. Git Bash: `ANDROID_SERIAL=<phone serial> ./gradlew installRelease -Paitris.allowDevice=true`. PowerShell: `$env:ANDROID_SERIAL = "<phone serial>"; .\gradlew.bat installRelease "-Paitris.allowDevice=true"`, then `Remove-Item Env:ANDROID_SERIAL`.

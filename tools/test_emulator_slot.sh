@@ -52,7 +52,7 @@ case "$*" in
         else
             # An ANR window that exists but does not have focus must be ignored.
             printf '  Window{9f u0 Application Not Responding: com.example.unfocused}:\r\n'
-            printf '  mCurrentFocus=Window{3c4d u0 dev.stackfall/dev.stackfall.MainActivity}\r\n'
+            printf '  mCurrentFocus=Window{3c4d u0 dev.stackfall/dev.aitris.MainActivity}\r\n'
         fi ;;
     "shell am force-stop "*) # "orphan": the process is already gone, force-stop changes nothing.
         [ ! -f "$FAKE/orphan" ] && [ "$4" = "$(cut -d: -f1 "$FAKE/anr")" ] && dismiss ;;

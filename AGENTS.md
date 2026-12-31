@@ -5,17 +5,17 @@ You are implementing one GitHub issue in this repo. Follow these steps exactly.
 ## 1. Before you write code
 
 1. Read the whole issue:
-   `gh issue view <number> --repo DavidZ3/stackfall --json title,body,labels,milestone,state --jq '.title, .body'`.
+   `gh issue view <number> --repo DavidZ3/aitris --json title,body,labels,milestone,state --jq '.title, .body'`.
    (Plain `gh issue view <number>` without `--json` fails on this machine with a "Projects
    (classic) is being deprecated" GraphQL error. Always pass `--json`. `gh pr edit` fails the
    same way; to change a PR body afterwards use
-   `gh api -X PATCH repos/DavidZ3/stackfall/pulls/<pr> -f body="..."`.)
+   `gh api -X PATCH repos/DavidZ3/aitris/pulls/<pr> -f body="..."`.)
 2. Read every doc section the issue links to (`docs/ENGINE.md`, `docs/APP.md`).
    Those docs are the spec. Do not invent behavior that is not written down.
    Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the modules fit together, and follow the
    decision records in [docs/adr/](docs/adr/README.md); a change that contradicts an ADR needs a new ADR.
 3. Check the issue's **Depends on** list. Every listed issue must be closed:
-   `gh issue view <n> --repo DavidZ3/stackfall --json state`. If one is still open, stop and
+   `gh issue view <n> --repo DavidZ3/aitris --json state`. If one is still open, stop and
    report that you are blocked. Do not implement the dependency yourself.
 4. Issues labeled `human` are not for you. Stop if you were given one.
 5. If anything in the issue is ambiguous or contradicts the docs, stop and comment on the
@@ -94,7 +94,7 @@ bash tools/emulator_slot.sh acquire issue-<number>      # last line: SLOT=2 SERI
 # calls 2..n: always pass the serial you were given
 SERIAL=emulator-5556; ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb"
 ANDROID_SERIAL=$SERIAL ./gradlew installDebug
-"$ADB" -s $SERIAL shell am start -n dev.stackfall/.MainActivity
+"$ADB" -s $SERIAL shell am start -n dev.stackfall/dev.aitris.MainActivity
 mkdir -p build/screenshots
 "$ADB" -s $SERIAL exec-out screencap -p > build/screenshots/<name>.png   # then open the PNG
 ANDROID_SERIAL=$SERIAL ./gradlew :app:connectedDebugAndroidTest
@@ -108,11 +108,11 @@ Pattern B, everything in one Bash call (the trap releases the slot even when a s
 source tools/emulator_slot.sh acquire issue-<number> || { echo "no slot"; exit 1; }
 trap 'bash tools/emulator_slot.sh release "$EMU_SLOT" issue-<number>' EXIT
 ./gradlew installDebug                  # ANDROID_SERIAL, EMU_SLOT and ADB are exported by `source`
-"$ADB" shell am start -n dev.stackfall/.MainActivity
+"$ADB" shell am start -n dev.stackfall/dev.aitris.MainActivity
 ```
 
 Rules:
-- Device tasks (`connected*`, `device*`, `install*`, `uninstall*`) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial, and reject `--serial` (a Gradle guard in `app/build.gradle.kts`), so the owner's phone is never touched. Never pass `-Pairis.allowDevice`; it is for the owner only.
+- Device tasks (`connected*`, `device*`, `install*`, `uninstall*`) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial, and reject `--serial` (a Gradle guard in `app/build.gradle.kts`), so the owner's phone is never touched. Never pass `-Paitris.allowDevice`; it is for the owner only.
 - `acquire` is safe to repeat: the same owner gets the slot it already holds, so a short polling
   loop also works (`EMU_GIVE_UP_SECONDS=240 bash tools/emulator_slot.sh acquire ...`, repeat while
   the status is 3). Status 3 means no free slot in time (after 90 minutes by default: stop, say so
@@ -144,7 +144,7 @@ Rules:
   on its `WARNING` lines.
 - "Process crashed" with a SIGABRT in ART's `Signal Catcher` thread (`Runtime::DumpForSigQuit`) is
   an infrastructure failure: the overloaded host caused an ANR and ART aborted while dumping it.
-  Confirm with `"$ADB" -s <serial> logcat -b crash -d` (no `dev.stackfall` code frame on the
+  Confirm with `"$ADB" -s <serial> logcat -b crash -d` (no `dev.aitris` code frame on the
   stack), then treat it like the next bullet.
 - "Instrumentation run failed ... Expected N tests, received M" (or "status -1") is an
   infrastructure failure. Rerun once on the same slot and report both results in the PR. Twice in a
@@ -179,7 +179,7 @@ Rules:
 Run the issue's **Verify** commands and make sure they pass. At minimum:
 
 - Engine-only issues: `./gradlew :engine:test`
-- Anything touching `:app` or the build: `./gradlew test lint assembleDebug assembleDebugAndroidTest` (the last task compiles the instrumented tests, which the others skip)
+- Anything touching `:app` or the build: `./gradlew test lint assembleDebug assembleDebugAndroidTest assembleRelease` (the standard check: `assembleDebugAndroidTest` compiles the instrumented tests, which the others skip, and `assembleRelease` builds the APK for the phone)
 
 If you added or changed instrumented tests, run `./gradlew :app:connectedDebugAndroidTest --rerun-tasks`
 3 times in a row (one lock hold) and report all three results. One green run proves nothing about
@@ -196,14 +196,14 @@ new warning your change introduced, must be fixed or explained in the PR.
 - Commits with imperative messages that end with the issue number, for example
   `Add Board text fixtures (#6)`. One commit per issue is fine when the pieces only compile together.
 - Push the branch (`git push -u origin <branch>`) and open a PR against main:
-  `gh pr create --repo DavidZ3/stackfall --base main --title "<issue title> (#<number>)" --body "<body>"`.
+  `gh pr create --repo DavidZ3/aitris --base main --title "<issue title> (#<number>)" --body "<body>"`.
   The body starts with `Closes #<number>`, then a short summary, the verification you ran with
   results, and anything you skipped or were unsure about.
   Always push with the explicit `origin <branch>` form: a worktree created from `origin/main`
   tracks main, so a bare `git push` would aim at the wrong branch.
 - If the issue asks you to watch CI, the run takes 20 to 60 seconds to appear after the PR is
-  opened. Wait, then use `gh run list --repo DavidZ3/stackfall --branch <branch>` and
-  `gh run watch <id> --repo DavidZ3/stackfall`. Never merge, even when CI is green.
+  opened. Wait, then use `gh run list --repo DavidZ3/aitris --branch <branch>` and
+  `gh run watch <id> --repo DavidZ3/aitris`. Never merge, even when CI is green.
 - Do not merge the PR yourself. Do not push to main directly. Do not push tags.
 - If a step failed or you skipped something, say so plainly in the PR body.
 
@@ -215,7 +215,7 @@ tests miss" pass, so write tests that would fail for a wrong implementation.
 
 When you are asked to address a review:
 
-1. Read every review comment: `gh api repos/DavidZ3/stackfall/issues/<pr>/comments --jq '.[].body'`.
+1. Read every review comment: `gh api repos/DavidZ3/aitris/issues/<pr>/comments --jq '.[].body'`.
 2. Work in the PR's existing worktree (or recreate it from the PR branch:
    `git worktree add ../stackfall-issue-<n> origin/<branch>` then `git checkout -B <branch> origin/<branch>`).
 3. For each finding: fix it, or, if you believe it is wrong, explain why with a reference to the
@@ -224,7 +224,7 @@ When you are asked to address a review:
    the same branch with `git push origin <branch>`.
 5. Post one reply comment listing every finding by number with `fixed in <commit>` or
    `disputed: <reason>`:
-   `gh api repos/DavidZ3/stackfall/issues/<pr>/comments -F body=@reply.md`.
+   `gh api repos/DavidZ3/aitris/issues/<pr>/comments -F body=@reply.md`.
 
 ## 8. Checkpoints
 

@@ -36,7 +36,7 @@ rootProject {
 
             def open = devices.findAll { task ->
                 def guard = task.actions ? task.actions.first() : null
-                if (guard?.displayName != 'Execute airisDeviceGuard') return true
+                if (guard?.displayName != 'Execute aitrisDeviceGuard') return true
                 try {
                     guard.execute(task)
                     return true

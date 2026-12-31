@@ -6,9 +6,9 @@ If an issue and this document disagree, stop and ask: do not guess.
 
 ## 1. Module rules
 
-- Gradle module `:engine`, Kotlin/JVM, package `dev.stackfall.engine`.
-- Sources: `engine/src/main/kotlin/dev/stackfall/engine/`.
-  Tests: `engine/src/test/kotlin/dev/stackfall/engine/`.
+- Gradle module `:engine`, Kotlin/JVM, package `dev.aitris.engine`.
+- Sources: `engine/src/main/kotlin/dev/aitris/engine/`.
+  Tests: `engine/src/test/kotlin/dev/aitris/engine/`.
 - Kotlin standard library only. No Android, no `java.awt`, no coroutines, no
   `kotlin.random.Random`, no `System.currentTimeMillis()`/`nanoTime()`.
 - Time is always passed in as milliseconds (`Long` or `Int`). Randomness always comes

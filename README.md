@@ -58,7 +58,7 @@ You can slide a piece sideways and pull it down in one go, without lifting your 
 
 You need a phone with Android 8.0 or newer. The game is not in an app store, so you install it from here:
 
-1. On the phone, open the [latest build](https://github.com/DavidZ3/stackfall/releases/latest) and tap `stackfall.apk`, or [download it directly](https://github.com/DavidZ3/stackfall/releases/latest/download/stackfall.apk).
+1. On the phone, open the [latest build](https://github.com/DavidZ3/aitris/releases/latest) and tap `aitris.apk`, or [download it directly](https://github.com/DavidZ3/aitris/releases/latest/download/aitris.apk).
 2. The first time, Android asks whether your browser or file manager may install apps. Allow it.
 3. Tap **Install**.
 
@@ -67,11 +67,10 @@ Installing from a computer and other routes are in [docs/DEVELOPMENT.md](docs/DE
 
 ## For developers
 
-[![CI](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml/badge.svg)](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml)
+[![CI](https://github.com/DavidZ3/aitris/actions/workflows/ci.yml/badge.svg)](https://github.com/DavidZ3/aitris/actions/workflows/ci.yml)
 
 AiTris is written in Kotlin with Jetpack Compose. The rules of the game live in a plain Kotlin module
 without any Android code, and the app draws the board on a Compose `Canvas`.
-The code, the package and the repository still use the project's earlier name, Stackfall.
 
 You need Android Studio. On Windows, in PowerShell:
 
@@ -90,6 +89,6 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the parts fit together, with the [decisions](docs/adr/README.md) behind them |
 | [docs/ASSETS.md](docs/ASSETS.md) | Where the music and the sounds come from |
 
-Work is tracked in [issues](https://github.com/DavidZ3/stackfall/issues) and [milestones](https://github.com/DavidZ3/stackfall/milestones).
+Work is tracked in [issues](https://github.com/DavidZ3/aitris/issues) and [milestones](https://github.com/DavidZ3/aitris/milestones).
 
 The music is "Level 1" by Juhani Junkala, from the [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) pack (CC0).

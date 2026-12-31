@@ -54,7 +54,7 @@ case $command in
     [ "$content" != - ] || size=0
     filter=
     while [ $# -gt 0 ]; do [ "$1" != --jq ] || filter=$2; shift; done
-    echo '{"assets":[{"name":"stackfall.apk","state":"uploaded","size":'"$size"'}]}' | jq -r "$filter" | tr -d '\r' ;;
+    echo '{"assets":[{"name":"aitris.apk","state":"uploaded","size":'"$size"'}]}' | jq -r "$filter" | tr -d '\r' ;;
   edit)
     [ -e "$file" ] || exit 1
     read -r _ content < "$file"

@@ -57,7 +57,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/upload-artifact@v7
         with:
-          name: stackfall-apk
+          name: aitris-apk
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
           if-no-files-found: error
@@ -97,7 +97,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: stackfall-apk
+          name: aitris-apk
           path: apk
 
       # A new release per build: nothing is removed before the new download is public (#237).

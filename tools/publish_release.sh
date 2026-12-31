@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes an APK as stackfall.apk in a release of its own, tag build-<run number>, and makes that
+# Publishes an APK as aitris.apk in a release of its own, tag build-<run number>, and makes that
 # the latest release. Nothing that works is touched before the new release is public (#237).
 #
 #   bash tools/publish_release.sh apk/app-release.apk
@@ -36,7 +36,7 @@ read_releases() {
 draft() {
   read_releases || return 1
   if grep -q "^$tag true " <<< "$releases"; then gh release delete "$tag" --yes || return 1; fi
-  gh release create "$tag" "$work/stackfall.apk" --draft --target "$GITHUB_SHA" \
+  gh release create "$tag" "$work/aitris.apk" --draft --target "$GITHUB_SHA" \
     --title "Build $short" --notes "Build of $short, $(date -u +%Y-%m-%d)"
 }
 
@@ -44,13 +44,13 @@ draft() {
 holds_apk() {
   local found
   found=$(gh release view "$tag" --json assets \
-    --jq '.assets[] | select(.name == "stackfall.apk" and .state == "uploaded" and .size > 0) | .name') &&
+    --jq '.assets[] | select(.name == "aitris.apk" and .state == "uploaded" and .size > 0) | .name') &&
     [ -n "$found" ]
 }
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp "$apk" "$work/stackfall.apk"
+cp "$apk" "$work/aitris.apk"
 
 retry read_releases
 if awk -v run="$GITHUB_RUN_NUMBER" '$2 == "false" && sub(/^build-/, "", $1) && $1 + 0 > run + 0 { newer = 1 }

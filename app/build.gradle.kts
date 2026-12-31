@@ -5,12 +5,14 @@ plugins {
 }
 
 android {
-    namespace = "dev.stackfall"
+    namespace = "dev.aitris"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
+        // The old name of the project, kept for good: to Android another id is another app, which would
+        // not get the scores, settings and saved game. CI checks it in tools/check_phone_apk.sh.
         applicationId = "dev.stackfall"
         minSdk = 26
         targetSdk = 36
@@ -18,7 +20,7 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Tests that play in the real app would otherwise leave a saved game to the tests after them.
-        testInstrumentationRunnerArguments["listener"] = "dev.stackfall.ClearSavedGameListener"
+        testInstrumentationRunnerArguments["listener"] = "dev.aitris.ClearSavedGameListener"
     }
 
     compileOptions {
@@ -87,12 +89,12 @@ fun isDeviceTask(name: String): Boolean =
 
 tasks.matching { isDeviceTask(it.name) }.configureEach {
     val serial = providers.environmentVariable("ANDROID_SERIAL").orElse("")
-    val allowed = providers.gradleProperty("airis.allowDevice").map { it == "true" }.orElse(false)
+    val allowed = providers.gradleProperty("aitris.allowDevice").map { it == "true" }.orElse(false)
     // AGP's --serial option on connected tasks takes precedence over ANDROID_SERIAL.
     val serialOption = gradle.startParameter.taskRequests.any { request ->
         request.args.any { it.startsWith("--serial") }
     }
-    doFirst("airisDeviceGuard") {
+    doFirst("aitrisDeviceGuard") {
         if (!allowed.get() && (serialOption || !Regex("emulator-\\d+").matches(serial.get()))) {
             throw GradleException(
                 "Set ANDROID_SERIAL=emulator-NNNN (tools/emulator_slot.sh prints it). " +

@@ -21,7 +21,7 @@ come back in its own mode, also after the process has died.
   (`game/NewGameConfig.kt`) keeps its mode. So "Restart" and "Play again" are right after Continue too.
 - **`GameScreen` does not know modes.** `TopBar` shows the time in a Sprint, and `gameOverText` chooses the words.
 - **What a mode records** is decided in `StoredGameRecords` (ADR 0015).
-- **The mode picker is part of the menu screen**, and the chosen mode is a saveable value of `StackfallNavHost`,
+- **The mode picker is part of the menu screen**, and the chosen mode is a saveable value of `AiTrisNavHost`,
   not part of the route.
 
 ## Alternatives considered

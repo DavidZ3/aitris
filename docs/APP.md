@@ -4,30 +4,30 @@ Single source of truth for the Android app module `:app`. Issues refer to sectio
 number ("APP.md section 5"). If an issue and this document disagree, stop and ask.
 Game rules live in `:engine` and are specified in [ENGINE.md](ENGINE.md).
 
-The game is named **AiTris** (app label, menu title, text shown to the player). The repository, the
-Gradle modules, the package `dev.stackfall`, the applicationId and all code identifiers keep the
-name Stackfall.
+The game is named **AiTris**, and so are the repository, the Gradle project, the package `dev.aitris`
+and the code identifiers. The applicationId `dev.stackfall` and the DataStore name `"stackfall"`
+keep the project's old name, because the installed app and the player's data hang on them.
 
 ## 1. Module and packages
 
-- Gradle module `:app`. `namespace` and `applicationId` are both `dev.stackfall`
-  (the applicationId never changes, even if the display name does).
-- Kotlin sources: `app/src/main/java/dev/stackfall/...` (Kotlin files in the `java` folder
-  is the Android convention). Unit tests: `app/src/test/java/dev/stackfall/...`.
-  Instrumented tests: `app/src/androidTest/java/dev/stackfall/...`.
+- Gradle module `:app`. `namespace` is `dev.aitris`; the `applicationId` is `dev.stackfall` and never changes, even
+  if the name does. The launcher entry is the `activity-alias` `dev.stackfall.MainActivity`.
+- Kotlin sources: `app/src/main/java/dev/aitris/...` (Kotlin files in the `java` folder
+  is the Android convention). Unit tests: `app/src/test/java/dev/aitris/...`.
+  Instrumented tests: `app/src/androidTest/java/dev/aitris/...`.
 - Packages:
 
 | Package | Contents |
 |---|---|
-| `dev.stackfall` | `MainActivity` |
-| `dev.stackfall.ui` | `TimeText.kt` (`timeText`, section 6) |
-| `dev.stackfall.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
-| `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
-| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
-| `dev.stackfall.feedback` | `Haptics`, `SoundEffects`, `Music` |
-| `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `SprintTimeStore`, `SprintTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
-| `dev.stackfall.nav` | `StackfallNavHost`, `Routes` |
-| `dev.stackfall.ui.menu`, `.ui.scores`, `.ui.stats`, `.ui.settings` | One screen each (`MenuScreen`, `ScoresScreen`, `StatsScreen`, `SettingsScreen`); `ui.menu` also holds `ModePicker` |
+| `dev.aitris` | `MainActivity` |
+| `dev.aitris.ui` | `TimeText.kt` (`timeText`, section 6) |
+| `dev.aitris.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
+| `dev.aitris.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
+| `dev.aitris.input` | `GestureController` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
+| `dev.aitris.feedback` | `Haptics`, `SoundEffects`, `Music` |
+| `dev.aitris.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `SprintTimeStore`, `SprintTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
+| `dev.aitris.nav` | `AiTrisNavHost`, `Routes` |
+| `dev.aitris.ui.menu`, `.ui.scores`, `.ui.stats`, `.ui.settings` | One screen each (`MenuScreen`, `ScoresScreen`, `StatsScreen`, `SettingsScreen`); `ui.menu` also holds `ModePicker` |
 
 - Dependencies come only from `gradle/libs.versions.toml`. Do not add libraries that are
   not already in the catalog unless the issue says to.
@@ -49,7 +49,7 @@ threads or `Dispatchers.Default` for game logic. DataStore calls are `suspend` a
 
 ## 3. GameViewModel contract
 
-File `app/src/main/java/dev/stackfall/game/GameViewModel.kt`.
+File `app/src/main/java/dev/aitris/game/GameViewModel.kt`.
 
 ```kotlin
 class GameViewModel(
@@ -588,8 +588,8 @@ The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards e
 
 ## 10. Persistence
 
-One Preferences DataStore named `"stackfall"`, declared once, top level, in
-`app/src/main/java/dev/stackfall/data/DataStore.kt`:
+One Preferences DataStore named `"stackfall"` (the old name of the project, never changed), declared once, top level, in
+`app/src/main/java/dev/aitris/data/DataStore.kt`:
 `val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "stackfall")`.
 Always call it on the application context (`context.applicationContext.dataStore`).
 
@@ -689,7 +689,7 @@ by side (a large system font), every column is cut by the same share and its tex
 
 ## 11. Navigation
 
-`StackfallNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
+`AiTrisNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
 LocalContext.current.appGraph(), createFeedback: (View) -> GameFeedback = ::DeviceFeedback)` (tests may
 pass their own controller, graph and feedback). Both game routes
 give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores` and `graph.dailyScores`, `STATS` shows `graph.stats`. The routes are strings
@@ -744,7 +744,7 @@ if a game is saved. This holds for both game routes, whether the game was paused
   see [DEVELOPMENT.md](DEVELOPMENT.md#running-on-the-emulator). Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
   tests of one composable in isolation (the HUD, a preview) use `createComposeRule()`.
   Exception: a test that needs the `NavHostController` (navigation tests) or the game ViewModel
-  (which is scoped to its navigation back-stack entry) hosts `StackfallNavHost(navController)` in a
+  (which is scoped to its navigation back-stack entry) hosts `AiTrisNavHost(navController)` in a
   `createAndroidComposeRule<ComponentActivity>()` with a controller it owns. A test that needs the
   ViewModel also starts the game with `startGameFromMenu()` and reads it with
   `ViewModelProvider(navController.getBackStackEntry(Routes.GAME))`.

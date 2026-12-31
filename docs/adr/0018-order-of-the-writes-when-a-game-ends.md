@@ -18,7 +18,7 @@ All in `data/StoredGameRecords.kt`:
 - **Order.** `onGameOver` writes the result, then the statistics, then removes the saved game. Each step catches its own
   `IOException`, so a failing one does not stop the next.
 - **One at a time.** Every call runs inside one mutex, in the order the calls were made. The callers start them
-  `UNDISPATCHED` and `NonCancellable` (`GameViewModel.report`, `abandonSavedGame` in `StackfallNavHost.kt`).
+  `UNDISPATCHED` and `NonCancellable` (`GameViewModel.report`, `abandonSavedGame` in `AiTrisNavHost.kt`).
 - **Reads wait.** `AppGraph.hasSavedGame` and `loadSavedGame()` go through `afterRecords`, so the menu does not
   offer a game that has just ended, and Continue does not load an older state.
 - **What counts.** A game counts in the statistics when it ends, in every mode and for every reason. A game given up

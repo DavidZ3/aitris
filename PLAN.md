@@ -1,6 +1,6 @@
 # AiTris: plan and strategy
 
-AiTris (repository and package name: Stackfall) is a falling-block puzzle game for Android: seven four-cell pieces drop
+AiTris is a falling-block puzzle game for Android: seven four-cell pieces drop
 into a 10-wide well, the player moves and rotates them, and full rows clear.
 
 ## Identity and ground rules
@@ -9,7 +9,7 @@ The mechanics of the genre are fair game. The branding of the famous original is
 not, and its owners actively enforce their trademark and trade dress, especially on
 app stores. So:
 
-- Name: **AiTris** (decided by the owner, 1 January 2027, replacing Airis from #38 and #128) for the app label, menu title and any text the player sees. The repository, package `dev.stackfall` and code identifiers keep the name Stackfall.
+- Name: **AiTris** (decided by the owner, 1 January 2027) for the app, the repository, the package `dev.aitris` and the code identifiers. The project was called Stackfall and Airis before; only the application id `dev.stackfall` and the DataStore name `"stackfall"` keep the old name, because the installed app and its data hang on them.
 - Look: our own palette and block style, but the classic per-piece colors are used (owner decision: this is a personal build).
 - Audio: our own generated sound effects; the music is a CC0 chiptune track (see docs/ASSETS.md), not a folk-tune theme.
 - In code, the pieces are just `Piece` / `PieceType` (I, O, T, S, Z, J, L as shape names).
@@ -39,7 +39,7 @@ hand in issue #2; a phone over USB/wireless `adb` also works.
 Two Gradle modules, so the game rules never depend on Android:
 
 ```
-stackfall/
+aitris/
   engine/            pure Kotlin/JVM library, no Android imports
     Board            10 x 40 cell grid (20 visible, rest is spawn buffer)
     PieceType, Piece shapes, rotation states, position
@@ -78,7 +78,7 @@ Key design decisions:
 ## Gameplay spec (v1)
 
 - 10 x 20 visible well, pieces spawn centered above it.
-- 7-bag randomizer, 5-piece next queue, hold (once per piece), ghost piece.
+- 7-bag randomizer, 3-piece next queue, hold (once per piece), ghost piece.
 - Rotation both directions with standard wall kicks so rotation feels modern.
 - Soft drop, hard drop.
 - Lock delay 500 ms, reset on move/rotate, capped at 15 resets per piece.
@@ -126,7 +126,7 @@ stretch (#21, #24, #25 after #20) and #28 can start as soon as the engine is don
 Each milestone ends with something you can run, and a commit.
 
 Tasks are tracked as GitHub issues grouped into
-[milestones](https://github.com/DavidZ3/stackfall/milestones). The issues are the
+[milestones](https://github.com/DavidZ3/aitris/milestones). The issues are the
 source of truth for what is left; this table is the summary.
 
 | # | Milestone | Done when |
@@ -158,8 +158,8 @@ Stretch goals after v1, all built: T-spin detection and scoring (#48), Sprint (#
 Tracked as `decision` issues:
 
 - Decided: the game is named AiTris (decided by the owner, 1 January 2027, replacing #38).
-- Decided: gestures only, no buttons ([#27](https://github.com/DavidZ3/stackfall/issues/27)).
-- Decided: personal sideload only ([#47](https://github.com/DavidZ3/stackfall/issues/47) closed as not planned).
+- Decided: gestures only, no buttons ([#27](https://github.com/DavidZ3/aitris/issues/27)).
+- Decided: personal sideload only ([#47](https://github.com/DavidZ3/aitris/issues/47) closed as not planned).
 
 ## Dropped (closed as not planned)
 
@@ -171,6 +171,6 @@ Owner decisions for a personal build. These are not coming back unless the owner
 
 The stretch roadmap that was kept, now built: #48 T-spins, #49 Sprint, #50 Zen, #53 lifetime statistics, #160 daily challenge.
 
-Added by the owner on 27 December 2026: #156 responsive swipes (top priority), #157 slide then drop, #158 swipe sensitivity, #159 resume countdown, #160 daily challenge.
+Added by the owner on 27 December 2026, all built: #156 responsive swipes (top priority), #157 slide then drop, #158 swipe sensitivity, #159 resume countdown, #160 daily challenge.
 
 Target device: a Samsung Galaxy S24+ (about 384 dp wide); development and tests run on the Pixel 8 emulator.

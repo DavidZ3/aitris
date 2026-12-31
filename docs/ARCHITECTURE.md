@@ -392,7 +392,9 @@ Notes:
 - The phone gets the `release` build type (ADR 0021): not debuggable, no R8, signed like the debug build.
   CI checks it with `tools/check_phone_apk.sh`. On a push to `main` the `build` job uploads
   `app-release.apk` as the `stackfall-apk` artifact (30 days), and a separate `release` job (the only
-  job with `contents: write`) deletes and recreates the `latest` prerelease with it as `stackfall.apk`.
+  job with `contents: write`) puts it into the `latest` prerelease as `stackfall.apk` with `tools/publish_release.sh`,
+  which keeps the old file until the new one is up, so a failed run leaves a download (tested by
+  `tools/test_publish_release.sh`).
 - Both build types are signed with the committed `app/debug.keystore` (standard `android` passwords,
   `.gitignore` re-includes it with `!app/debug.keystore`), so every CI and local build has the same
   certificate and installs over the previous one (ADR 0014).

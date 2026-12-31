@@ -284,7 +284,10 @@ class ModesTest {
         continueFromMenu()
     }
 
-    /** The place of "Continue" is kept (APP.md section 11), also while the picker covers the menu. */
+    /**
+     * The place of "Continue" is kept (APP.md section 11), also while the picker covers the menu, and
+     * the line under "Daily challenge" says nothing until the store has answered.
+     */
     @Test
     fun nothingMovesWhenContinueArrivesUnderThePicker() {
         createStore()
@@ -295,9 +298,11 @@ class ModesTest {
         openPicker()
         val picker = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Zen", "Back")
         assertEquals("Continue before the store has answered", 0, count("Continue"))
+        assertEquals("a daily line before the store has answered", 0, count("Not played yet"))
 
         store.readGate.complete(Unit)
         awaitContinue()
+        await("the daily line") { count("Not played yet") == 1 }
         composeRule.waitForIdle()
 
         assertEquals("the menu moved", menu, boundsOf("Stackfall", "Play", "High scores", "Settings"))

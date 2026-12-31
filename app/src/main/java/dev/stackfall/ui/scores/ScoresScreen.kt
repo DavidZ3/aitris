@@ -72,8 +72,9 @@ private class ScoreTab(val title: String, val content: @Composable () -> Unit)
 /**
  * The high score table, in the order the store keeps it. With [sprintTimes] or [daily] there are
  * tabs: that table, then the best Sprint times, then the best score of each day, as far as their
- * stores are given. Until a store has emitted, neither its list nor its empty text is shown. [store] defaults to the repository over the app's DataStore; tests pass their own. See
- * APP.md section 10.
+ * stores are given. Until a store has emitted, neither its list nor its empty text is shown.
+ * [store] defaults to the repository over the app's DataStore; tests pass their own. See APP.md
+ * section 10.
  */
 @Composable
 fun ScoresScreen(

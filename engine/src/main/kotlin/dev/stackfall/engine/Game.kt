@@ -14,7 +14,10 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     private var randomizer = BagRandomizer(config.seed)
     private var queue = PieceQueue(randomizer, config.previewSize)
     private val holdSlot = HoldSlot()
-    private val scoring = Scoring(config.startLevel, levelLocked = config.mode == GameMode.SPRINT || config.mode == GameMode.ZEN)
+    private val scoring = Scoring(
+        config.startLevel,
+        levelLocked = config.mode == GameMode.SPRINT || config.mode == GameMode.ZEN,
+    )
     private val lockDelay = LockDelay(config.lockDelayMs, config.maxLockResets)
     private val autoShift = AutoShift(config.dasMs, config.arrMs)
     private var softDropHeld = false

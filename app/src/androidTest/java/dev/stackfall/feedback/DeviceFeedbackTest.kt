@@ -56,7 +56,7 @@ class DeviceFeedbackTest {
         instrumentation.runOnMainSync {
             val deviceHaptics = Haptics(RecordingView(context))
             val deviceMusic = Music(context, FakeAudioFocus(), { false }, prepare = MediaPlayer::prepare)
-            val feedback = DeviceFeedback(deviceHaptics, deviceMusic)
+            val feedback = DeviceFeedback(deviceHaptics, deviceMusic, FakeSounds())
             try {
                 settings.forEach(feedback::apply)
                 if (haptics) assertTrue("haptics", deviceHaptics.enabled) else assertFalse("haptics", deviceHaptics.enabled)
@@ -71,7 +71,7 @@ class DeviceFeedbackTest {
     fun everyEventWithAHapticIsForwarded() {
         val view = RecordingView(context)
         val music = Music(context, FakeAudioFocus(), { false }, prepare = MediaPlayer::prepare)
-        val feedback = DeviceFeedback(Haptics(view), music)
+        val feedback = DeviceFeedback(Haptics(view), music, FakeSounds())
 
         feedback.onEvent(GameEvent.PieceLocked(PieceType.T, listOf(Cell(0, 0))))
         feedback.onEvent(GameEvent.LinesCleared(rows = listOf(0), points = 100, combo = 0, backToBack = false))

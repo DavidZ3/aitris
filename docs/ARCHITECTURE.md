@@ -100,13 +100,13 @@ Sources under `app/src/main/java/dev/stackfall/`.
 | `dev.stackfall.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music and ghost piece switches, saved at once; the game reads them when it opens (#36) |
 | `dev.stackfall.game` | `GameViewModel.kt`, `GameScreen.kt`, `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt`, `Hud.kt`, `HideSystemBars.kt` | Frame loop, screen layout, drawing, full screen during play |
 | `dev.stackfall.input` | `GestureController.kt` (pure), `GestureModifier.kt` | Touch to `Input` |
-| `dev.stackfall.feedback` | `Haptics.kt`, `Music.kt`, `SoundEffects.kt` | Event to haptic, music for the game status and the lifecycle, and event to sound (not wired yet, #39) |
+| `dev.stackfall.feedback` | `Haptics.kt`, `Music.kt`, `SoundEffects.kt` | Event to haptic, music for the game status and the lifecycle, and event to sound, one for each action |
 | `dev.stackfall.data` | `DataStore.kt` (`Context.dataStore`), `GameSettings.kt`, `SettingsRepository.kt`, `HighScore.kt`, `HighScoreStore.kt`, `HighScoreRepository.kt`, `SavedGameRepository.kt`, `GameRecords.kt`, `StoredGameRecords.kt`, `AppGraph.kt` | DataStore repositories, what a finished game writes (ADR 0015), and the one place that builds them |
 | `dev.stackfall.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
 
 Newer files: `PauseOverlay.kt` (#33) and `GameOverOverlay.kt` (#34) in `game`, stateless overlays that
 `GameScreen` shows by status, and `GameFeedback.kt` (#169) in `feedback`, the one seam through which the
-screen reaches haptics and music.
+screen reaches haptics, sound effects and music.
 
 ### 2.3 Dependency rules
 
@@ -152,7 +152,7 @@ flowchart TD
     state -- "status and lifecycle: update" --> fb
     fb --> haptics["Haptics"]
     fb --> music["Music"]
-    fb -.-> sfx["SoundEffects (#39)"]
+    fb --> sfx["SoundEffects"]
 ```
 
 `GameScreen` builds one `GameFeedback` per view (`createFeedback`, which tests replace) and calls only
@@ -181,7 +181,7 @@ through that seam (#169).
    `GameScreen` turns `LinesCleared` into a `LineFlash` (`lineFlashFor(event.rows, System.nanoTime())`).
    It also forwards every event to `Haptics` (`remember(view) { Haptics(view) }` with `view = LocalView.current`,
    #31). `GameFeedback.apply(settings)` turns haptics and music on or off before the first event and
-   status, and again when the settings change (#36). Sounds (#39) will join this collector. Music does not use events: a `LifecycleResumeEffect` keyed
+   status, and again when the settings change (#36). Sound effects go through the same call, one for each action (`EffectPicker`, #39). Music does not use events: a `LifecycleResumeEffect` keyed
    on the status calls `Music.update(status, resumed)`, so that it also stops inside ON_PAUSE, when no
    further frame may come.
 7. **Persistence.** On `GameOver` the ViewModel calls `GameRecords.onGameOver`; `StoredGameRecords`
@@ -208,7 +208,7 @@ through that seam (#169).
   audio focus only when no other app is playing, and stops when headphones are unplugged (#165, #167). It
   listens for that as long as it holds the focus request, so also during a phone call (#182).
   The system reports our own track as active for a moment after it stops, so `Music` waits out that tail
-  (`OWN_TAIL_MS`) and checks again. `SoundEffects` will need the same release (#39).
+  (`OWN_TAIL_MS`) and checks again. Sound effects read as active too, so `Music` waits out their tail the same way, and `DeviceFeedback` holds further effects back while it waits (#39).
 - `HideSystemBars` counts its callers per window, because two game screens can be composed at once while
   one replaces the other. The bars go only once the window has the focus, so the board can still change its
   size shortly after the game opens (#202).
@@ -426,7 +426,6 @@ Design positions. What an issue number marks as planned is not on `main` yet:
 |---|---|---|
 | ENGINE.md 17: Sprint and Zen | The engine plays them; the app cannot start them | #49, #50 |
 | APP.md 1, 11: menu, scores and settings screens | All five routes exist. `GAME_CONTINUE` starts a new game like `GAME` | #57 |
-| APP.md 9: Haptics, SoundEffects and Music wired, each with a setting | `Haptics` and `Music` are wired with their settings; `SoundEffects` is not wired | #39 |
 | PLAN.md: the player sees "Airis" | `app_name` and the menu title are `Stackfall` | #128 |
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
 

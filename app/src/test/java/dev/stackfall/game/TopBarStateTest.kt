@@ -3,6 +3,7 @@ package dev.stackfall.game
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
+import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.PieceType
 import org.junit.Assert.assertEquals
@@ -32,6 +33,7 @@ class TopBarStateTest {
             score = 1234L,
             level = 5,
             lines = 42,
+            mode = GameMode.MARATHON,
         )
 
         assertEquals(expected, snapshot.toTopBarState())
@@ -44,6 +46,13 @@ class TopBarStateTest {
         assertEquals(null, state.hold)
         assertEquals(true, state.holdAvailable)
         assertEquals(listOf(PieceType.L), state.next)
+    }
+
+    @Test
+    fun takesTheMode() {
+        for (mode in GameMode.entries) {
+            assertEquals(mode, snapshot.copy(mode = mode).toTopBarState().mode)
+        }
     }
 
     @Test

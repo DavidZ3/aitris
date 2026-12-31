@@ -43,6 +43,8 @@ import dev.stackfall.PLAYFIELD_TAG
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.awaitFullScreen
 import dev.stackfall.awaitSystemBars
+import dev.stackfall.engine.GameConfig
+import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.startGameFromMenu
@@ -250,6 +252,31 @@ class GameScreenSizeTest {
             assertEquals("width of $tag", size, preview.width / density, 1f)
             assertEquals("height of $tag", size, preview.height / density, 1f)
             assertEquals("$tag sits on the bottom of the bar", bar.bottom, preview.bottom, 1f)
+        }
+    }
+
+    /** In a Sprint the time stands where the level was, and the bar still holds everything. */
+    @Test
+    fun onA384DpWidePhoneTheTopBarOfASprintHoldsTheTime() {
+        val sprint = GameViewModel(configFactory = { GameConfig(seed = 1L, mode = GameMode.SPRINT) })
+        show(384.dp, 774.dp, sprint)
+
+        assertEquals(0, composeRule.onAllNodesWithText("LEVEL").fetchSemanticsNodes().size)
+        val bar = composeRule.rectOf(TOP_BAR_TAG)
+        val button = composeRule.rectOf("pauseButton")
+        // A new game shows "0" twice: score and lines.
+        val texts = listOf("HOLD", "NEXT", "SCORE", "TIME", "LINES", "0").flatMap { text ->
+            val nodes = composeRule.onAllNodesWithText(text)
+            List(nodes.fetchSemanticsNodes().size) { nodes[it].layoutRect() }
+        } + composeRule.rectOf(HUD_TIME_TAG)
+        assertEquals("labels and HUD values", 8, texts.size)
+
+        val items = PREVIEW_TAGS.map { composeRule.rectOf(it) } + texts + button
+        items.forEach { assertTrue("$it must lie inside the top bar $bar", bar.holds(it)) }
+        for (i in items.indices) {
+            for (j in i + 1 until items.size) {
+                assertTrue("${items[i]} overlaps ${items[j]}", !items[i].overlaps(items[j]))
+            }
         }
     }
 

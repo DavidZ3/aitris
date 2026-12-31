@@ -24,6 +24,7 @@ import dev.stackfall.awaitFullScreen
 import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
@@ -103,6 +104,51 @@ class GameScreenRecompositionTest {
         assertAtMost(MAX_RUNS, PLAYFIELD)
     }
 
+    /** The time changes ten times a second in a Sprint, and only its number follows it. */
+    @Test
+    fun aRunningSprintRecomposesTheTimeAndNothingAroundIt() {
+        val sprint = openSprint()
+        val before = state()
+        runs.clear()
+
+        fall()
+
+        assertFell(before, state())
+        assertTrue("the time ran ${runs.of(TIME)} times", runs.of(TIME) in TIME_RUNS)
+        assertAtMost(MAX_RUNS, SCREEN)
+        assertAtMost(MAX_RUNS, TOP_BAR)
+        assertAtMost(MAX_RUNS, HUD)
+
+        composeRule.runOnUiThread { sprint.pause() }
+        advance(SETTLE_MS)
+        runs.clear()
+        fall()
+        assertEquals("the time ran while paused", 0, runs.of(TIME))
+    }
+
+    @Test
+    fun theTimeStandsStillAfterASprint() {
+        val sprint = openSprint()
+        composeRule.runOnUiThread { repeat(HARD_DROPS) { sprint.onInput(Input.HardDrop) } }
+        composeRule.advanceFramesUntil("game over") { state().status == GameStatus.GAME_OVER }
+        advance(SETTLE_MS)
+        runs.clear()
+
+        fall()
+
+        assertEquals("the time ran after the game", 0, runs.of(TIME))
+    }
+
+    private fun openSprint(): GameViewModel {
+        val sprint = newViewModel(GameMode.SPRINT)
+        composeRule.runOnUiThread { viewModel = sprint }
+        advance(SETTLE_MS)
+        assertEquals(GameStatus.PLAYING, state().status)
+        assertEquals(GameMode.SPRINT, state().mode)
+        assertTrue("the time was never counted", runs.of(TIME) > 0)
+        return sprint
+    }
+
     @Test
     fun theWellIsDrawnAgainWhileNothingRecomposes() {
         val before = well()
@@ -165,7 +211,8 @@ class GameScreenRecompositionTest {
         assertEquals(0, composeRule.onAllNodesWithText("Paused").fetchSemanticsNodes().size)
     }
 
-    private fun newViewModel() = GameViewModel(configFactory = { GameConfig(seed = 1L, startLevel = START_LEVEL) })
+    private fun newViewModel(mode: GameMode = GameMode.MARATHON) =
+        GameViewModel(configFactory = { GameConfig(seed = 1L, startLevel = START_LEVEL, mode = mode) })
 
     private fun fall(frames: Int = FRAMES) {
         repeat(frames) {
@@ -248,6 +295,11 @@ class GameScreenRecompositionTest {
         const val SCREEN = "dev.stackfall.game.GameScreen"
         const val TOP_BAR = "dev.stackfall.game.TopBar"
         const val PLAYFIELD = "dev.stackfall.game.Playfield"
+        const val HUD = "dev.stackfall.game.Hud"
+        const val TIME = "dev.stackfall.game.TimeNumber"
+
+        /** [FRAMES] frames are about a second: at most ten new tenths, and one for the boundary. */
+        val TIME_RUNS = 5..11
         const val OVERLAY_TAG = "gameOverOverlay"
 
         /** At this level a row takes about 355 ms, so the piece falls within [FRAMES] frames. */

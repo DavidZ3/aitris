@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.PieceType
 import dev.stackfall.ui.theme.Palette
@@ -33,6 +34,7 @@ internal data class TopBarState(
     val score: Long,
     val level: Int,
     val lines: Int,
+    val mode: GameMode,
 )
 
 /** The part of this snapshot that the top bar shows. */
@@ -43,14 +45,19 @@ internal fun GameSnapshot.toTopBarState() = TopBarState(
     score = score,
     level = level,
     lines = lines,
+    mode = mode,
 )
 
-/** HOLD on the left, the HUD in the middle, then the next pieces and the pause button. */
+/**
+ * HOLD on the left, the HUD in the middle, then the next pieces and the pause button. In a Sprint the
+ * HUD shows the time: [elapsedMs] is passed on to it unread, so that the bar does not recompose with it.
+ */
 @Composable
 internal fun TopBar(
     state: TopBarState,
     palette: Palette,
     modifier: Modifier = Modifier,
+    elapsedMs: () -> Long = { 0L },
     onPause: () -> Unit = {},
 ) {
     Row(
@@ -76,6 +83,7 @@ internal fun TopBar(
             lines = state.lines,
             palette = palette,
             modifier = Modifier.weight(1f),
+            timeMs = elapsedMs.takeIf { state.mode == GameMode.SPRINT },
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             TopBarLabel("NEXT", palette)

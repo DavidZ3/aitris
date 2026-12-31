@@ -6,7 +6,7 @@ Game rules live in `:engine` and are specified in [ENGINE.md](ENGINE.md).
 
 The game is named **Airis** (app label, menu title, text shown to the player). The repository, the
 Gradle modules, the package `dev.stackfall`, the applicationId and all code identifiers keep the
-name Stackfall; only the player-visible name changes (the rename is its own issue).
+name Stackfall.
 
 ## 1. Module and packages
 
@@ -111,7 +111,8 @@ even before the next frame.
 `configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
 replaced. With `initialGame` it is not called until `restart()`. The game routes pass
 `newGameConfig(mode, previous)`: the mode of the game being replaced, or `mode` for the first one, and
-always a new seed. So "Restart" and "Play again" keep the mode, also after "Continue".
+a new seed, except in a daily game, which keeps its day (section 11). So "Restart" and "Play again" keep
+the mode, also after "Continue".
 
 `pause()` calls `records.onPaused(game.save())` only when the game was PLAYING, so ON_PAUSE followed
 by ON_STOP saves once. `restart()` always calls `records.onAbandoned()`, before the new game starts.
@@ -133,6 +134,7 @@ sealed interface GameOverSummary {
     data object None : GameOverSummary           // nothing to add, or not known yet
     data class Score(val rank: Int?) : GameOverSummary   // Marathon; rank null: not in the table
     data class SprintPlace(val place: Int?) : GameOverSummary   // Sprint that reached its goal; null: not in the table
+    data class Daily(val best: Long, val isNewBest: Boolean, val isToday: Boolean) : GameOverSummary   // section 6
 }
 ```
 

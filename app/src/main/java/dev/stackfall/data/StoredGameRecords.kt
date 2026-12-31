@@ -70,8 +70,7 @@ class StoredGameRecords(
 
     /**
      * A Zen game never ends by itself, so it counts when it is abandoned, unless no piece was placed
-     * in it. A Marathon, Sprint or daily
-     * game that is abandoned does not count.
+     * in it. A Marathon, Sprint or daily game that is abandoned does not count.
      */
     private suspend fun countAbandoned() {
         val saved = savedGames.load() ?: return

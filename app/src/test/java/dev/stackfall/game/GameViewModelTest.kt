@@ -906,6 +906,20 @@ class GameViewModelTest {
         assertTrue(loop.asksForFrames)
         loop.frame(60_050)
         assertEquals(before.elapsedMs + 50, vm.state.value.elapsedMs)
+        loop.frame(60_150)
+        assertEquals(before.elapsedMs + 150, vm.state.value.elapsedMs)
+    }
+
+    @Test
+    fun everyFrameAfterTheFirstAddsItsTime() = runTest {
+        val vm = newViewModel()
+        // Ends with the first ticked frame. A loop that starts over after it would lose the next one.
+        val loop = playingLoop(vm)
+
+        loop.frame(200)
+        assertEquals(200L, vm.state.value.elapsedMs)
+        loop.frame(300)
+        assertEquals(300L, vm.state.value.elapsedMs)
     }
 
     @Test

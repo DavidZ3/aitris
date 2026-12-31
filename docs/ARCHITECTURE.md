@@ -169,7 +169,8 @@ through that seam (#169).
    the start of the frame, not the moment of the touch.
 3. **Frame loop.** `GameScreen` runs `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }`.
    `runFrameLoop` requests frames only while the game is PLAYING (#217): a pause, a countdown and game over
-   cost no frames, and the first frame after a stop only sets the clock. `advanceFrame` converts the
+   cost no frames. The first frame after a stop adds no time: it sets the clock and applies the queued inputs
+   with `tick(0)`. `advanceFrame` converts the
    frame delta to whole milliseconds, carries the sub-millisecond remainder, clamps a frame to
    `MAX_FRAME_MS = 100`, drains `pending`, calls `game.tick(dtMs, inputs)`, emits each event with
    `tryEmit`, then sets `_state.value = result.snapshot` (APP.md section 3).

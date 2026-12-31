@@ -145,12 +145,13 @@ screen leaves composition the loop is cancelled and simulated time stops.
 ## 4. Rendering rules
 
 - The well is drawn by one composable, `Playfield`, using a single `Canvas`.
-- **Read game state only inside the draw lambda** so new frames redraw without
+- **Read game state only inside the draw lambda** so that a change redraws without
   recomposing: `Playfield(snapshot: () -> GameSnapshot, ...)`, and in the caller
   `val snapshot = viewModel.state.collectAsStateWithLifecycle()` (no `by`) then pass `{ snapshot.value }`.
-- **Battery (standing rule):** nothing may run or draw per frame while nothing on the screen
-  changes, and whatever adds a per-frame loop or a timer says when it stops. The frame loop stops
-  with the game (section 3), and the flash ends after 250 ms.
+- **Battery (standing rule):** while the game stands still or a screen is idle, nothing may run or
+  draw per frame. The frame loop while PLAYING is allowed; drawing without a visible change is not.
+  Whatever adds a per-frame loop or a timer says when it stops: the frame loop stops with the game
+  (section 3), and the flash ends after 250 ms.
 - The well draws only its `WellState` (board, active piece, ghost), which `Playfield` takes from the
   snapshot through `derivedStateOf`, so a frame that changes only `elapsedMs` draws nothing.
 - **Rule for every screen:** a value that changes every frame is read while drawing or in the

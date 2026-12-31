@@ -60,7 +60,8 @@ internal fun dailyBestText(scores: List<DailyScore>?, today: Long): String? {
 
 /**
  * Covers the menu and asks for the mode of a new game: one button per mode, then "Back". The cover is
- * opaque, so nothing of the menu shows, and touches beside the buttons stop here. The content scrolls when it does not fit. See APP.md section 11.
+ * opaque, so nothing of the menu shows, and touches beside the buttons stop here. The content scrolls
+ * when it does not fit. See APP.md section 11.
  *
  * The buttons lie where "Play" was, so a press that begins before the double tap timeout has passed
  * since the picker appeared never clicks, also when it ends later: the second tap of a double tap on

@@ -62,7 +62,7 @@ class GameViewModel(
     val gameOverSummary: StateFlow<GameOverSummary>  // None until the records answer, and after restart()
     fun onInput(input: Input)                   // appends to a pending list; applied on the next frame
     fun onTouchStart()                          // a finger went down on the board
-    fun onTouchInput(input: Input)              // like onInput, but DropGuard leaves out a drop meant for an earlier piece
+    fun onTouchInput(input: Input)              // like onInput, but DropGuard leaves out a drop meant for a piece that has locked
     fun start()                                 // calls game.start() if READY
     fun pause()
     fun resume()                                // from PAUSED, drops pending inputs first
@@ -107,24 +107,25 @@ private fun tick(dtMs: Long) {
 }
 ```
 
-**Drops of a touch** (#232, ADR 0022; `game/DropGuard.kt`). A drop is meant for the piece the player
-sees when making it. `onTouchStart` and `onTouchInput` queue what they get, and when its turn comes on the
-next frame these are left out:
+**Drops of a touch** (#232; the reasons are in ADR 0022, the code in `game/DropGuard.kt`). `onTouchStart`
+and `onTouchInput` queue what they get. When its turn comes on the next frame, a drop that was meant for a
+piece that has locked is left out:
 
-- `SoftDropPressed` and `HardDrop` of a touch that belongs to an earlier piece. A touch belongs to the
-  piece in play when it began, or to the one it last moved sideways: once a step of it has really moved
-  the new piece (a `Moved` event), it may drop that piece. A step against a wall or a block does not
-  count. The start of a touch waits in the queue too, so a finger that goes down after a flick but
-  before the frame that applies it belongs to the next piece.
-- `HardDrop` for `GUARD_MS` (200) after a lock that no hard drop caused (`PieceLocked` without a
-  `HardDropped` right before it). Ignored below 200 ms, allowed from 200 ms on. The time is
-  `elapsedMs`, so a pause does not use it up, and it starts with the frame that shows the lock. This
-  holds for every touch, also for one that has moved the new piece.
+- **A pull down is for one piece.** If a slow drop was running when the piece locked, the touch drops
+  nothing more: `SoftDropPressed` and `HardDrop` are ignored until the next `onTouchStart`. (That the
+  running drop ends is a rule of the engine, ENGINE.md 14.3.)
+- **For `GUARD_MS` (200) after a lock that no hard drop caused** (`PieceLocked` without a `HardDropped`
+  right before it):
+  - `HardDrop` is ignored.
+  - `SoftDropPressed` is ignored if the finger was already down at the lock, and then the touch drops
+    nothing more, as above. It counts if the touch has moved the new piece sideways since: a `Moved`
+    event, so not a step against a wall or a block.
+  - This time ends early with the first `HardDrop` that is ignored, and with a `resume()` from PAUSED.
+- Everything else counts, at once. A hard drop after a hard drop is never ignored or delayed.
 
-A hard drop after a hard drop is never ignored or delayed. Moves, rotation, hold and
-`SoftDropReleased` always pass. An ignored drop is gone, not kept for later. No timer or frame runs
-for this: the guard compares two numbers when a drop comes. `restart()` starts with a new guard. That
-a slow drop which has begun ends with its piece is a rule of the engine (ENGINE.md 14.3).
+The time is `elapsedMs`, from the frame that shows the lock: ignored below 200 ms, allowed from 200 ms on.
+An ignored drop is gone, not kept for later. No timer or frame runs for this. `restart()` starts with a
+new guard.
 
 `start()`, `pause()`, `resume()` and `restart()` also set `_state.value = game.snapshot()`
 (and `start()`/`restart()` emit the events returned by `game.start()`), so the UI updates

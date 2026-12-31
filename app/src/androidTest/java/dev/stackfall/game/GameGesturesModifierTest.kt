@@ -159,6 +159,7 @@ class GameGesturesModifierTest {
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
 
         assertEquals(rightMoves(count = 3), recorded)
+        assertEquals("only the first finger is a touch", listOf(0), inputsBeforeEachTouch)
     }
 
     @OptIn(ExperimentalTestApi::class)

@@ -803,8 +803,8 @@ enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
     where `GameOver` would have been, and play continues in the same tick with a piece spawned at its
     normal position. The status stays PLAYING.
   - The new piece starts like any spawned piece (gravity accumulator, lock delay, lock resets,
-    `lowestY` and T-spin state are fresh). Held keys stay held, except soft drop after a lock-out, which
-    is a lock (14.3), and the remaining inputs and time of the tick apply to it.
+    `lowestY` and T-spin state are fresh). Held keys stay held, except soft drop when the reset
+    comes from a lock (14.3), and the remaining inputs and time of the tick apply to it.
   - Score, lines, elapsed time, next queue, held piece and the counters of `stats` are kept. The combo
     ends (-1). Back-to-back is kept.
   - The reset itself does not touch the hold-used flag. Only a lock frees hold, as described for the

@@ -1,10 +1,15 @@
 package dev.stackfall.game
 
 import dev.stackfall.MainDispatcherRule
-import dev.stackfall.engine.Board
+import dev.stackfall.data.GameOverSummary
+import dev.stackfall.data.GameRecords
+import dev.stackfall.data.NoGameRecords
 import dev.stackfall.engine.ActivePiece
+import dev.stackfall.engine.Board
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
+import dev.stackfall.engine.GameEvent
+import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
@@ -15,6 +20,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 
 /**
@@ -136,31 +145,42 @@ class GameViewModelTouchTest {
         lockTheFirstPiece()
         vm.onTouchStart()
         send(Input.Hold)
-        run(150)
+        run(199)
         touchAndFlick()
-        run(49)
-        assertEquals(1, snapshot.stats.pieces)
         run(1)
+        assertEquals(1, snapshot.stats.pieces)
+    }
+
+    @Test
+    fun theSecondFlickAfterAnAutomaticLockDrops() {
+        lockTheFirstPiece()
+        touchAndFlick()
+        run(FRAME_MS)
+        assertEquals(1, snapshot.stats.pieces)
+        touchAndFlick()
+        run(FRAME_MS)
+        assertEquals(2, snapshot.stats.pieces)
+    }
+
+    @Test
+    fun theFirstFlickAfterAPauseDrops() {
+        lockTheFirstPiece()
+        run(100)
+        vm.pause()
+        vm.resume()
         touchAndFlick()
         run(1)
         assertEquals(2, snapshot.stats.pieces)
     }
 
+    /** `resume()` can come while the game is running, and then nothing was paused. */
     @Test
-    fun aPauseDoesNotUseUpTheTime() {
+    fun aResumeOfARunningGameDoesNotEndTheTime() {
         lockTheFirstPiece()
-        run(100)
-        vm.pause()
-        nowMs += 60_000
-        vm.advanceFrame(nowMs * 1_000_000)
         vm.resume()
-        run(99)
         touchAndFlick()
         run(1)
         assertEquals(1, snapshot.stats.pieces)
-        touchAndFlick()
-        run(1)
-        assertEquals(2, snapshot.stats.pieces)
     }
 
     @Test
@@ -196,18 +216,47 @@ class GameViewModelTouchTest {
         assertEquals(3, snapshot.stats.pieces)
     }
 
-    @Test
-    fun aFlickThatStartsBeforeALockAndLiftsLongAfterItDoesNotDrop() {
+    /** Lays a finger down, lets the piece lock under it, and pulls [msAfterTheLock]. */
+    private fun pullOfARestingFinger(msAfterTheLock: Long) {
         start()
         run(AUTO_LOCK_MS - 1)
         vm.onTouchStart()
         run(1)
         assertEquals(1, snapshot.stats.pieces)
-        run(500)
-        flick()
+        run(msAfterTheLock)
+        send(Input.SoftDropPressed)
         run(100)
-        assertEquals(1, snapshot.stats.pieces)
+    }
+
+    @Test
+    fun aRestingFingerThatPulls199MsAfterTheLockDropsNothing() {
+        pullOfARestingFinger(199)
         assertEquals(O_SPAWN, snapshot.active)
+        send(Input.SoftDropReleased, Input.HardDrop)
+        run(1)
+        assertEquals(1, snapshot.stats.pieces)
+    }
+
+    @Test
+    fun aRestingFingerThatPulls200MsAfterTheLockDropsTheNewPiece() {
+        pullOfARestingFinger(200)
+        assertEquals(O_SPAWN.moved(0, -2), snapshot.active)
+        send(Input.SoftDropReleased, Input.HardDrop)
+        run(1)
+        assertEquals(2, snapshot.stats.pieces)
+    }
+
+    /** The lift of an ignored pull and the next finger can fall between two frames. */
+    @Test
+    fun aNewTouchDoesNotFreeTheDropWaitingBeforeIt() {
+        pullOfARestingFinger(150)
+        send(Input.SoftDropReleased, Input.HardDrop)
+        vm.onTouchStart()
+        run(FRAME_MS)
+        assertEquals(1, snapshot.stats.pieces)
+        flick()
+        run(FRAME_MS)
+        assertEquals(2, snapshot.stats.pieces)
     }
 
     @Test
@@ -246,27 +295,23 @@ class GameViewModelTouchTest {
     }
 
     @Test
-    fun aSlideAcrossALockWithoutAStepOfTheNewPieceDropsNothing() {
+    fun aSlideAcrossALockWithoutAStepOfTheNewPieceDropsNothingAtFirst() {
         slideAcrossTheLock()
-        run(300)
-        flick()
         send(Input.SoftDropPressed)
-        run(100)
-        assertEquals(1, snapshot.stats.pieces)
+        run(300)
         assertEquals(O_SPAWN, snapshot.active)
     }
 
     @Test
-    fun aStepAgainstANeighbourThatMovesNothingDropsNothing() {
-        lockBesideNeighboursOfTheSpawn()
+    fun aStepAgainstANeighbourThatMovesNothingDropsNothingAtFirst() {
+        restore(rowsBelowTheTop = List(2) { "...#..#..." })
+        vm.onTouchStart()
+        run(1)
+        assertEquals(O_SPAWN, snapshot.active)
         stepRight()
         stepLeft()
         send(Input.SoftDropPressed)
         run(300)
-        assertEquals(O_SPAWN, snapshot.active)
-        flick()
-        run(100)
-        assertEquals(1, snapshot.stats.pieces)
         assertEquals(O_SPAWN, snapshot.active)
     }
 
@@ -288,19 +333,6 @@ class GameViewModelTouchTest {
         flick()
         run(1)
         return snapshot.stats.pieces
-    }
-
-    @Test
-    fun aStepOfTheNewPieceDoesNotCountForTheOneAfterIt() {
-        slideAcrossTheLock()
-        run(300)
-        stepRight()
-        vm.onInput(Input.HardDrop)
-        run(300)
-        assertEquals(2, snapshot.stats.pieces)
-        flick()
-        run(1)
-        assertEquals(2, snapshot.stats.pieces)
     }
 
     /** A real finger: right by two columns, the I locks, right by one more, then down and held. */
@@ -329,27 +361,80 @@ class GameViewModelTouchTest {
     }
 
     /**
-     * The O spawns between two blocks that let it move to neither side. The I is on the floor, 1 ms before
-     * its lock, and a finger goes down before that.
+     * The seed-42 game with its I on the floor, 1 ms before its lock, which no step can put off any more.
+     * [rowsBelowTheTop] are the rows 19 and 18 of the board, where the O spawns.
      */
-    private fun lockBesideNeighboursOfTheSpawn() {
+    private fun restore(rowsBelowTheTop: List<String>, records: GameRecords = NoGameRecords) {
         val saved = Game(GameConfig(seed = 42)).also { it.start() }.save()
-        val rows = List(2) { "...#..#..." } + List(18) { ".........." }
+        val rows = rowsBelowTheTop + List(18) { ".........." }
         vm = GameViewModel(
             configFactory = { GameConfig(seed = 42) },
+            records = records,
             initialGame = saved.copy(
                 boardText = Board.fromText(rows.joinToString("\n")).toText(rows = Board.HEIGHT),
                 active = ActivePiece(PieceType.I, Rotation.SPAWN, 3, -2),
                 lowestY = -2,
                 lockTimerMs = saved.config.lockDelayMs - 1,
+                lockResets = saved.config.maxLockResets,
             ),
         )
         vm.resume()
         vm.advanceFrame(0)
+    }
+
+    private fun TestScope.collectEvents(): List<GameEvent> {
+        val received = mutableListOf<GameEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { received += it } }
+        return received
+    }
+
+    /** What the input did comes first, then what the time of the same frame did. */
+    @Test
+    fun aFrameWithAStepAndAnAutomaticLockGivesTheEventsOfBothInOrder() = runTest {
+        restore(rowsBelowTheTop = List(2) { ".........." })
+        val received = collectEvents()
         vm.onTouchStart()
-        run(1)
-        assertEquals(1, snapshot.stats.pieces)
+        stepLeft()
+        run(FRAME_MS)
+
+        val expected = listOf(
+            GameEvent.Moved,
+            GameEvent.PieceLocked(PieceType.I, ActivePiece(PieceType.I, Rotation.SPAWN, 2, -2).cells()),
+            GameEvent.Spawned(PieceType.O),
+        )
+        assertEquals(expected, received)
         assertEquals(O_SPAWN, snapshot.active)
+    }
+
+    @Test
+    fun aGameThatEndsByAnAutomaticLockInAFrameWithAStepIsRecordedOnce() = runTest {
+        val recorded = mutableListOf<Pair<GameSnapshot, GameOverReason>>()
+        val records = object : GameRecords by NoGameRecords {
+            override suspend fun onGameOver(
+                config: GameConfig,
+                final: GameSnapshot,
+                reason: GameOverReason,
+            ): GameOverSummary {
+                recorded += final to reason
+                return GameOverSummary.Score(1)
+            }
+        }
+        restore(rowsBelowTheTop = List(2) { "....##...." }, records)
+        val received = collectEvents()
+        vm.onTouchStart()
+        stepLeft()
+        run(FRAME_MS)
+        run(FRAME_MS)
+
+        val expected = listOf(
+            GameEvent.Moved,
+            GameEvent.PieceLocked(PieceType.I, ActivePiece(PieceType.I, Rotation.SPAWN, 2, -2).cells()),
+            GameEvent.GameOver(GameOverReason.BLOCK_OUT),
+        )
+        assertEquals(expected, received)
+        assertEquals(GameStatus.GAME_OVER, snapshot.status)
+        assertEquals(listOf(snapshot to GameOverReason.BLOCK_OUT), recorded)
+        assertEquals(GameOverSummary.Score(1), vm.gameOverSummary.value)
     }
 
     @Test
@@ -382,7 +467,7 @@ class GameViewModelTouchTest {
 
         run(900)
         assertEquals(O_SPAWN, snapshot.active)
-        send(Input.SoftDropReleased)
+        send(Input.SoftDropReleased, Input.HardDrop)
         run(99)
         assertEquals(O_SPAWN, snapshot.active)
         run(1)

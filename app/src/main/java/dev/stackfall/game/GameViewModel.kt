@@ -69,7 +69,7 @@ class GameViewModel(
 
     /** Queues [input] to be applied on the next frame. */
     fun onInput(input: Input) {
-        pending.add(Queued.Direct(input))
+        pending.add(Queued.Of(input, byTouch = false))
     }
 
     /** A finger went down on the board. Its inputs follow through [onTouchInput]. */
@@ -79,10 +79,10 @@ class GameViewModel(
 
     /**
      * Queues [input] of the current touch. When its turn comes on the next frame, a drop that was meant
-     * for an earlier piece is left out (see [DropGuard]).
+     * for a piece that has locked is left out (see [DropGuard]).
      */
     fun onTouchInput(input: Input) {
-        pending.add(Queued.OfTouch(input))
+        pending.add(Queued.Of(input, byTouch = true))
     }
 
     /** Starts the game if it is READY. */
@@ -111,7 +111,10 @@ class GameViewModel(
      * In any other state the call changes nothing, and inputs queued for the next frame are kept.
      */
     fun resume() {
-        if (game.status == GameStatus.PAUSED) pending.clear()
+        if (game.status == GameStatus.PAUSED) {
+            pending.clear()
+            dropGuard.onResume()
+        }
         game.resume()
         _state.value = game.snapshot()
     }
@@ -181,18 +184,14 @@ class GameViewModel(
         for (queued in pending) {
             when (queued) {
                 Queued.TouchStart -> dropGuard.onTouchStart()
-                is Queued.Direct -> events += apply(queued.input, nowMs, byTouch = false)
-                is Queued.OfTouch ->
-                    if (dropGuard.allows(queued.input, nowMs)) events += apply(queued.input, nowMs, byTouch = true)
+                is Queued.Of -> if (!queued.byTouch || dropGuard.accepts(queued.input, nowMs)) {
+                    val applied = game.tick(0, listOf(queued.input)).events
+                    dropGuard.onEvents(applied, nowMs, queued.byTouch)
+                    events += applied
+                }
             }
         }
         pending.clear()
-        return events
-    }
-
-    private fun apply(input: Input, nowMs: Long, byTouch: Boolean): List<GameEvent> {
-        val events = game.tick(0, listOf(input)).events
-        dropGuard.onEvents(events, nowMs, byTouch)
         return events
     }
 
@@ -227,9 +226,7 @@ class GameViewModel(
         /** A finger went down. In the queue, so that it counts from behind a drop that is still waiting. */
         data object TouchStart : Queued
 
-        data class OfTouch(val input: Input) : Queued
-
-        data class Direct(val input: Input) : Queued
+        data class Of(val input: Input, val byTouch: Boolean) : Queued
     }
 
     private companion object {

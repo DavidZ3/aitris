@@ -265,26 +265,42 @@ class GameGesturesTest {
         assertEquals("later", 2, viewModel.state.value.stats.pieces)
     }
 
+    /** The finger is down at the lock and pulls right after it: that was for the piece that locked (#232). */
     @Test
-    fun aFlickThatStartsBeforeALockDoesNotDropTheNextPiece() {
-        startSlowDrop()
-        composeRule.mainClock.advanceTimeBy(TO_THE_FLOOR_MS)
-        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
-        assertEquals("still in play", 0, viewModel.state.value.stats.pieces)
+    fun aRestingFingerThatPullsRightAfterTheLockDropsNothing() {
+        lockUnderARestingFinger()
+        val spawned = checkNotNull(viewModel.state.value.active)
 
-        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { down(center) }
-        advanceFramesUntil { viewModel.state.value.stats.pieces == 1 }
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { flickPoints() }
+        composeRule.mainClock.advanceTimeBy(UNDER_ONE_ROW_MS)
+        assertEquals(spawned.y, checkNotNull(viewModel.state.value.active).y)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+        flickDown()
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertEquals("a new touch", 2, viewModel.state.value.stats.pieces)
+    }
+
+    @Test
+    fun aRestingFingerMayFlickTheNewPieceALittleLater() {
+        lockUnderARestingFinger()
         composeRule.mainClock.advanceTimeBy(GUARD_MS)
         composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
             flickPoints()
             up()
         }
         composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
-        assertEquals("the touch from before the lock", 1, viewModel.state.value.stats.pieces)
+        assertEquals(2, viewModel.state.value.stats.pieces)
+    }
 
-        flickDown()
-        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
-        assertEquals("a new touch", 2, viewModel.state.value.stats.pieces)
+    /** Leaves the finger down, less than 200 ms after the lock. */
+    private fun lockUnderARestingFinger() {
+        startSlowDrop()
+        composeRule.mainClock.advanceTimeBy(TO_THE_FLOOR_MS)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+        assertEquals("still in play", 0, viewModel.state.value.stats.pieces)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { down(center) }
+        advanceFramesUntil { viewModel.state.value.stats.pieces == 1 }
     }
 
     /** Slide, lock, slide on with the same finger, pull down: the new piece was meant (#232). */
@@ -305,7 +321,8 @@ class GameGesturesTest {
         composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
             moveTo(center + Offset(cell * 2f, 0f), delayMillis = 16)
         }
-        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        // Two frames: the pull has to come within the 200 ms, or the step would make no difference.
+        repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
         assertTrue("the slide goes on", checkNotNull(viewModel.state.value.active).x > spawned.x)
 
         composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {

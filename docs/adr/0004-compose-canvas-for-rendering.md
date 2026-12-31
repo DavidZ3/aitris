@@ -33,5 +33,5 @@ centralized in `DrawScope.drawBlock` and `DrawScope.drawGhost` (`BlockPainter.kt
 - One toolkit, one test framework (`createComposeRule`, `captureToImage` in `LineFlashRenderTest`).
 - Drawing runs on the main thread inside Compose's draw phase; jank in composition can delay a frame.
 - Semantics are available for tests (`testTag("playfield")`, `gestureArea`).
-- Accepted cost: per-frame recomposition of `GameScreen` because it reads snapshot fields in
-  composition (ARCHITECTURE.md section 7, #141).
+- `GameScreen` used to recompose in every frame, because it read the snapshot in composition. That cost is
+  gone since #141, and the well draws only when its picture changes since #217 (ADR 0016).

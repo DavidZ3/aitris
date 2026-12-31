@@ -18,7 +18,7 @@ No Hilt, Dagger, Koin or `Application` subclass. Repositories are cheap wrappers
 needed, for example `HighScoreRepository(LocalContext.current.applicationContext.dataStore)`.
 ViewModels with arguments are built with `viewModel { GameViewModel(...) }`. Collaborators that tests
 replace are constructor parameters with production defaults (`GameViewModel(configFactory = ...)`,
-`PlayfieldCanvas(nanoTime = ...)`).
+`GameScreen(createFeedback = ...)`).
 
 ## Alternatives considered
 
@@ -27,12 +27,12 @@ replace are constructor parameters with production defaults (`GameViewModel(conf
 - **Koin.** Lighter, runtime resolution; errors move from compile time to run time, and it is one more
   library to learn and pin.
 - **A hand-written container (`AppGraph`).** Still manual, gives one place to construct things. Not
-  needed yet; #142 proposes it once the number of repositories grows.
+  needed at first; #142 added it when the number of repositories grew (ADR 0015).
 
 ## Consequences
 
 - Construction is visible at the call site and needs no extra tooling.
-- Construction is scattered: each nav destination and screen builds what it needs, and the
-  ViewModel's constructor grows a parameter per feature (#34, #57, #49, #53). #142 tracks that.
-- Default parameters double as test seams; nullable defaults (`highScores: HighScoreStore? = null`)
-  force "do nothing when null" branches that tests must cover.
+- Construction was scattered over the destinations and screens until #142 gathered it in `AppGraph`. A new store is
+  one line there.
+- Default parameters double as test seams; `ScoresScreen` and
+  `SettingsScreen` still build a repository of their own when a test passes none.

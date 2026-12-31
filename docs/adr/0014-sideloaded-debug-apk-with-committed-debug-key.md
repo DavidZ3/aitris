@@ -44,7 +44,8 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
   writes. What would remove it: a private repository (narrows it to collaborators), or a key kept
   outside the repository and held as a CI secret (removes it; local builds would then need the key
   or an uninstall to switch). Accepted for a personal game with no account or payment data.
-- The shipped build is a debug build: not minified, debuggable, slower than a release build.
+- The shipped build is a debug build: not minified, debuggable, slower than a release build. #226 proposes a
+  non-debuggable one with the same key, now that battery and feel come first.
 - `versionCode` stays 1, so the phone cannot show which commit is installed; #143 proposes a build SHA
   and a run-number version code.
 - The release build type is at the Android defaults (unsigned, no R8). Nothing builds it.

@@ -294,7 +294,7 @@ class ModesTest {
         seed()
         store.readGate = CompletableDeferred()
         showApp()
-        val menu = boundsOf("Airis", "Play", "High scores", "Settings")
+        val menu = boundsOf("AiTris", "Play", "High scores", "Settings")
         openPicker()
         val picker = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Zen", "Back")
         assertEquals("Continue before the store has answered", 0, count("Continue"))
@@ -305,11 +305,11 @@ class ModesTest {
         await("the daily line") { count("Not played yet") == 1 }
         composeRule.waitForIdle()
 
-        assertEquals("the menu moved", menu, boundsOf("Airis", "Play", "High scores", "Settings"))
+        assertEquals("the menu moved", menu, boundsOf("AiTris", "Play", "High scores", "Settings"))
         assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Zen", "Back"))
         composeRule.onNodeWithText("Back").performClick()
         await("the picker closed") { pickers() == 0 }
-        assertEquals("the menu moved", menu, boundsOf("Airis", "Play", "High scores", "Settings"))
+        assertEquals("the menu moved", menu, boundsOf("AiTris", "Play", "High scores", "Settings"))
     }
 
     /**
@@ -321,7 +321,7 @@ class ModesTest {
         seed()
         showApp()
         awaitContinue()
-        val menu = boundsOf("Airis", "Continue", "Play", "High scores", "Settings")
+        val menu = boundsOf("AiTris", "Continue", "Play", "High scores", "Settings")
         openPicker()
         passTime()
         val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Not played yet", "Zen", "Back")

@@ -4,9 +4,9 @@ Single source of truth for the Android app module `:app`. Issues refer to sectio
 number ("APP.md section 5"). If an issue and this document disagree, stop and ask.
 Game rules live in `:engine` and are specified in [ENGINE.md](ENGINE.md).
 
-The game is named **Airis** (app label, menu title, text shown to the player). The repository, the
+The game is named **AiTris** (app label, menu title, text shown to the player). The repository, the
 Gradle modules, the package `dev.stackfall`, the applicationId and all code identifiers keep the
-name Stackfall; only the player-visible name changes (the rename is its own issue).
+name Stackfall.
 
 ## 1. Module and packages
 
@@ -111,7 +111,8 @@ even before the next frame.
 `configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
 replaced. With `initialGame` it is not called until `restart()`. The game routes pass
 `newGameConfig(mode, previous)`: the mode of the game being replaced, or `mode` for the first one, and
-always a new seed. So "Restart" and "Play again" keep the mode, also after "Continue".
+a new seed, except in a daily game, which keeps its day (section 11). So "Restart" and "Play again" keep
+the mode, also after "Continue".
 
 `pause()` calls `records.onPaused(game.save())` only when the game was PLAYING, so ON_PAUSE followed
 by ON_STOP saves once. `restart()` always calls `records.onAbandoned()`, before the new game starts.
@@ -133,6 +134,7 @@ sealed interface GameOverSummary {
     data object None : GameOverSummary           // nothing to add, or not known yet
     data class Score(val rank: Int?) : GameOverSummary   // Marathon; rank null: not in the table
     data class SprintPlace(val place: Int?) : GameOverSummary   // Sprint that reached its goal; null: not in the table
+    data class Daily(val best: Long, val isNewBest: Boolean, val isToday: Boolean) : GameOverSummary   // section 6
 }
 ```
 
@@ -617,9 +619,10 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
   the seed of the game, never the clock: a game finished after midnight stays on the day it started.
 - `onPaused` saves the game. `onGameOver` records the result, then `stats.record(config.mode, final)` in
   every mode and for every reason, then removes the saved game, also when a record failed. These are
-  separate writes: if the process dies between them, or the removal fails, the finished game is still
-  offered by "Continue", as of its last pause, and can be recorded a second time. A score is never lost
-  this way.
+  separate writes: if the process dies between them, or the removal fails, a finished game that was
+  paused at least once is still offered by "Continue", as of its last pause, and can be recorded a second
+  time. A game that was never paused has no saved game, so a death before its statistics are written leaves
+  it out of them. The result is written first and is not lost between the writes (ADR 0018).
 - `onAbandoned` loads the stored game. If its mode is `ZEN` and a piece has been placed in it, it records
   `Game.restore(saved).snapshot()`: a Zen game never ends by itself, so it counts when it is abandoned. A
   Zen game without a placed piece does not count, and neither does an abandoned Marathon, Sprint or daily game.
@@ -714,7 +717,7 @@ if a game is saved. This holds for both game routes, whether the game was paused
 - JVM unit tests (`./gradlew :app:testDebugUnitTest`) use `kotlin.test` annotations and
   assertions (`import kotlin.test.Test`), backed by JUnit 4.
 - Instrumented tests (`./gradlew :app:connectedDebugAndroidTest`) need a running emulator and its serial in `ANDROID_SERIAL` (a Gradle guard rejects real devices);
-  see README. Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
+  see [DEVELOPMENT.md](DEVELOPMENT.md#running-on-the-emulator). Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
   tests of one composable in isolation (the HUD, a preview) use `createComposeRule()`.
   Exception: a test that needs the `NavHostController` (navigation tests) or the game ViewModel
   (which is scoped to its navigation back-stack entry) hosts `StackfallNavHost(navController)` in a

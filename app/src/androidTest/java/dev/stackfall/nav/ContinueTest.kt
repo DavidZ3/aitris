@@ -485,7 +485,7 @@ class ContinueTest {
     }
 
     /** Where the title and the buttons other than "Continue" are. */
-    private fun otherMenuBounds(): List<Rect> = listOf("Airis", "Play", "High scores", "Statistics", "Settings").map {
+    private fun otherMenuBounds(): List<Rect> = listOf("AiTris", "Play", "High scores", "Statistics", "Settings").map {
         composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
     }
 

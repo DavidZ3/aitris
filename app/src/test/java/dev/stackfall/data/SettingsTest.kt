@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import dev.stackfall.input.SwipeSensitivity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -16,6 +17,7 @@ class SettingsTest {
     private val music = booleanPreferencesKey("music")
     private val ghost = booleanPreferencesKey("ghost")
     private val theme = stringPreferencesKey("theme")
+    private val sensitivity = stringPreferencesKey("swipe_sensitivity")
 
     @Test
     fun emptyPreferencesGiveDefaultSettings() {
@@ -29,6 +31,7 @@ class SettingsTest {
         assertEquals(true, settings.sound)
         assertEquals(true, settings.music)
         assertEquals(true, settings.ghost)
+        assertEquals(SwipeSensitivity.NORMAL, settings.swipeSensitivity)
     }
 
     @Test
@@ -121,5 +124,28 @@ class SettingsTest {
     fun missingKeysGiveDefaultsWhilePresentKeysAreRead() {
         val settings = preferencesOf(music to false).toGameSettings()
         assertEquals(GameSettings(music = false), settings)
+    }
+
+    @Test
+    fun eachSensitivityNameIsRead() {
+        for (level in SwipeSensitivity.entries) {
+            assertEquals(level, preferencesOf(sensitivity to level.name).toGameSettings().swipeSensitivity)
+        }
+    }
+
+    @Test
+    fun unknownSensitivityNameGivesNormalWhileOtherFieldsStillRead() {
+        for (stored in listOf("MEDIUM", "high", "High", "0.75", "")) {
+            val settings = preferencesOf(sensitivity to stored, sound to false).toGameSettings()
+            assertEquals(GameSettings(sound = false), settings, "stored $stored")
+        }
+    }
+
+    @Test
+    fun wrongTypedSensitivityGivesNormalWhileOtherFieldsStillRead() {
+        val number = preferencesOf(intPreferencesKey("swipe_sensitivity") to 2, sound to false)
+        assertEquals(GameSettings(sound = false), number.toGameSettings())
+        val flag = preferencesOf(booleanPreferencesKey("swipe_sensitivity") to true, ghost to false)
+        assertEquals(GameSettings(ghost = false), flag.toGameSettings())
     }
 }

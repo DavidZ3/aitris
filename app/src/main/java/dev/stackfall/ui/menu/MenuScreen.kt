@@ -35,8 +35,8 @@ import dev.stackfall.ui.theme.DuskPalette
  * and Settings.
  * "Play" opens the mode picker over the menu, and [onPlay] gets the chosen mode. See APP.md section 11.
  *
- * @param leaving true while another screen is opening over the menu. Back then belongs to that
- *   screen, not to the picker, which is still shown.
+ * @param leaving true while another screen is opening over the menu. If the menu comes back before
+ *   that has finished, the picker is closed.
  * @param dailyBest the line under "Daily challenge" in the picker, or null while it is not known.
  */
 @Composable
@@ -58,7 +58,7 @@ fun MenuScreen(
         if (left && !leaving) picking = false
         left = leaving
     }
-    BackHandler(enabled = picking && !leaving) { picking = false }
+    BackHandler(enabled = picking) { picking = false }
     Box(Modifier.fillMaxSize()) {
         MenuButtons(hasSavedGame, onContinue, onPlay = { picking = true }, onScores, onStats, onSettings)
         if (picking) ModePicker(onMode = onPlay, onBack = { picking = false }, dailyBest = dailyBest)

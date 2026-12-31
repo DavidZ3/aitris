@@ -127,6 +127,14 @@ class ScoresScreenTest {
         return layouts.first()
     }
 
+    /**
+     * Every line ends inside the text and none is cut off below. Not hasVisualOverflow: it is also true
+     * for a text that is narrower than its width limit.
+     */
+    private fun fits(layout: TextLayoutResult): Boolean =
+        !layout.didOverflowHeight &&
+            (0 until layout.lineCount).all { layout.getLineRight(it) - layout.getLineLeft(it) <= layout.size.width + 1f }
+
     private fun cell(text: String): SemanticsNode =
         composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
 
@@ -569,7 +577,7 @@ class ScoresScreenTest {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             val layout = layoutOf(cell(label))
             assertEquals("lines of $label", 1, layout.lineCount)
-            assertTrue("$label is cut off", !layout.hasVisualOverflow)
+            assertTrue("$label is cut off", fits(layout))
         }
     }
 

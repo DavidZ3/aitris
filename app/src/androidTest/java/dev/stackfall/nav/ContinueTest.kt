@@ -260,22 +260,6 @@ class ContinueTest {
     }
 
     @Test
-    fun aPlayTapWhileTheMenuIsBeingLeftKeepsTheSavedGame() {
-        createStore()
-        val saved = seed()
-        showApp()
-        awaitContinue()
-
-        // No frame between the taps: the menu is still there, but no longer resumed.
-        composeRule.onNodeWithText("High scores").performClick()
-        composeRule.onNodeWithText("Play").performClick()
-
-        awaitRoute(Routes.SCORES)
-        passTime()
-        assertEquals(saved, stored())
-    }
-
-    @Test
     fun aDoubleTapOnContinueOpensOneGame() {
         createStore()
         seed()

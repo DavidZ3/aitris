@@ -250,6 +250,38 @@ class ModePickerTest {
         assertCalls(modes = emptyList(), backs = 0)
     }
 
+    /** The second tap of a slow double tap on "Play": down within the timeout, up after it. */
+    @Test
+    fun aPressOnAModeThatBeganTooEarlyChoosesNothing() {
+        show()
+        advance(TOO_EARLY_MS)
+
+        pressUntilAfterTheTimeout("Zen")
+
+        assertCalls(modes = emptyList(), backs = 0)
+        tap("Zen")
+        assertCalls(modes = listOf(GameMode.ZEN), backs = 0)
+    }
+
+    @Test
+    fun aPressOnBackThatBeganTooEarlyDoesNothing() {
+        show()
+        advance(TOO_EARLY_MS)
+
+        pressUntilAfterTheTimeout("Back")
+
+        assertCalls(modes = emptyList(), backs = 0)
+        tap("Back")
+        assertCalls(modes = emptyList(), backs = 1)
+    }
+
+    private fun pressUntilAfterTheTimeout(label: String) {
+        composeRule.onNodeWithText(label).performTouchInput { down(center) }
+        advance(TOO_EARLY_MS)
+        composeRule.onNodeWithText(label).performTouchInput { up() }
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun theWaitIsTheDoubleTapTimeoutOfTheDevice() {
         show(doubleTapMs = 1_000L)
@@ -296,9 +328,9 @@ class ModePickerTest {
         assertCalls(modes = emptyList(), backs = 0)
     }
 
-    /** Over white, so that both the colour and the alpha of the cover show. */
+    /** Over white, so that a cover that lets anything through shows. */
     @Test
-    fun coversWhatIsBehindWithTheBackgroundAtAlpha085() {
+    fun coversWhatIsBehindWithTheOpaqueBackground() {
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
             Box(Modifier.size(384.dp, 700.dp).testTag("screen").background(Color.White)) {
@@ -310,9 +342,9 @@ class ModePickerTest {
         val background = DuskPalette.background
         for ((x, y) in listOf(1 to 1, pixels.width - 2 to pixels.height - 2)) {
             val actual = pixels[x, y]
-            assertEquals("red", background.red * 0.85f + 0.15f, actual.red, 2f / 255f)
-            assertEquals("green", background.green * 0.85f + 0.15f, actual.green, 2f / 255f)
-            assertEquals("blue", background.blue * 0.85f + 0.15f, actual.blue, 2f / 255f)
+            assertEquals("red", background.red, actual.red, 2f / 255f)
+            assertEquals("green", background.green, actual.green, 2f / 255f)
+            assertEquals("blue", background.blue, actual.blue, 2f / 255f)
         }
     }
 

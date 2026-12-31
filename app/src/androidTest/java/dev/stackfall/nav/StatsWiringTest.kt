@@ -141,7 +141,9 @@ class StatsWiringTest {
         play("Marathon")
 
         await("the Zen game in the statistics") { stats().gamesPlayed == 1 }
-        assertEquals(4, stats().totalPieces)
+        // 2 before the game was continued and 4 after it: the whole game, once.
+        assertEquals(6, left.stats.pieces)
+        assertEquals(6, stats().totalPieces)
         assertEquals(left.score, stats().totalScore)
         assertEquals(0L, stats().bestScore)
     }

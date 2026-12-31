@@ -12,12 +12,15 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.datastore.core.DataStore
@@ -49,8 +52,10 @@ import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.game.GameViewModel
 import dev.stackfall.isPlayfieldShown
 import dev.stackfall.ui.menu.MODE_PICKER_TAG
+import dev.stackfall.ui.theme.DuskPalette
 import java.io.File
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +87,12 @@ private const val AFTER_DOUBLE_TAP_MS = 500L
 
 /** Well inside the screen transition. */
 private const val IN_TRANSITION_MS = 100L
+
+/** One step of an 8 bit color channel, and a little for rounding. */
+private const val COLOR_TOLERANCE = 1.5f / 255f
+
+/** The title and five buttons cover far more than this, also without what the picker draws over them. */
+private const val MIN_CHECKED_PIXELS = 100_000
 
 /** More than enough hard drops to stack the spawn columns to the top. */
 private const val HARD_DROPS = 60
@@ -294,6 +305,44 @@ class ModesTest {
         composeRule.onNodeWithText("Back").performClick()
         await("the picker closed") { pickers() == 0 }
         assertEquals("the menu moved", menu, boundsOf("Stackfall", "Play", "High scores", "Settings"))
+    }
+
+    /**
+     * Wherever the menu has its title and buttons, the picker shows its own content or plain background.
+     */
+    @Test
+    fun nothingOfTheMenuShowsThroughThePicker() {
+        createStore()
+        seed()
+        showApp()
+        awaitContinue()
+        val menu = boundsOf("Stackfall", "Continue", "Play", "High scores", "Settings")
+        openPicker()
+        passTime()
+        val own = boundsOf("Choose a mode", "Marathon", "Zen", "Back")
+
+        val pixels = composeRule.onRoot().captureToImage().toPixelMap()
+
+        val background = DuskPalette.background
+        var checked = 0
+        var showing = 0
+        for (area in menu) {
+            for (x in area.left.toInt() until area.right.toInt()) {
+                for (y in area.top.toInt() until area.bottom.toInt()) {
+                    if (own.any { it.contains(Offset(x.toFloat(), y.toFloat())) }) continue
+                    checked++
+                    val pixel = pixels[x, y]
+                    val difference = maxOf(
+                        abs(pixel.red - background.red),
+                        abs(pixel.green - background.green),
+                        abs(pixel.blue - background.blue),
+                    )
+                    if (difference > COLOR_TOLERANCE) showing++
+                }
+            }
+        }
+        assertTrue("too little of the menu's place was checked: $checked", checked > MIN_CHECKED_PIXELS)
+        assertEquals("pixels of the menu that show, of $checked", 0, showing)
     }
 
     @Test

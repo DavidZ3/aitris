@@ -23,7 +23,7 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
 | `dev.stackfall.ui` | `TimeText.kt` (`timeText`, section 6) |
 | `dev.stackfall.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
 | `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
-| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt` |
+| `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.stackfall.feedback` | `Haptics`, `SoundEffects`, `Music` |
 | `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `SprintTimeStore`, `SprintTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
 | `dev.stackfall.nav` | `StackfallNavHost`, `Routes` |
@@ -74,18 +74,29 @@ Exact behavior (`lastNanos = -1L` and `remainderNanos = 0L` are private fields; 
 does not reset them):
 
 ```kotlin
-suspend fun runFrameLoop() {
-    lastNanos = -1L                       // a fresh loop (screen re-entered) must not see a huge gap
-    while (true) withFrameNanos { advanceFrame(it) }
+suspend fun runFrameLoop() {             // frames are requested only while PLAYING
+    state.map { it.status == PLAYING }.distinctUntilChanged().collectLatest { playing ->
+        if (!playing) return@collectLatest
+        lastNanos = -1L                   // the time spent stopped must not reach the engine
+        while (true) withFrameNanos { advanceFrame(it) }   // cancelled when `playing` changes
+    }
 }
 
 internal fun advanceFrame(frameTimeNanos: Long) {
-    if (lastNanos < 0) { lastNanos = frameTimeNanos; return }
+    if (lastNanos < 0) {                  // first frame: set the clock; queued inputs do not wait
+        lastNanos = frameTimeNanos
+        if (pending.isNotEmpty()) tick(0)
+        return
+    }
     val total = frameTimeNanos - lastNanos + remainderNanos
     lastNanos = frameTimeNanos
     var dtMs = total / 1_000_000
     remainderNanos = total % 1_000_000
     if (dtMs > MAX_FRAME_MS) { dtMs = MAX_FRAME_MS; remainderNanos = 0 }   // MAX_FRAME_MS = 100L
+    tick(dtMs)
+}
+
+private fun tick(dtMs: Long) {
     val inputs = pending.toList(); pending.clear()
     val result = game.tick(dtMs, inputs)
     result.events.forEach { _events.tryEmit(it) }
@@ -136,9 +147,19 @@ screen leaves composition the loop is cancelled and simulated time stops.
 ## 4. Rendering rules
 
 - The well is drawn by one composable, `Playfield`, using a single `Canvas`.
-- **Read game state only inside the draw lambda** so new frames redraw without
+- **Read game state only inside the draw lambda** so that a change redraws without
   recomposing: `Playfield(snapshot: () -> GameSnapshot, ...)`, and in the caller
-  `val snapshot by viewModel.state.collectAsStateWithLifecycle()` then pass `{ snapshot }`.
+  `val snapshot = viewModel.state.collectAsStateWithLifecycle()` (no `by`) then pass `{ snapshot.value }`.
+- **Battery (standing rule):** while the game stands still or a screen is idle, nothing may run or
+  draw per frame. The frame loop while PLAYING is allowed; drawing without a visible change is not.
+  Whatever adds a per-frame loop or a timer says when it stops: the frame loop stops with the game
+  (section 3), and the flash ends after 250 ms.
+- The well draws only its `WellState` (board, active piece, ghost), which `Playfield` takes from the
+  snapshot through `derivedStateOf`, so a frame that changes only `elapsedMs` draws nothing.
+- **Rule for every screen:** a value that changes every frame is read while drawing or in the
+  smallest composable that shows it. A screen reads what it needs from the snapshot through
+  `derivedStateOf` (the status, and `TopBarState` for the top bar), so a falling piece does not
+  recompose it.
 - Geometry: `cell = size.width / 10f`. The Canvas has aspect ratio 1:2 (10 x 20 cells).
   Board row `y` (0..19) is drawn at screen row `19 - y`, so its top edge is
   `(19 - y) * cell`. Cells with `y >= 20` are never drawn.
@@ -304,7 +325,10 @@ on-screen control buttons and no control-scheme setting.
 imports, so it is unit-tested on the JVM.
 
 ```kotlin
-class GestureController(private val widthPx: Float, private val cellWidthPx: Float, private val density: Float) {
+class GestureController internal constructor(
+    private val widthPx: Float, private val cellWidthPx: Float, private val density: Float,
+    private val thresholds: GestureThresholds = GestureThresholds(),
+) {
     fun onDown(x: Float, y: Float, timeMs: Long): List<Input>
     fun onMove(x: Float, y: Float, timeMs: Long): List<Input>
     fun onUp(x: Float, y: Float, timeMs: Long): List<Input>
@@ -331,6 +355,34 @@ Constants (dp values are converted with `px = dp * density`):
 | AXIS_SWITCH_DP | 28 |
 | AXIS_SWITCH_RATIO | 2.0 |
 | HEADING_DISTANCE_DP | 10 |
+
+**Sensitivity (#158).** The setting "Swipe sensitivity" is
+`enum class SwipeSensitivity(val stepFactor: Float, val swipeFactor: Float)` with
+`LOW(1.3f, 1.3f)`, `NORMAL(1f, 1f)` and `HIGH(0.75f, 1f)`. The table above is NORMAL. Six values
+say how far or how fast a swipe has to be. `stepFactor` multiplies the two distances of a sideways
+step, `swipeFactor` the other four. They are the defaults of `GestureThresholds`, and
+`scaledBy(sensitivity)` is the only place where they are multiplied:
+
+| Name | LOW | NORMAL | HIGH |
+|---|---|---|---|
+| FIRST_STEP_CELLS | 0.52 | 0.4 | 0.3 |
+| STEP_CELLS | 0.975 | 0.75 | 0.5625 |
+| SOFT_DROP_START_DP | 26 | 20 | 20 |
+| HOLD_DISTANCE_DP | 41.6 | 32 | 32 |
+| FLICK_MIN_DISTANCE_DP | 36.4 | 28 | 28 |
+| FLICK_MIN_VELOCITY_DP_PER_S | 390 | 300 | 300 |
+
+HIGH shortens the steps only. Shorter holds and flicks fired on movements that were not meant as
+one, and an accidental hold costs more than a repeated swipe (ADR 0006).
+
+No level changes any other constant. TOUCH_SLOP_DP, TAP_MAX_MS, VELOCITY_MIN_SPAN_MS and
+SOFT_DROP_COMMIT_MS tell taps from swipes and slow drops from hard drops. SIDEWAYS_PER_UP,
+SIDEWAYS_PER_DOWN, AXIS_SWITCH_RATIO and HEADING_DISTANCE_DP describe a direction. AXIS_SWITCH_DP
+stays at 28 because it has to be longer than the dip of a thumb that turns round (ADR 0006). At
+HIGH the slop, not the first step, decides where a first step happens when a cell is narrower than
+33.3 dp.
+
+`GestureController` takes the `GestureThresholds`. `gameGestures` takes the level.
 
 Screen coordinates: x grows right, **y grows down** (Android convention).
 
@@ -428,11 +480,13 @@ rule) is what separates a slow drop from a hard drop; the speed test only filter
 A swipe with a pause of about 0.1 s before the lift may still hard-drop: that is not a hold.
 
 `GestureModifier.kt` provides
-`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit): Modifier`, a modifier
+`fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit, sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL): Modifier`, a modifier
 node around a suspending pointer input (`awaitEachGesture`). When a finger goes down it reads
 `cellWidthPx()` and creates a fresh `GestureController(widthPx = size.width, cellWidthPx, density)`,
 but only if `size.width >= 10` and the cell width is `>= 1f`; otherwise it ignores that gesture
-(consumes nothing). The gesture keeps that cell width until it ends; the next one reads it again.
+(consumes nothing). The gesture keeps that cell width, and the thresholds of the sensitivity set at
+that moment, until it ends; the next one reads both again. A change of the setting neither ends nor
+changes a running gesture.
 It uses `PointerInputChange.uptimeMillis` as the time and tracks only the first pointer.
 For every event of that pointer (moves and the lift), it first feeds each `change.historical` point
 (position and `uptimeMillis`, oldest first) through `onMove`, then handles the current point.
@@ -459,16 +513,24 @@ Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`)
 
 ## 9. Feedback (haptics and sound)
 
-The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards each event to
-`Haptics` and `SoundEffects`, each of which checks its own enabled flag.
+The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards each event to one
+`DeviceFeedback`, which drives `Haptics`, `SoundEffects` and `Music`, each with its own setting.
 
 - `Haptics(view: View)`: `PieceLocked` -> `HapticFeedbackConstants.CLOCK_TICK`;
   `LinesCleared` -> `CONFIRM` on API 30+, else `VIRTUAL_KEY`; `GameOver` -> `LONG_PRESS`.
   Uses `view.performHapticFeedback(...)`.
 - `SoundEffects(context)`: one `SoundPool` (max 4 streams, `USAGE_GAME`), WAV files in
   `app/src/main/res/raw/`: `sfx_move`, `sfx_rotate`, `sfx_lock`, `sfx_hold`, `sfx_clear`,
-  `sfx_clear4`, `sfx_levelup`, `sfx_gameover`. `LinesCleared` with 4 rows plays `sfx_clear4`,
-  otherwise `sfx_clear`. `release()` is called when the game screen leaves.
+  `sfx_clear4`, `sfx_levelup`, `sfx_gameover`. `Moved` -> `sfx_move`; `Rotated` -> `sfx_rotate`;
+  `PieceLocked` -> `sfx_lock`; `Held` -> `sfx_hold`; `LinesCleared` with 4 rows -> `sfx_clear4`,
+  otherwise `sfx_clear`; `LevelUp` -> `sfx_levelup`; `GameOver` -> `sfx_gameover`, except that reaching
+  the Sprint goal is a win and plays `sfx_levelup`. Everything else is silent, soft drop included.
+  It never asks for the audio focus. `release()` is called when the game screen leaves.
+- **Which effects are heard.** One action makes one sound. When several fall together (a lock or a
+  hold and what it brings), the first of these that applies plays: game over, four rows, level up,
+  one to three rows, lock or hold. Moves are heard at most every 80 ms.
+- **When effects are heard.** Only while the screen is resumed and the game is not paused. A pause,
+  leaving the foreground during a game, turning Sound off and a new game cut off what is still playing.
 - `Music(context)`: one looping `MediaPlayer` playing `R.raw.music_level1` (OGG Vorbis,
   `USAGE_GAME`, `CONTENT_TYPE_MUSIC`, volume 0.5). It plays only while the music setting is on,
   the game phase is `PLAYING` and the screen is at least `RESUMED`; otherwise it is paused (and
@@ -477,6 +539,9 @@ The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards e
   `AudioManager.isMusicActive`, and while another app is playing it stays silent until the next
   moment that would start the track (no polling). Its own track can still read as active just
   after it stopped, so a check within 1 s of that is repeated once when the second is over.
+  Our sound effects read as active too. Within 0.5 s of the end of one, or of its being cut off,
+  the check is repeated every 50 ms until it reads quiet or that time is over. While the music
+  waits for our own sound in either way, new effects are held back, so that the wait ends.
   While the app holds the audio focus (also during a temporary loss, such as a phone call),
   `ACTION_AUDIO_BECOMING_NOISY` (headphones unplugged) pauses the track; the game goes on, and the
   music stays off until the next moment that would start it anyway.
@@ -495,6 +560,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `sound` | Boolean | true | SettingsRepository |
 | `music` | Boolean | true | SettingsRepository |
 | `ghost` | Boolean | true | SettingsRepository |
+| `swipe_sensitivity` | String (name of a `SwipeSensitivity`, section 8) | `NORMAL` | SettingsRepository |
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 | `sprint_times` | String (JSON list of `SprintResult`) | `[]` | SprintTimesRepository |
@@ -596,14 +662,16 @@ to be none, it starts a new game. "Quit to menu" keeps the saved game.
 "Settings". "Statistics" opens `STATS`, and "Back" returns to the menu.
 
 **Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
-window: "Choose a mode", "Marathon", "Zen", "Daily challenge" and "Back" (testTag `"modePicker"`). Its buttons lie where
-"Play" was, so they take taps only once the double tap timeout has passed. Opening and closing it
+window: "Choose a mode", "Marathon", "Zen", "Daily challenge" and "Back" (testTag `"modePicker"`), on the opaque background
+color, so that nothing of the menu shows. Its buttons lie where
+"Play" was, so a press that goes down before the double tap timeout has passed never clicks, also when
+it ends later. Opening and closing it
 ("Back" or the system Back) changes nothing. Choosing a mode calls `onPlay(mode)`, which, only while
 the menu is `RESUMED`, keeps it in the saveable `newGameMode` of the host, calls
 `graph.records.onAbandoned()`, not cancellable, and navigates to `GAME`. "Picker open" is `remember`
-state, not saveable, so the picker is closed after a game or the death of the process. While another
-screen is opening over the menu, Back belongs to that screen, not to the picker; a menu that comes
-back before that transition has ended closes the picker. `GAME_CONTINUE` passes Marathon to
+state, not saveable, so the picker is closed after a game or the death of the process. Back during the
+transition into a game returns to the menu, and a menu that comes back before that transition has
+ended closes the picker. `GAME_CONTINUE` passes Marathon to
 `newGameConfig`, which only matters when nothing could be continued.
 
 **Daily challenge.** The rules of Marathon, with the day as the seed. `newGameConfig(mode, previous,
@@ -634,7 +702,7 @@ if a game is saved. This holds for both game routes, whether the game was paused
   `createAndroidComposeRule<ComponentActivity>()` with a controller it owns. A test that needs the
   ViewModel also starts the game with `startGameFromMenu()` and reads it with
   `ViewModelProvider(navController.getBackStackEntry(Routes.GAME))`.
-- The game screen's frame loop requests a frame forever, so Compose never becomes idle while it
+- The game screen's frame loop requests frames for as long as the game is PLAYING, so Compose does not become idle while it
   runs. Every instrumented test that shows `GameScreen` must set
   `composeRule.mainClock.autoAdvance = false` first, then drive time explicitly with
   `composeRule.mainClock.advanceTimeByFrame()` / `advanceTimeBy(ms)` before asserting. Never

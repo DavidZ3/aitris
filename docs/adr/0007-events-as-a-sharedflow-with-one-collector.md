@@ -17,9 +17,9 @@ submitting a score at game over. The snapshot only shows the result, not what ha
   and exposes it as `events: SharedFlow<GameEvent>`.
 - `GameScreen` has exactly one `LaunchedEffect(viewModel) { viewModel.events.collect { ... } }`
   that dispatches every event to the two screen-side consumers: the line flash and `GameFeedback` (#169), which
-  passes it on to haptics and later to sound (#39).
-- Anything that must not miss an event (high score submission #34, done; saved game clearing #57 and stats
-  #53 follow) is handled inside the ViewModel when the event is produced, not by a UI collector.
+  passes it on to haptics and sound.
+- Anything that must not miss an event (the result, the statistics and the saved game of a finished game, ADR
+  0018) is handled inside the ViewModel when the event is produced, not by a UI collector.
 
 ## Alternatives considered
 

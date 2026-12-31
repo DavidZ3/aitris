@@ -89,7 +89,7 @@ class StatsScreenTest {
      * for a text that is narrower than its width limit.
      */
     private fun fits(layout: TextLayoutResult): Boolean =
-        !layout.didOverflowHeight && (0 until layout.lineCount).all { layout.getLineRight(it) <= layout.size.width + 1f }
+        !layout.didOverflowHeight && (0 until layout.lineCount).all { layout.getLineRight(it) - layout.getLineLeft(it) <= layout.size.width + 1f }
 
     private fun show(store: StatsStore, onBack: () -> Unit = {}) {
         composeRule.setContent { StatsScreen(onBack = onBack, store = store) }

@@ -156,16 +156,16 @@ flowchart TD
     fb --> out["Haptics, SoundEffects, Music"]
 ```
 
-1. **Input.** `Modifier.gameGestures(cellWidthPx, onInput, sensitivity)` (`input/GestureModifier.kt`) runs
+1. **Input.** `Modifier.gameGestures(cellWidthPx, onInput, sensitivity, onTouchStart)` (`input/GestureModifier.kt`) runs
    `awaitEachGesture`, builds a fresh `GestureController` per gesture and forwards its `Input`s.
    `GameScreen.kt` applies it to everything under the top bar (tag `gestureArea`). There is no other
    source of input. A sideways step is a press and a release at once, so the auto-shift of the engine
    (`dasMs`, `arrMs`) never comes into play in the app.
 2. **Queueing.** `GameViewModel.onTouchInput` leaves out a drop that was meant for an earlier piece
-   (`DropGuard`, ADR 0022) and hands the rest to `onInput`, which appends to `pending`. Inputs are applied at the start of
-   the next frame's `tick`, before that frame's simulated milliseconds (ENGINE.md 14.1). An input
-   is therefore quantized to a frame boundary: up to one frame of latency, and its simulated time is
-   the start of the frame, not the moment of the touch.
+   (`DropGuard`, ADR 0022) and hands the rest to `onInput`, which appends to `pending`. Inputs are
+   applied at the start of the next frame's `tick`, before that frame's simulated milliseconds
+   (ENGINE.md 14.1). An input is therefore quantized to a frame boundary: up to one frame of latency,
+   and its simulated time is the start of the frame, not the moment of the touch.
 3. **Frame loop.** `GameScreen` runs `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }`.
    `runFrameLoop` watches the status and asks for frames only while it is PLAYING (#217, ADR 0016).
    `advanceFrame` converts the frame delta to whole milliseconds, carries the remainder, clamps a frame to

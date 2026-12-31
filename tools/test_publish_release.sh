@@ -66,6 +66,7 @@ not_ok() { echo "FAIL [$case_name]: $1"; sed 's/^/    /' "$FAKE/log" "$FAKE/out"
 
 # "rolling": only the old release "latest". "builds": four builds and a draft that run 5 left behind.
 setup() {
+  local n
   case_name="$1: $2"
   rm -rf "$FAKE"
   mkdir -p "$FAKE/releases"

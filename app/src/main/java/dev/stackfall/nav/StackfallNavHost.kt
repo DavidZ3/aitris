@@ -100,7 +100,11 @@ fun StackfallNavHost(
             )
         }
         composable(Routes.SCORES) { entry ->
-            ScoresScreen(onBack = entry.whenResumed { navController.popBackStack() }, store = graph.highScores)
+            ScoresScreen(
+                onBack = entry.whenResumed { navController.popBackStack() },
+                store = graph.highScores,
+                sprintTimes = graph.sprintTimes,
+            )
         }
         composable(Routes.STATS) { entry ->
             StatsScreen(onBack = entry.whenResumed { navController.popBackStack() }, store = graph.stats)

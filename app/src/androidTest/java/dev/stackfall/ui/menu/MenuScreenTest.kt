@@ -94,7 +94,7 @@ class MenuScreenTest {
         composeRule.onNodeWithText("Play").performClick()
         composeRule.waitForIdle()
 
-        assertFits(listOf("Choose a mode", "Marathon", "Zen", "Back"))
+        assertFits(listOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back"))
     }
 
     @Test

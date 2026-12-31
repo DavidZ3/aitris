@@ -319,7 +319,7 @@ class ModesTest {
         val menu = boundsOf("Stackfall", "Continue", "Play", "High scores", "Settings")
         openPicker()
         passTime()
-        val own = boundsOf("Choose a mode", "Marathon", "Zen", "Back")
+        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")
 
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
 

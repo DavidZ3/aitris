@@ -345,22 +345,22 @@ Notes:
 
 ## 9. Build, CI and distribution
 
-- The CI gate is `./gradlew test lint assembleDebug assembleDebugAndroidTest` (`.github/workflows/ci.yml`,
+- The CI gate is `./gradlew test lint assembleDebug assembleDebugAndroidTest assembleRelease` (`.github/workflows/ci.yml`,
   `build` job: Ubuntu, Temurin 21, `gradle/actions/setup-gradle`). The job also runs
   `python3 tools/test_make_sfx.py` and `bash tools/test_emulator_slot.sh`, and uploads the lint report.
 - A guard in `app/build.gradle.kts` protects the owner's phone (#154): tasks whose names start with
   `connected`, `device`, `install` or `uninstall` refuse to run unless `ANDROID_SERIAL` names an
   emulator, and `--serial` is rejected. `-Pairis.allowDevice=true` overrides it and is for the owner only.
-- On a push to `main`, the `build` job uploads `app-debug.apk` as the `stackfall-debug-apk`
-  artifact (30 days), and a separate `release` job (the only job with `contents: write`) deletes
-  and recreates the `latest` prerelease with the APK as `stackfall.apk`.
-- Debug builds are signed with the committed `app/debug.keystore` (standard `android` passwords,
+- The phone gets the `release` build type (ADR 0021): not debuggable, no R8, signed like the debug build.
+  CI checks it with `tools/check_phone_apk.sh`. On a push to `main` the `build` job uploads
+  `app-release.apk` as the `stackfall-apk` artifact (30 days), and a separate `release` job (the only
+  job with `contents: write`) deletes and recreates the `latest` prerelease with it as `stackfall.apk`.
+- Both build types are signed with the committed `app/debug.keystore` (standard `android` passwords,
   `.gitignore` re-includes it with `!app/debug.keystore`), so every CI and local build has the same
   certificate and installs over the previous one (ADR 0014).
 - `versionCode = 1` and `versionName = "0.1.0"` never change, so the installed APK does not say which
   commit it came from (#143).
-- There is no release signing or R8 setup: the `release` build type is at the Android defaults and
-  nothing builds it (#145, ADR 0014).
+- There is no private signing key and no R8 (#145, ADR 0014, ADR 0021).
 - `android:allowBackup="false"` (`AndroidManifest.xml`): uninstalling the app erases settings,
   scores and saved games.
 

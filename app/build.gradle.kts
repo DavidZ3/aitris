@@ -27,12 +27,21 @@ android {
     }
 
     signingConfigs {
-        // Committed debug key so every debug APK (CI and local) carries the same certificate.
+        // Committed debug key so every APK (CI and local, both build types) carries the same certificate.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+    }
+
+    buildTypes {
+        // The APK for the phone (ADR 0021): not debuggable, not minified, and signed like the debug
+        // build, so that it installs over it and keeps the saved data.
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
         }
     }
 

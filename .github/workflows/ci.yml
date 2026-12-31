@@ -36,14 +36,28 @@ jobs:
       - name: Build, test, lint
         run: |
           chmod +x gradlew
-          ./gradlew test lint assembleDebug assembleDebugAndroidTest --stacktrace
+          ./gradlew test lint assembleDebug assembleDebugAndroidTest assembleRelease --stacktrace
 
-      - name: Upload debug APK (main only)
+      # The APK for the phone (ADR 0021).
+      - name: Check the phone APK
+        run: bash tools/check_phone_apk.sh app/build/outputs/apk/release/app-release.apk
+
+      # The guard in app/build.gradle.kts keeps device tasks away from the owner's phone. The serial
+      # is not a device, so nothing is touched here even if the guard fails.
+      - name: Device guard covers the phone build
+        run: |
+          if out=$(ANDROID_SERIAL=not-an-emulator ./gradlew installRelease uninstallRelease --continue 2>&1); then
+            echo "$out"; echo "the guard let the tasks run"; exit 1
+          fi
+          echo "$out"
+          test "$(grep -c "Set ANDROID_SERIAL=emulator-NNNN" <<< "$out")" -eq 2
+
+      - name: Upload phone APK (main only)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/upload-artifact@v7
         with:
-          name: stackfall-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: stackfall-apk
+          path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
           if-no-files-found: error
 
@@ -78,7 +92,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: stackfall-debug-apk
+          name: stackfall-apk
           path: apk
 
       - name: Replace the rolling 'latest' prerelease
@@ -86,7 +100,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cp apk/app-debug.apk apk/stackfall.apk
+          cp apk/app-release.apk apk/stackfall.apk
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest apk/stackfall.apk --prerelease --title "Latest build" \
-            --notes "Debug build of ${GITHUB_SHA:0:7}, $(date -u +%Y-%m-%d)" --target "$GITHUB_SHA"
+            --notes "Build of ${GITHUB_SHA:0:7}, $(date -u +%Y-%m-%d)" --target "$GITHUB_SHA"

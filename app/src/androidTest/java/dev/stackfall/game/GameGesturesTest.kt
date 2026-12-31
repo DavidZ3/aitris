@@ -287,6 +287,35 @@ class GameGesturesTest {
         assertEquals("a new touch", 2, viewModel.state.value.stats.pieces)
     }
 
+    /** Slide, lock, slide on with the same finger, pull down: the new piece was meant (#232). */
+    @Test
+    fun aSlideAcrossALockDropsTheNewPieceOnceItHasMovedIt() {
+        startSlowDrop()
+        composeRule.mainClock.advanceTimeBy(TO_THE_FLOOR_MS)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+
+        val cell = cellWidthPx()
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            down(center)
+            moveTo(center + Offset(cell, 0f), delayMillis = 16)
+        }
+        advanceFramesUntil { viewModel.state.value.stats.pieces == 1 }
+        val spawned = checkNotNull(viewModel.state.value.active)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            moveTo(center + Offset(cell * 2f, 0f), delayMillis = 16)
+        }
+        composeRule.mainClock.advanceTimeBy(INPUT_SETTLE_MS)
+        assertTrue("the slide goes on", checkNotNull(viewModel.state.value.active).x > spawned.x)
+
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput {
+            moveTo(center + Offset(cell * 2f, cell * 2f), delayMillis = 16)
+        }
+        composeRule.mainClock.advanceTimeBy(UNDER_ONE_ROW_MS)
+        assertTrue("the pull drops it", checkNotNull(viewModel.state.value.active).y < spawned.y - 5)
+        composeRule.onNodeWithTag(PLAYFIELD_TAG).performTouchInput { up() }
+    }
+
     /** Puts a finger down and pulls it into a slow drop. The finger stays down. */
     private fun startSlowDrop() {
         val pull = cellWidthPx() * DRAG_CELLS

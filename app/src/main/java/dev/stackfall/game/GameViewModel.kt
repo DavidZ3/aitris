@@ -44,7 +44,7 @@ class GameViewModel(
 ) : ViewModel() {
 
     private var game: Game
-    private val pending = mutableListOf<Input>()
+    private val pending = mutableListOf<Queued>()
     private var dropGuard = DropGuard()
     private val _state: MutableStateFlow<GameSnapshot>
     private val _events = MutableSharedFlow<GameEvent>(extraBufferCapacity = 64)
@@ -69,15 +69,20 @@ class GameViewModel(
 
     /** Queues [input] to be applied on the next frame. */
     fun onInput(input: Input) {
-        pending.add(input)
+        pending.add(Queued.Direct(input))
     }
 
     /** A finger went down on the board. Its inputs follow through [onTouchInput]. */
-    fun onTouchStart() = dropGuard.onTouchStart(pending)
+    fun onTouchStart() {
+        pending.add(Queued.TouchStart)
+    }
 
-    /** Queues [input] of the current touch, unless it is a drop meant for an earlier piece (see [DropGuard]). */
+    /**
+     * Queues [input] of the current touch. When its turn comes on the next frame, a drop that was meant
+     * for an earlier piece is left out (see [DropGuard]).
+     */
     fun onTouchInput(input: Input) {
-        if (dropGuard.allows(input, pending, nowMs = _state.value.elapsedMs)) onInput(input)
+        pending.add(Queued.OfTouch(input))
     }
 
     /** Starts the game if it is READY. */
@@ -160,14 +165,38 @@ class GameViewModel(
     }
 
     private fun tick(dtMs: Long) {
-        val inputs = pending.toList()
+        val inputEvents = if (pending.isEmpty()) emptyList() else applyPending()
+        val result = game.tick(dtMs)
+        dropGuard.onEvents(result.events, result.snapshot.elapsedMs)
+        publish(if (inputEvents.isEmpty()) result.events else inputEvents + result.events, result.snapshot)
+    }
+
+    /**
+     * Applies the queue one by one, without passing any time, which is the same as one tick with all of
+     * it (ENGINE.md 14.1). Only so is it known whether a step moved the piece before a drop behind it.
+     */
+    private fun applyPending(): List<GameEvent> {
+        val nowMs = _state.value.elapsedMs
+        val events = mutableListOf<GameEvent>()
+        for (queued in pending) {
+            when (queued) {
+                Queued.TouchStart -> dropGuard.onTouchStart()
+                is Queued.Direct -> events += apply(queued.input, nowMs, byTouch = false)
+                is Queued.OfTouch ->
+                    if (dropGuard.allows(queued.input, nowMs)) events += apply(queued.input, nowMs, byTouch = true)
+            }
+        }
         pending.clear()
-        val result = game.tick(dtMs, inputs)
-        publish(result.events, result.snapshot)
+        return events
+    }
+
+    private fun apply(input: Input, nowMs: Long, byTouch: Boolean): List<GameEvent> {
+        val events = game.tick(0, listOf(input)).events
+        dropGuard.onEvents(events, nowMs, byTouch)
+        return events
     }
 
     private fun publish(events: List<GameEvent>, snapshot: GameSnapshot) {
-        dropGuard.onEvents(events, snapshot.elapsedMs)
         events.forEach { _events.tryEmit(it) }
         _state.value = snapshot
         val over = events.filterIsInstance<GameEvent.GameOver>().firstOrNull()
@@ -191,6 +220,16 @@ class GameViewModel(
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) { call() }
         }
+    }
+
+    /** What waits for the next frame, in order. */
+    private sealed interface Queued {
+        /** A finger went down. In the queue, so that it counts from behind a drop that is still waiting. */
+        data object TouchStart : Queued
+
+        data class OfTouch(val input: Input) : Queued
+
+        data class Direct(val input: Input) : Queued
     }
 
     private companion object {

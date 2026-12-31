@@ -1,13 +1,16 @@
 package dev.stackfall.game
 
 import dev.stackfall.MainDispatcherRule
+import dev.stackfall.engine.Board
 import dev.stackfall.engine.ActivePiece
+import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
+import dev.stackfall.input.GestureController
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -23,7 +26,7 @@ class GameViewModelTouchTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule()
 
-    private val vm = GameViewModel(configFactory = { GameConfig(seed = 42) })
+    private var vm = GameViewModel(configFactory = { GameConfig(seed = 42) })
     private var nowMs = 0L
 
     private val snapshot: GameSnapshot get() = vm.state.value
@@ -48,6 +51,21 @@ class GameViewModelTouchTest {
 
     /** What a flick down gives (APP.md section 8). */
     private fun flick() = send(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop)
+
+    private fun stepRight() = send(Input.MoveRightPressed, Input.MoveRightReleased)
+
+    private fun stepLeft() = send(Input.MoveLeftPressed, Input.MoveLeftReleased)
+
+    /** A finger slides the I by a column, and the I locks under it. The O is in play, the finger still down. */
+    private fun slideAcrossTheLock() {
+        start()
+        run(AUTO_LOCK_MS - 600)
+        vm.onTouchStart()
+        stepLeft()
+        run(600)
+        assertEquals(1, snapshot.stats.pieces)
+        assertEquals(O_SPAWN, snapshot.active)
+    }
 
     private fun touchAndFlick() {
         vm.onTouchStart()
@@ -205,6 +223,142 @@ class GameViewModelTouchTest {
         run(1)
         assertEquals(PieceType.O, snapshot.hold)
         assertEquals(Rotation.RIGHT, snapshot.active?.rotation)
+    }
+
+    @Test
+    fun aSlideAcrossALockThatStepsTheNewPieceMaySlowDropIt() {
+        slideAcrossTheLock()
+        stepRight()
+        run(1)
+        send(Input.SoftDropPressed)
+        run(100)
+        assertEquals(O_SPAWN.moved(1, -2), snapshot.active)
+    }
+
+    /** The step has not reached the game yet when the drop is queued behind it. */
+    @Test
+    fun aStepAndADropInTheSameFrameCountToo() {
+        slideAcrossTheLock()
+        stepRight()
+        send(Input.SoftDropPressed)
+        run(100)
+        assertEquals(O_SPAWN.moved(1, -2), snapshot.active)
+    }
+
+    @Test
+    fun aSlideAcrossALockWithoutAStepOfTheNewPieceDropsNothing() {
+        slideAcrossTheLock()
+        run(300)
+        flick()
+        send(Input.SoftDropPressed)
+        run(100)
+        assertEquals(1, snapshot.stats.pieces)
+        assertEquals(O_SPAWN, snapshot.active)
+    }
+
+    @Test
+    fun aStepAgainstANeighbourThatMovesNothingDropsNothing() {
+        lockBesideNeighboursOfTheSpawn()
+        stepRight()
+        stepLeft()
+        send(Input.SoftDropPressed)
+        run(300)
+        assertEquals(O_SPAWN, snapshot.active)
+        flick()
+        run(100)
+        assertEquals(1, snapshot.stats.pieces)
+        assertEquals(O_SPAWN, snapshot.active)
+    }
+
+    @Test
+    fun aStepAfterTheLockDoesNotShortenTheTimeWithoutHardDrops() {
+        assertEquals(1, piecesAfterASlideStepAndFlick(199))
+    }
+
+    @Test
+    fun aSlideAcrossALockMayHardDropTheNewPieceAfterTheTime() {
+        assertEquals(2, piecesAfterASlideStepAndFlick(200))
+    }
+
+    private fun piecesAfterASlideStepAndFlick(msAfterTheLock: Long): Int {
+        slideAcrossTheLock()
+        run(50)
+        stepRight()
+        run(msAfterTheLock - 50)
+        flick()
+        run(1)
+        return snapshot.stats.pieces
+    }
+
+    @Test
+    fun aStepOfTheNewPieceDoesNotCountForTheOneAfterIt() {
+        slideAcrossTheLock()
+        run(300)
+        stepRight()
+        vm.onInput(Input.HardDrop)
+        run(300)
+        assertEquals(2, snapshot.stats.pieces)
+        flick()
+        run(1)
+        assertEquals(2, snapshot.stats.pieces)
+    }
+
+    /** A real finger: right by two columns, the I locks, right by one more, then down and held. */
+    @Test
+    fun aFingerThatSlidesOverALockAndThenPullsDownDropsTheNewPiece() {
+        val finger = GestureController(widthPx = 400f, cellWidthPx = 40f, density = 1f)
+        fun feed(inputs: List<Input>) = inputs.forEach(vm::onTouchInput)
+        start()
+        run(AUTO_LOCK_MS - 600) // The I has not landed, so the steps do not restart its lock delay.
+        vm.onTouchStart()
+        feed(finger.onDown(100f, 300f, 0))
+        feed(finger.onMove(150f, 300f, 50))
+        run(600)
+        assertEquals(O_SPAWN, snapshot.active)
+
+        feed(finger.onMove(180f, 300f, 650))
+        run(50)
+        assertEquals(O_SPAWN.moved(1, 0), snapshot.active)
+
+        feed(finger.onMove(180f, 340f, 700))
+        run(300)
+        assertEquals(O_SPAWN.moved(1, -6), snapshot.active)
+        feed(finger.onUp(180f, 340f, 1000))
+        run(1)
+        assertEquals(1, snapshot.stats.pieces)
+    }
+
+    /**
+     * The O spawns between two blocks that let it move to neither side. The I is on the floor, 1 ms before
+     * its lock, and a finger goes down before that.
+     */
+    private fun lockBesideNeighboursOfTheSpawn() {
+        val saved = Game(GameConfig(seed = 42)).also { it.start() }.save()
+        val rows = List(2) { "...#..#..." } + List(18) { ".........." }
+        vm = GameViewModel(
+            configFactory = { GameConfig(seed = 42) },
+            initialGame = saved.copy(
+                boardText = Board.fromText(rows.joinToString("\n")).toText(rows = Board.HEIGHT),
+                active = ActivePiece(PieceType.I, Rotation.SPAWN, 3, -2),
+                lowestY = -2,
+                lockTimerMs = saved.config.lockDelayMs - 1,
+            ),
+        )
+        vm.resume()
+        vm.advanceFrame(0)
+        vm.onTouchStart()
+        run(1)
+        assertEquals(1, snapshot.stats.pieces)
+        assertEquals(O_SPAWN, snapshot.active)
+    }
+
+    @Test
+    fun twoFlicksWithinOneFrameBothDrop() {
+        start()
+        touchAndFlick()
+        touchAndFlick()
+        run(FRAME_MS)
+        assertEquals(2, snapshot.stats.pieces)
     }
 
     @Test

@@ -19,10 +19,12 @@ Two places, by what each one knows.
   fingers, and it has to hold from the lock on: a tick can go on for up to 100 ms after it. A
   `SoftDropReleased` without a held soft drop does nothing, because it used to reset the gravity of
   the next piece when the finger was lifted later.
-- **`game/DropGuard.kt` decides which drops of a touch are queued** (`GameViewModel.onTouchInput`). It is
-  plain Kotlin and knows two things: how many locks there were when the finger went down, and when the
-  latest lock was if no hard drop caused it. A touch from before a lock drops no later piece, neither
-  hard nor slowly. For 200 ms after an automatic lock, a hard drop is ignored.
+- **`game/DropGuard.kt` decides which drops of a touch reach the game**, asked by `GameViewModel`. It is
+  plain Kotlin and knows three things: the piece in play (a count of the locks), the piece the touch
+  belongs to, and when the latest lock was if no hard drop caused it.
+  - **A touch belongs to the piece it last moved sideways,** and until then to the one in play when it
+    began. It drops no other piece, neither hard nor slowly.
+  - For 200 ms after an automatic lock, a hard drop is ignored, whatever the touch belongs to.
 - The gesture modifier reports `onTouchStart`. `GestureController` is unchanged: it knows no pieces, and
   every trace gives the same inputs as before.
 
@@ -30,15 +32,36 @@ Two places, by what each one knows.
 lock is that of the frame that shows it, so the guard is up to one frame longer than 200 ms after the
 simulated lock. Nothing runs for it: two numbers are compared when a drop comes.
 
-**A queued hard drop counts as a lock.** A finger can go down between a flick and the frame that applies
-it. Without this, that touch would belong to the piece that is about to lock, and fast play would lose
-drops.
+**The queue is applied one input at a time** (`Game.tick(0, one input)`, then the time of the frame),
+which gives the same game as one tick with all of it. The guard is asked when the turn of an input
+comes, so it knows what happened before it in the same frame: a finger that went down behind a waiting
+hard drop belongs to the next piece, and a step in front of a drop has moved the piece or not.
 
-**Old touches do not start a slow drop either.** The issue says "until a new touch starts another slow
-drop". It matters at high levels: a flick begins with a soft drop, which is 20 times gravity. 60 ms of
-it are 1 row at level 1, 3 at level 5, 8 at level 8 and 18, nearly the whole well, at level 10. The accepted
-cost: a finger that slides one piece, stays down over its lock and slides the next one has to be
-lifted before it can drop that one.
+**Only a step that happened counts** (a `Moved` event). A slide that goes on over a lock and then turns
+down is "slide, then drop" (#157) for the new piece, and ignoring the pull would feel unresponsive. A
+finger that lies still, one that pushes a piece against a wall, and one that was in a slow drop at the
+lock (it cannot step any more, ADR 0006) have shown nothing about the new piece.
+
+**Rotation and hold do not count, and need not.** A rotation comes from a tap and a hold from an upward
+swipe, and each ends its gesture: that touch has no drop left. Both still act on the piece in play, also
+when the touch began before the lock.
+
+**Why slow drops are left out too:** a flick begins with a soft drop, which is 20 times gravity. 60 ms
+of it are 1 row at level 1, 3 at level 5, 8 at level 8 and 18, nearly the whole well, at level 10.
+
+**What the rule lets through.** Synthetic swipes of 50 to 110 dp in 100 to 300 ms, 4000 per row, with an
+automatic lock at a random moment while the finger is down, every step possible (per cent of the swipes
+that drop the next piece, soft / hard):
+
+| Swipe | No rules | Steps do not count | This rule |
+|---|---|---|---|
+| Sideways starting 0 to 75 degrees below, levelling out (the traces of #174) | 5.5 / 0 | 0 / 0 | 0 / 0 |
+| Sideways, end curving down to 30 to 60 degrees | 0 / 0 | 0 / 0 | 0 / 0 |
+| Sideways, end curving down to 60 to 90 degrees | 7.9 / 7.3 | 0 / 0 | 4.7 / 0.6 |
+| Down, starting 30 to 50 degrees off vertical | 48 / 70 | 0 / 0 | 11 / 0.3 |
+
+The last two rows are accepted: the same swipe does the same on a piece that was in play all along.
+The 200 ms stop most of the hard drops, and the soft drops last 25 and 69 ms on average.
 
 ## Alternatives considered
 
@@ -53,6 +76,11 @@ lifted before it can drop that one.
 - **Keep an ignored flick and apply it after the 200 ms.** It would drop the piece it was not meant for,
   only later.
 - **Real time instead of `elapsedMs`.** It would run out during a pause.
+
+- **A touch from before a lock never drops** (the first version of this change). Simplest, but it breaks
+  "slide, then drop" whenever the piece before locks during the slide.
+- **Decide when the input comes, not when it is applied.** Then a step waiting in the same frame would
+  have to be predicted from the board.
 
 ## Consequences
 

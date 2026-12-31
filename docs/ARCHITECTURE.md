@@ -161,9 +161,8 @@ flowchart TD
    `GameScreen.kt` applies it to everything under the top bar (tag `gestureArea`). There is no other
    source of input. A sideways step is a press and a release at once, so the auto-shift of the engine
    (`dasMs`, `arrMs`) never comes into play in the app.
-2. **Queueing.** `GameViewModel.onTouchInput` leaves out a drop that was meant for an earlier piece
-   (`DropGuard`, ADR 0022) and hands the rest to `onInput`, which appends to `pending`. Inputs are
-   applied at the start of the next frame's `tick`, before that frame's simulated milliseconds
+2. **Queueing.** `GameViewModel.onTouchInput` appends to `pending`. A drop that was meant for an
+   earlier piece is left out when its turn comes (`DropGuard`, ADR 0022). Inputs are applied at the start of the next frame's `tick`, before that frame's simulated milliseconds
    (ENGINE.md 14.1). An input is therefore quantized to a frame boundary: up to one frame of latency,
    and its simulated time is the start of the frame, not the moment of the touch.
 3. **Frame loop.** `GameScreen` runs `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }`.

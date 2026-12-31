@@ -23,10 +23,17 @@ class DropGuardTest {
             Input.RotateCw, Input.RotateCcw, Input.Hold, Input.SoftDropReleased,
         )
 
-    private fun touch(queued: List<Input> = emptyList()) = guard.onTouchStart(queued)
+    private fun touch() = guard.onTouchStart()
 
-    private fun allows(input: Input, nowMs: Long = LATE, queued: List<Input> = emptyList()) =
-        guard.allows(input, queued, nowMs)
+    private fun allows(input: Input, nowMs: Long = LATE) = guard.allows(input, nowMs)
+
+    /** The game after an input of the touch that moved the piece by a column. */
+    private fun step(nowMs: Long = 1000) = guard.onEvents(listOf(GameEvent.Moved), nowMs, byTouch = true)
+
+    private fun lockUnderTheFinger() {
+        touch()
+        guard.onEvents(autoLock, nowMs = 1000)
+    }
 
     @Test
     fun theFirstTouchOfAGameMayDrop() {
@@ -85,7 +92,7 @@ class DropGuardTest {
     }
 
     @Test
-    fun aTouchFromBeforeALockNeverDropsTheNextPiece() {
+    fun aTouchFromBeforeALockThatStepsNoMoreDropsNothing() {
         touch()
         guard.onEvents(autoLock, nowMs = 1000)
         assertFalse(allows(Input.HardDrop))
@@ -117,21 +124,57 @@ class DropGuardTest {
         assertEquals(emptyList(), noDrops.filterNot { allows(it, nowMs = 1000) }, "touch from after the lock")
     }
 
-    /** The next finger can be down before the frame that applies the flick before it. */
     @Test
-    fun aTouchThatStartsBehindAQueuedHardDropBelongsToTheNextPiece() {
-        val queued = listOf(Input.SoftDropPressed, Input.SoftDropReleased, Input.HardDrop)
-        touch(queued)
-        guard.onEvents(hardDropLock, nowMs = 1000)
-        assertTrue(allows(Input.HardDrop, nowMs = 1000))
-        assertTrue(allows(Input.SoftDropPressed, nowMs = 1000))
+    fun aTouchThatMovedTheNewPieceMayDropIt() {
+        lockUnderTheFinger()
+        step()
+        assertTrue(allows(Input.SoftDropPressed))
+        assertTrue(allows(Input.HardDrop))
     }
 
     @Test
-    fun twoFlicksWithinOneFrameBothDrop() {
+    fun aTouchThatMovedTheNewPieceStillWaitsForTheHardDrop() {
+        lockUnderTheFinger()
+        step(nowMs = 1050)
+        assertTrue(allows(Input.SoftDropPressed, nowMs = 1050))
+        val allowed = listOf<Long>(1050, 1199, 1200).map { allows(Input.HardDrop, nowMs = it) }
+        assertEquals(listOf(false, false, true), allowed)
+    }
+
+    @Test
+    fun aMoveOfThePieceBeforeTheLockDoesNotCount() {
+        touch()
+        step(nowMs = 900)
         guard.onEvents(autoLock, nowMs = 1000)
-        touch(queued = listOf(Input.HardDrop))
-        assertTrue(allows(Input.HardDrop, nowMs = 1000, queued = listOf(Input.HardDrop)))
+        assertFalse(allows(Input.SoftDropPressed))
+        assertFalse(allows(Input.HardDrop))
+    }
+
+    @Test
+    fun aTouchHasToMoveEachNewPieceAgain() {
+        lockUnderTheFinger()
+        step()
+        guard.onEvents(autoLock, nowMs = 5000)
+        assertFalse(allows(Input.SoftDropPressed))
+        step(nowMs = 5100)
+        assertTrue(allows(Input.SoftDropPressed))
+    }
+
+    @Test
+    fun onlyAMoveThatHappenedCounts() {
+        lockUnderTheFinger()
+        // A step against the wall gives no event. A rotation or a hold is no sideways move.
+        for (events in listOf(emptyList(), listOf(GameEvent.Rotated), listOf(GameEvent.Held(PieceType.T), spawn))) {
+            guard.onEvents(events, nowMs = 1000, byTouch = true)
+            assertFalse(allows(Input.SoftDropPressed), "$events")
+        }
+    }
+
+    @Test
+    fun aMoveThatIsNotOfTheTouchDoesNotCount() {
+        lockUnderTheFinger()
+        guard.onEvents(listOf(GameEvent.Moved), nowMs = 1000)
+        assertFalse(allows(Input.SoftDropPressed))
     }
 
     private companion object {

@@ -6,6 +6,7 @@
 #
 # Needs gh, GH_TOKEN (contents: write), GH_REPO, GITHUB_SHA (the commit the APK was built from) and
 # GITHUB_RUN_NUMBER, which orders the builds: a re-run of an old run never replaces a newer one.
+# Renaming the workflow file restarts that number: every run would then find a "newer" build.
 set -euo pipefail
 
 apk=${1:?usage: publish_release.sh <apk>}
@@ -39,6 +40,14 @@ draft() {
     --title "Build $short" --notes "Build of $short, $(date -u +%Y-%m-%d)"
 }
 
+# A stale list could hide a partial draft under the same tag: never publish one without the APK.
+holds_apk() {
+  local found
+  found=$(gh release view "$tag" --json assets \
+    --jq '.assets[] | select(.name == "stackfall.apk" and .state == "uploaded" and .size > 0) | .name') &&
+    [ -n "$found" ]
+}
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp "$apk" "$work/stackfall.apk"
@@ -51,6 +60,7 @@ if awk -v run="$GITHUB_RUN_NUMBER" '$2 == "false" && sub(/^build-/, "", $1) && $
 fi
 # Already published: an earlier attempt of this run got that far.
 if ! grep -q "^$tag false " <<< "$releases"; then retry draft; fi
+retry holds_apk
 retry gh release edit "$tag" --draft=false --latest
 echo "publish_release: published the build of $short as $tag"
 

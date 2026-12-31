@@ -41,7 +41,7 @@ class TopBarPiecesTest {
     fun showTopBar() {
         composeRule.setContent {
             Box(Modifier.background(DuskPalette.background)) {
-                TopBar(snapshot.value, DuskPalette, Modifier.width(368.dp).height(60.dp))
+                TopBar(snapshot.value.toTopBarState(), DuskPalette, Modifier.width(368.dp).height(60.dp))
             }
         }
     }

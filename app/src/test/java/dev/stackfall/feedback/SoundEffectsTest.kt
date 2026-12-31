@@ -54,6 +54,16 @@ class SoundEffectsTest {
     }
 
     @Test
+    fun reachingTheSprintGoalPlaysLevelUpSound() {
+        assertEquals(R.raw.sfx_levelup, soundFor(GameEvent.GameOver(GameOverReason.GOAL_REACHED)))
+    }
+
+    @Test
+    fun lockingOutPlaysGameOverSound() {
+        assertEquals(R.raw.sfx_gameover, soundFor(GameEvent.GameOver(GameOverReason.LOCK_OUT)))
+    }
+
+    @Test
     fun spawnedHasNoSound() {
         assertNull(soundFor(GameEvent.Spawned(PieceType.I)))
     }

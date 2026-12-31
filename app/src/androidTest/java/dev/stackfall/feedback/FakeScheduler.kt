@@ -18,12 +18,16 @@ internal class FakeScheduler : Scheduler {
         pending.remove(action)
     }
 
+    /** Moves time on, running each action at the time it is due, also one that an action posts. */
     fun advance(ms: Long) {
-        time += ms
-        val due = pending.filterValues { it <= time }.keys.toList()
-        due.forEach {
-            pending.remove(it)
-            it.run()
+        val end = time + ms
+        while (true) {
+            val next = pending.entries.filter { it.value <= end }.minByOrNull { it.value } ?: break
+            val action = next.key
+            time = next.value
+            pending.remove(action)
+            action.run()
         }
+        time = end
     }
 }

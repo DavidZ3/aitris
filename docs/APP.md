@@ -478,16 +478,24 @@ Playfield call site (state `var cellPx by remember { mutableFloatStateOf(0f) }`)
 
 ## 9. Feedback (haptics and sound)
 
-The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards each event to
-`Haptics` and `SoundEffects`, each of which checks its own enabled flag.
+The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards each event to one
+`DeviceFeedback`, which drives `Haptics`, `SoundEffects` and `Music`, each with its own setting.
 
 - `Haptics(view: View)`: `PieceLocked` -> `HapticFeedbackConstants.CLOCK_TICK`;
   `LinesCleared` -> `CONFIRM` on API 30+, else `VIRTUAL_KEY`; `GameOver` -> `LONG_PRESS`.
   Uses `view.performHapticFeedback(...)`.
 - `SoundEffects(context)`: one `SoundPool` (max 4 streams, `USAGE_GAME`), WAV files in
   `app/src/main/res/raw/`: `sfx_move`, `sfx_rotate`, `sfx_lock`, `sfx_hold`, `sfx_clear`,
-  `sfx_clear4`, `sfx_levelup`, `sfx_gameover`. `LinesCleared` with 4 rows plays `sfx_clear4`,
-  otherwise `sfx_clear`. `release()` is called when the game screen leaves.
+  `sfx_clear4`, `sfx_levelup`, `sfx_gameover`. `Moved` -> `sfx_move`; `Rotated` -> `sfx_rotate`;
+  `PieceLocked` -> `sfx_lock`; `Held` -> `sfx_hold`; `LinesCleared` with 4 rows -> `sfx_clear4`,
+  otherwise `sfx_clear`; `LevelUp` -> `sfx_levelup`; `GameOver` -> `sfx_gameover`, except that reaching
+  the Sprint goal is a win and plays `sfx_levelup`. Everything else is silent, soft drop included.
+  It never asks for the audio focus. `release()` is called when the game screen leaves.
+- **Which effects are heard.** One action makes one sound. When several fall together (a lock or a
+  hold and what it brings), the first of these that applies plays: game over, four rows, level up,
+  one to three rows, lock or hold. Moves are heard at most every 80 ms.
+- **When effects are heard.** Only while the screen is resumed and the game is not paused. A pause,
+  leaving the foreground during a game, turning Sound off and a new game cut off what is still playing.
 - `Music(context)`: one looping `MediaPlayer` playing `R.raw.music_level1` (OGG Vorbis,
   `USAGE_GAME`, `CONTENT_TYPE_MUSIC`, volume 0.5). It plays only while the music setting is on,
   the game phase is `PLAYING` and the screen is at least `RESUMED`; otherwise it is paused (and
@@ -496,6 +504,9 @@ The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards e
   `AudioManager.isMusicActive`, and while another app is playing it stays silent until the next
   moment that would start the track (no polling). Its own track can still read as active just
   after it stopped, so a check within 1 s of that is repeated once when the second is over.
+  Our sound effects read as active too. Within 0.5 s of the end of one, or of its being cut off,
+  the check is repeated every 50 ms until it reads quiet or that time is over. While the music
+  waits for our own sound in either way, new effects are held back, so that the wait ends.
   While the app holds the audio focus (also during a temporary loss, such as a phone call),
   `ACTION_AUDIO_BECOMING_NOISY` (headphones unplugged) pauses the track; the game goes on, and the
   music stays off until the next moment that would start it anyway.

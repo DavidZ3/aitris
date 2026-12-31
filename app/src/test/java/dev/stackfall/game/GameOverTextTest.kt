@@ -36,9 +36,18 @@ class GameOverTextTest {
 
     @Test
     fun aMarathonScoreInTheTableAddsItsRank() {
-        val text = gameOverText(over(GameMode.MARATHON, GameOverReason.LOCK_OUT), GameOverSummary.Score(3))
+        val notes = mapOf(
+            1 to "New high score!",
+            2 to "2nd highest score",
+            3 to "3rd highest score",
+            4 to "4th highest score",
+            10 to "10th highest score",
+        )
+        for ((rank, note) in notes) {
+            val text = gameOverText(over(GameMode.MARATHON, GameOverReason.LOCK_OUT), GameOverSummary.Score(rank))
 
-        assertEquals(GameOverText("Game over", "12345", "Level 4  ·  31 lines", "New high score! #3"), text)
+            assertEquals(GameOverText("Game over", "12345", "Level 4  ·  31 lines", note), text)
+        }
     }
 
     private fun dailyText(summary: GameOverSummary) =
@@ -89,9 +98,18 @@ class GameOverTextTest {
 
     @Test
     fun aTimeInTheTableAddsItsPlace() {
-        val text = gameOverText(reached, GameOverSummary.SprintPlace(1))
+        val notes = mapOf(
+            1 to "New best time!",
+            2 to "2nd best time",
+            3 to "3rd best time",
+            4 to "4th best time",
+            10 to "10th best time",
+        )
+        for ((place, note) in notes) {
+            val text = gameOverText(reached, GameOverSummary.SprintPlace(place))
 
-        assertEquals(GameOverText("Sprint complete", "1:01.23", "40 lines", "New best time! #1"), text)
+            assertEquals(GameOverText("Sprint complete", "1:01.23", "40 lines", note), text)
+        }
     }
 
     @Test
@@ -110,6 +128,20 @@ class GameOverTextTest {
             for (summary in listOf(GameOverSummary.None, GameOverSummary.SprintPlace(1))) {
                 assertEquals(expected, gameOverText(snapshot, summary))
             }
+        }
+    }
+
+    @Test
+    fun everyCountOfLinesIsWorded() {
+        for ((lines, words) in listOf(0 to "0 lines", 1 to "1 line", 2 to "2 lines")) {
+            val marathon = over(GameMode.MARATHON, GameOverReason.BLOCK_OUT).copy(lines = lines)
+            val sprint = over(GameMode.SPRINT, GameOverReason.BLOCK_OUT).copy(lines = lines)
+            val daily = over(GameMode.DAILY, GameOverReason.BLOCK_OUT).copy(lines = lines)
+
+            assertEquals("Level 4  ·  $words", gameOverText(marathon, GameOverSummary.None).detail)
+            assertEquals("Level 4  ·  $words", gameOverText(daily, GameOverSummary.None).detail)
+            assertEquals(words, gameOverText(sprint, GameOverSummary.None).result)
+            assertEquals(words, gameOverText(reached.copy(lines = lines), GameOverSummary.None).detail)
         }
     }
 }

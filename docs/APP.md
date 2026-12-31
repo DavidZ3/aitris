@@ -4,7 +4,7 @@ Single source of truth for the Android app module `:app`. Issues refer to sectio
 number ("APP.md section 5"). If an issue and this document disagree, stop and ask.
 Game rules live in `:engine` and are specified in [ENGINE.md](ENGINE.md).
 
-The game is named **Airis** (app label, menu title, text shown to the player). The repository, the
+The game is named **AiTris** (app label, menu title, text shown to the player). The repository, the
 Gradle modules, the package `dev.stackfall`, the applicationId and all code identifiers keep the
 name Stackfall.
 
@@ -138,7 +138,7 @@ sealed interface GameOverSummary {
 }
 ```
 
-`GameOverOverlay` shows "New high score! #n" only for a `Score` with a rank, and "New best time! #n"
+`GameOverOverlay` names a place ("New high score!", "2nd highest score") only for a `Score` with a rank, and ("New best time!", "2nd best time")
 only for a `SprintPlace` with a place (section 6).
 
 `withFrameNanos` needs a frame clock, so the loop is launched from the composable:
@@ -180,7 +180,7 @@ screen leaves composition the loop is cancelled and simulated time stops.
     with `color`; then a highlight: a rounded rect covering the top 35% of the inset area,
     same corner radius, filled with white at alpha 0.18.
   - `fun DrawScope.drawGhost(left: Float, top: Float, size: Float, color: Color)`: same
-    rounded rect, stroke only, stroke width `0.08 * size`, `color` at alpha 0.5.
+    rounded rect, stroke only, stroke width `0.08 * size`, in `color` as given: `Palette.ghosts` is the piece color at the smallest alpha from 0.5 up (at most 1) with a contrast of at least 3 to 1 against the well, worked out once.
 - `PiecePreview(type: PieceType?, palette: Palette, dimmed: Boolean)` draws one piece
   centered in a square, using `type.cells(Rotation.SPAWN)` and the block painter. `null`
   draws nothing. `dimmed` draws at alpha 0.35.
@@ -284,8 +284,8 @@ so they are right before the records have answered, and when the write fails.
 
 | Game | title | result | detail | note |
 |---|---|---|---|---|
-| Marathon, and Zen (which never gets here) | `Game over` | `12345` | `Level 4  ·  31 lines` | `New high score! #3` for `Score(3)` |
-| Sprint, `GOAL_REACHED` | `Sprint complete` | `1:01.23` | `40 lines` | `New best time! #1` for `SprintPlace(1)` |
+| Marathon, and Zen (which never gets here) | `Game over` | `12345` | `Level 4  ·  31 lines` (`1 line` for one, as everywhere) | `New high score!` for `Score(1)`, `3rd highest score` for `Score(3)` |
+| Sprint, `GOAL_REACHED` | `Sprint complete` | `1:01.23` | `40 lines` | `New best time!` for `SprintPlace(1)`, `2nd best time` for `SprintPlace(2)` |
 | Sprint, any other reason | `Game over` | `27 lines` | `Goal not reached` | none |
 | Daily | as Marathon | as Marathon | as Marathon | see below |
 
@@ -713,7 +713,7 @@ if a game is saved. This holds for both game routes, whether the game was paused
 - JVM unit tests (`./gradlew :app:testDebugUnitTest`) use `kotlin.test` annotations and
   assertions (`import kotlin.test.Test`), backed by JUnit 4.
 - Instrumented tests (`./gradlew :app:connectedDebugAndroidTest`) need a running emulator and its serial in `ANDROID_SERIAL` (a Gradle guard rejects real devices);
-  see README. Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
+  see [DEVELOPMENT.md](DEVELOPMENT.md#running-on-the-emulator). Tests of the whole screen use `createAndroidComposeRule<MainActivity>()`;
   tests of one composable in isolation (the HUD, a preview) use `createComposeRule()`.
   Exception: a test that needs the `NavHostController` (navigation tests) or the game ViewModel
   (which is scoped to its navigation back-stack entry) hosts `StackfallNavHost(navController)` in a

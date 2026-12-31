@@ -33,10 +33,10 @@ class AppIconAndSplashTest {
         assertEquals("ic_launcher", context.resources.getResourceEntryName(icon))
     }
 
-    /** The launcher label is the player-visible name, so it reads Airis (the package and application id stay dev.stackfall). */
+    /** The launcher label is the player-visible name, so it reads AiTris (the package and application id stay dev.stackfall). */
     @Test
-    fun launcherLabelIsAiris() {
-        assertEquals("Airis", context.getString(R.string.app_name))
+    fun launcherLabelIsAiTris() {
+        assertEquals("AiTris", context.getString(R.string.app_name))
     }
 
     @Test

@@ -12,24 +12,20 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.TouchInjectionScope
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.stackfall.RecordingFeedback
 import dev.stackfall.advanceFramesUntil
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.data.GameOverSummary
 import dev.stackfall.data.GameRecords
-import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameOverReason
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.Rotation
 import dev.stackfall.engine.SavedGame
-import dev.stackfall.feedback.GameFeedback
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -54,16 +50,13 @@ class GameOverScreenTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             BackHandler { backsLetThrough++ }
-            GameScreen(onQuit = { quits++ }, viewModel = viewModel, createFeedback = { SilentFeedback })
+            GameScreen(onQuit = { quits++ }, viewModel = viewModel, createFeedback = { RecordingFeedback() })
         }
         composeRule.advanceFramesUntil("a playing game") { status() == GameStatus.PLAYING }
         // The bars hide once the window has focus, which takes real time, and only in a frame after
         // that, hence the clock step. Hiding them later would recompose the screen and so show a rank
         // that it does not observe.
-        composeRule.waitUntil(FULL_SCREEN_TIMEOUT_MS) {
-            composeRule.mainClock.advanceTimeByFrame()
-            isFullScreen()
-        }
+        composeRule.awaitFullScreen(composeRule.activity)
         topOut()
         // The buttons are open, and nothing is left to recompose when a test answers for the records.
         advance(BUTTONS_OPEN_MS)
@@ -76,7 +69,7 @@ class GameOverScreenTest {
 
         answer(3)
 
-        composeRule.onNodeWithText("New high score! #3").assertIsDisplayed()
+        composeRule.onNodeWithText("3rd highest score").assertIsDisplayed()
     }
 
     @Test
@@ -218,7 +211,7 @@ class GameOverScreenTest {
         composeRule.onNodeWithTag("gameOverOverlay").assertIsDisplayed()
         composeRule.onNodeWithText("Play again").assertIsDisplayed()
         composeRule.onNodeWithText("Menu").assertIsDisplayed()
-        composeRule.onNodeWithText("New high score", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("high", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 
     private fun advance(millis: Long) {
@@ -235,13 +228,6 @@ class GameOverScreenTest {
     private fun rotation(): Rotation = composeRule.runOnUiThread { checkNotNull(viewModel.state.value.active).rotation }
 
     private fun status(): GameStatus = composeRule.runOnUiThread { viewModel.state.value.status }
-
-    private fun isFullScreen(): Boolean = composeRule.runOnUiThread {
-        val window = composeRule.activity.window
-        val insets = ViewCompat.getRootWindowInsets(window.decorView)
-        composeRule.activity.hasWindowFocus() &&
-            insets?.getInsets(WindowInsetsCompat.Type.systemBars()) == Insets.NONE
-    }
 
     /** Answers only once [answer] is completed, as a disk write answers late. */
     private class GatedRecords : GameRecords {
@@ -262,17 +248,7 @@ class GameOverScreenTest {
         override suspend fun onAbandoned() = Unit
     }
 
-    private object SilentFeedback : GameFeedback {
-        override fun apply(settings: GameSettings) = Unit
-        override fun onEvent(event: GameEvent) = Unit
-        override fun update(status: GameStatus, resumed: Boolean) = Unit
-        override fun release() = Unit
-    }
-
     private companion object {
-        /** Real time the window may take to get focus and lose its system bars on a loaded emulator. */
-        const val FULL_SCREEN_TIMEOUT_MS = 10_000L
-
         /** More than enough to stack the spawn columns to the top. */
         const val HARD_DROPS = 60
 

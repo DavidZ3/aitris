@@ -28,15 +28,14 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.PLAYFIELD_TAG
+import dev.stackfall.RecordingFeedback
 import dev.stackfall.awaitSystemBars
 import dev.stackfall.chooseMode
 import dev.stackfall.data.AppGraph
 import dev.stackfall.data.GameSettings
 import dev.stackfall.data.SettingsRepository
 import dev.stackfall.engine.Board
-import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
-import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.game.GESTURE_AREA_TAG
 import dev.stackfall.game.GameViewModel
 import dev.stackfall.input.SwipeSensitivity
@@ -77,9 +76,8 @@ private const val HELD_LOAD_MS = 1_000L
 
 private const val FRAME_MS = 16L
 
-/** APP.md section 4: the ghost outline lies 6% into the cell and is drawn at half opacity. */
+/** APP.md section 4: the ghost outline lies 6% into the cell. */
 private const val GHOST_INSET = 0.06f
-private const val GHOST_ALPHA = 0.5f
 private const val COLOR_TOLERANCE = 0.02f
 
 /**
@@ -102,18 +100,6 @@ class SettingsWiringTest {
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
             delegate.updateData(transform)
-    }
-
-    private class RecordingFeedback : GameFeedback {
-        val applied = mutableListOf<GameSettings>()
-
-        override fun apply(settings: GameSettings) {
-            applied += settings
-        }
-
-        override fun onEvent(event: GameEvent) = Unit
-        override fun update(status: GameStatus, resumed: Boolean) = Unit
-        override fun release() = Unit
     }
 
     private class NoViewModelYet : RuntimeException()
@@ -280,7 +266,7 @@ class SettingsWiringTest {
     }
 
     private fun applied(): List<List<GameSettings>> =
-        composeRule.runOnUiThread { feedbacks.map { it.applied.toList() } }
+        composeRule.runOnUiThread { feedbacks.map { it.applied } }
 
     private fun write(change: suspend SettingsRepository.() -> Unit) {
         runBlocking { withTimeout(TIMEOUT_MS) { graph.settings.change() } }
@@ -378,7 +364,7 @@ class SettingsWiringTest {
             val argb = bitmap.getPixel(x.toInt(), y.toInt())
             Color(AndroidColor.red(argb), AndroidColor.green(argb), AndroidColor.blue(argb))
         }
-        val outline = DuskPalette.pieces.getValue(active.type).copy(alpha = GHOST_ALPHA)
+        val outline = DuskPalette.ghosts.getValue(active.type)
             .compositeOver(DuskPalette.wellBackground)
         return GhostSamples(outline, pixels)
     }

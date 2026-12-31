@@ -23,6 +23,7 @@ import dev.stackfall.ui.theme.DuskPalette
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.pow
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -165,6 +166,24 @@ class PlayfieldRenderTest {
         }
     }
 
+    /** APP.md section 4: every ghost stands out at least 3 to 1 from the well, and stays an outline. */
+    @Test
+    fun theGhostOfEveryPieceCanBeSeen() {
+        for (type in PieceType.entries) {
+            val ghost = ActivePiece(type, Rotation.SPAWN, 4, 0)
+            val well = capture(snapshotOf(active = ActivePiece(type, Rotation.SPAWN, 4, 10), ghost = ghost))
+            val cell = well.width / 10f
+            val leftmost = ghost.cells().minBy { it.x }
+            val row = Board.VISIBLE_HEIGHT - 1 - leftmost.y
+            val outline = Sample(x = (leftmost.x + BLOCK_INSET) * cell, y = (row + 0.5f) * cell)
+
+            val contrast = contrast(pixel(well, outline), WELL_BACKGROUND)
+
+            assertTrue("ghost of $type: $contrast to 1", contrast >= MIN_SCREEN_CONTRAST)
+            assertNear(WELL_BACKGROUND, pixel(well, centre(well, leftmost.x, row)), TOLERANCE, "ghost of $type is hollow")
+        }
+    }
+
     @Test
     fun borderIsDrawnAboveBlocks() {
         // At 40 dp the block inset is 0.24 dp, so the block reaches under the 1 dp visible border,
@@ -273,6 +292,14 @@ class PlayfieldRenderTest {
         assertTrue("$what: expected about 1 pixel of ink, got $ink", abs(ink - 1f) <= INK_TOLERANCE)
     }
 
+    /** The WCAG contrast of [lighter] against [darker]. */
+    private fun contrast(lighter: Rgb, darker: Rgb): Float = (luminance(lighter) + 0.05f) / (luminance(darker) + 0.05f)
+
+    private fun luminance(colour: Rgb): Float {
+        fun linear(channel: Float) = if (channel <= 0.04045f) channel / 12.92f else ((channel + 0.055f) / 1.055f).pow(2.4f)
+        return 0.2126f * linear(colour.r) + 0.7152f * linear(colour.g) + 0.0722f * linear(colour.b)
+    }
+
     private fun assertNear(expected: Rgb, actual: Rgb, tolerance: Float, what: String) {
         val diff = maxOf(abs(expected.r - actual.r), abs(expected.g - actual.g), abs(expected.b - actual.b))
         assertTrue("$what: expected $expected, got $actual (max channel difference $diff)", diff <= tolerance)
@@ -344,6 +371,9 @@ class PlayfieldRenderTest {
 
         /** APP.md section 4: block inset is 6% of the cell on each side. */
         const val BLOCK_INSET = 0.06f
+
+        /** 3 to 1, less what rounding a pixel to 8 bits can take away. */
+        const val MIN_SCREEN_CONTRAST = 2.97f
 
         /** Total ink of a one-pixel line is 1; splitting over neighbours keeps the sum near 1. */
         const val INK_TOLERANCE = 0.25f

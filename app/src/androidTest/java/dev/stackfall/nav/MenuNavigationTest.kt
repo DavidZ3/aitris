@@ -13,7 +13,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.advanceFramesUntilPlayfield
-import dev.stackfall.awaitSystemBars
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.chooseMode
 import dev.stackfall.isPlayfieldShown
 import dev.stackfall.ui.menu.MODE_PICKER_TAG
@@ -114,7 +114,7 @@ class MenuNavigationTest {
 
         awaitRoute(Routes.MENU)
         assertMenuIsRoot()
-        composeRule.onNodeWithText("Airis").assertExists()
+        composeRule.onNodeWithText("AiTris").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
         composeRule.onNodeWithText("Back").assertDoesNotExist()
     }
@@ -127,7 +127,7 @@ class MenuNavigationTest {
 
         awaitRoute(Routes.MENU)
         assertMenuIsRoot()
-        composeRule.onNodeWithText("Airis").assertExists()
+        composeRule.onNodeWithText("AiTris").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
         composeRule.onNodeWithText("Back").assertDoesNotExist()
     }
@@ -146,7 +146,7 @@ class MenuNavigationTest {
         awaitRoute(Routes.MENU)
         assertFalse("the game should be gone after back", composeRule.isPlayfieldShown())
         assertMenuIsRoot()
-        composeRule.onNodeWithText("Airis").assertExists()
+        composeRule.onNodeWithText("AiTris").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
     }
 
@@ -401,7 +401,7 @@ class MenuNavigationTest {
 
     private fun awaitGameOnFullScreen() {
         composeRule.advanceFramesUntilPlayfield()
-        composeRule.awaitSystemBars(activity, visible = false)
+        composeRule.awaitFullScreen(activity)
         composeRule.mainClock.advanceTimeByFrame()
     }
 

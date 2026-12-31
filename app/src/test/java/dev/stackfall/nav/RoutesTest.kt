@@ -11,6 +11,7 @@ class RoutesTest {
         assertEquals("game", Routes.GAME)
         assertEquals("game/continue", Routes.GAME_CONTINUE)
         assertEquals("scores", Routes.SCORES)
+        assertEquals("stats", Routes.STATS)
         assertEquals("settings", Routes.SETTINGS)
     }
 }

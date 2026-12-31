@@ -6,5 +6,6 @@ object Routes {
     const val GAME = "game"
     const val GAME_CONTINUE = "game/continue"
     const val SCORES = "scores"
+    const val STATS = "stats"
     const val SETTINGS = "settings"
 }

@@ -25,9 +25,9 @@ name Stackfall; only the player-visible name changes (the rename is its own issu
 | `dev.stackfall.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
 | `dev.stackfall.input` | `GestureController` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.stackfall.feedback` | `Haptics`, `SoundEffects`, `Music` |
-| `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `SprintTimeStore`, `SprintTimesRepository` |
+| `dev.stackfall.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `SprintTimeStore`, `SprintTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
 | `dev.stackfall.nav` | `StackfallNavHost`, `Routes` |
-| `dev.stackfall.ui.menu`, `.ui.scores`, `.ui.settings` | One screen each; `ui.menu` also holds `ModePicker` |
+| `dev.stackfall.ui.menu`, `.ui.scores`, `.ui.stats`, `.ui.settings` | One screen each (`MenuScreen`, `ScoresScreen`, `StatsScreen`, `SettingsScreen`); `ui.menu` also holds `ModePicker` |
 
 - Dependencies come only from `gradle/libs.versions.toml`. Do not add libraries that are
   not already in the catalog unless the issue says to.
@@ -565,6 +565,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 | `sprint_times` | String (JSON list of `SprintResult`) | `[]` | SprintTimesRepository |
+| `lifetime_stats` | String (JSON `LifetimeStats`) | every number 0 | StatsRepository |
 
 JSON uses `kotlinx.serialization` (`Json { ignoreUnknownKeys = true }`).
 
@@ -574,7 +575,8 @@ fall back to that key's default. A read failure of the whole file (`IOException`
 empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
 in `DataStore.kt`), so that values can be stored again.
 
-`SprintTimesRepository` reads and writes its key through `JsonPreference` (`data/JsonPreference.kt`), a
+`SprintTimesRepository` and `StatsRepository` read and write their keys through `JsonPreference`
+(`data/JsonPreference.kt`), a
 helper for one JSON value: it follows the rules above, and `update` writes nothing when the new value
 equals the old one.
 
@@ -585,24 +587,45 @@ the screen shows hundredths. `submit` returns the 1-based place, or null.
 `saved_game` is read and written through `SavedGameStore` (`data/SavedGameStore.kt`), which
 `SavedGameRepository` implements. There is one saved game, whatever its mode.
 
-Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, sprintTimes, now)`
+Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, sprintTimes, stats, now)`
 (`data/StoredGameRecords.kt`), the `GameRecords` of the app:
 
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
   `Score(rank)`. `SPRINT` with `GOAL_REACHED` submits `SprintResult(elapsedMs, now())` and returns
   `SprintPlace(place)`; with any other reason it records nothing and returns `None`. `ZEN` records
   nothing and returns `None`.
-- `onPaused` saves the game and `onAbandoned` removes the saved one. `onGameOver` removes it too,
-  in every mode, after the record, also when writing the record failed. These are two writes: if
-  the process dies between them, or the removal fails, the finished game is still offered by
-  "Continue", as of its last pause, and can be recorded a second time. A score is never lost this way.
+- `onPaused` saves the game. `onGameOver` records the result, then `stats.record(config.mode, final)` in
+  every mode and for every reason, then removes the saved game, also when a record failed. These are
+  separate writes: if the process dies between them, or the removal fails, the finished game is still
+  offered by "Continue", as of its last pause, and can be recorded a second time. A score is never lost
+  this way.
+- `onAbandoned` loads the stored game. If its mode is `ZEN` and a piece has been placed in it, it records
+  `Game.restore(saved).snapshot()`: a Zen game never ends by itself, so it counts when it is abandoned. A
+  Zen game without a placed piece does not count, and neither does an abandoned Marathon or Sprint game.
+  Then it removes the saved game, also when the statistics cannot be written. If that removal fails, or the
+  process dies between the two writes, the same Zen game can rarely be counted twice. This is accepted.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
-- An `IOException` from a store (a full disk, for example) loses that write; a lost score gives
-  `None`. Other exceptions propagate.
+- Each write catches `IOException` (a full disk, for example) by itself, so one failing store does not
+  stop the others. A failed score or time gives `None`; other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes` and `records`, and reads the saved game
+`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes`, `stats` and `records`, and reads the saved game
 with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
 menu does not offer a game that has just ended and "Continue" does not load an older state.
+
+`LifetimeStats` (`data/LifetimeStats.kt`) holds the totals `gamesPlayed`, `totalScore`, `bestScore`,
+`totalLines`, `singles`, `doubles`, `triples`, `quads`, `totalPieces` and `totalPlayMs`. `StatsStore`
+is read as `stats` and written with `record(mode, final)`. `plus` adds one game from its last snapshot
+(`score`, `lines`, `elapsedMs` and the counts in `GameSnapshot.stats`, which cover the whole game, also
+a continued one). Every game that ends counts once, in every mode; a Zen game raises every total but
+never `bestScore`, because a game that cannot end would always win. `piecesPerSecond()` is pieces per
+second of play, null while `totalPlayMs` is 0.
+
+`StatsScreen(onBack, store)` shows the title "Statistics", one row per number (label left, value right)
+and "Back". The rows are `Games played`, `Best score`, `Total score`, `Lines`, `Singles`, `Doubles`,
+`Triples`, `Quads`, `Pieces`, `Play time` and `Pieces per second`, and they scroll. No row is shown until
+the store has answered. Whole numbers are plain, without grouping. `playTimeText(ms)` gives whole
+minutes, cut off: `34 min` below an hour, `12 h 34 min` from then on. `piecesPerSecondText` gives 2
+decimals with a point, rounded half up, and `-` for null. Neither follows the phone's language.
 
 `ScoresScreen(onBack, store, sprintTimes)` shows the high score table. When `sprintTimes` is given (the
 app gives `graph.sprintTimes`), a `PrimaryTabRow` under the title has the tabs "Marathon" and "Sprint". It opens on
@@ -615,9 +638,9 @@ neither its rows nor its empty text are shown.
 `StackfallNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
 LocalContext.current.appGraph(), createFeedback: (View) -> GameFeedback = ::DeviceFeedback)` (tests may
 pass their own controller, graph and feedback). Both game routes
-give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`. The routes are strings
+give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`, `STATS` shows `graph.stats`. The routes are strings
 from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`,
-`SCORES = "scores"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
+`SCORES = "scores"`, `STATS = "stats"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
 double tap does nothing. A game route shows only the background until the stored settings have been read,
 so a game never starts with settings that change a moment later.
@@ -626,6 +649,9 @@ so a game never starts with settings that change a moment later.
 such button until the store has answered. The place of the button stays free above "Play" also while there is nothing to continue (empty, with nothing to tap or to read out), so that neither the other buttons nor the title move when it appears. "Continue" opens `GAME_CONTINUE`, which loads the saved
 game once, draws only the background while loading, and then shows it paused; when there turns out
 to be none, it starts a new game. "Quit to menu" keeps the saved game.
+
+**Menu.** The title, then "Continue" (or its free place), "Play", "High scores", "Statistics" and
+"Settings". "Statistics" opens `STATS`, and "Back" returns to the menu.
 
 **Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
 window: "Choose a mode", "Marathon", "Sprint 40", "Zen" and "Back" (testTag `"modePicker"`), on the opaque background

@@ -21,9 +21,12 @@ class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::curr
     /** The Marathon high score table. */
     val highScores: HighScoreStore = HighScoreRepository(dataStore)
 
+    /** The lifetime statistics. */
+    val stats: StatsStore = StatsRepository(dataStore)
+
     private val savedGames: SavedGameStore = SavedGameRepository(dataStore)
 
-    private val storedRecords = StoredGameRecords(highScores, savedGames, sprintTimes, now)
+    private val storedRecords = StoredGameRecords(highScores, savedGames, sprintTimes, stats, now)
 
     /** Where finished, paused and abandoned games are recorded. */
     val records: GameRecords = storedRecords

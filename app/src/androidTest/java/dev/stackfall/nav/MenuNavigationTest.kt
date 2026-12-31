@@ -74,6 +74,27 @@ class MenuNavigationTest {
     }
 
     @Test
+    fun statisticsButtonOpensTheStatisticsOnlyAndBackReturnsToTheMenu() {
+        openAndSettle("Statistics", Routes.STATS)
+
+        composeRule.onNodeWithText("Statistics").assertExists()
+        composeRule.onNodeWithText("High scores").assertDoesNotExist()
+        composeRule.onNodeWithText("Settings").assertDoesNotExist()
+        composeRule.onNodeWithText("Play").assertDoesNotExist()
+
+        openAndSettle("Back", Routes.MENU)
+        assertMenuIsRoot()
+        composeRule.onNodeWithText("Play").assertExists()
+    }
+
+    @Test
+    fun doubleTapStatisticsOpensOneStatisticsScreen() {
+        doubleTap("Statistics")
+
+        assertOpenedOnce(Routes.STATS)
+    }
+
+    @Test
     fun settingsButtonOpensSettingsScreenOnly() {
         composeRule.onNodeWithText("Settings").performClick()
         awaitRoute(Routes.SETTINGS)

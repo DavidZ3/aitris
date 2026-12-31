@@ -31,7 +31,8 @@ import dev.stackfall.engine.GameMode
 import dev.stackfall.ui.theme.DuskPalette
 
 /**
- * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores and Settings.
+ * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores, Statistics
+ * and Settings.
  * "Play" opens the mode picker over the menu, and [onPlay] gets the chosen mode. See APP.md section 11.
  *
  * @param leaving true while another screen is opening over the menu. If the menu comes back before
@@ -41,6 +42,7 @@ import dev.stackfall.ui.theme.DuskPalette
 fun MenuScreen(
     onPlay: (GameMode) -> Unit,
     onScores: () -> Unit,
+    onStats: () -> Unit,
     onSettings: () -> Unit,
     hasSavedGame: Boolean,
     onContinue: () -> Unit,
@@ -56,7 +58,7 @@ fun MenuScreen(
     }
     BackHandler(enabled = picking) { picking = false }
     Box(Modifier.fillMaxSize()) {
-        MenuButtons(hasSavedGame, onContinue, onPlay = { picking = true }, onScores, onSettings)
+        MenuButtons(hasSavedGame, onContinue, onPlay = { picking = true }, onScores, onStats, onSettings)
         if (picking) ModePicker(onMode = onPlay, onBack = { picking = false })
     }
 }
@@ -68,6 +70,7 @@ private fun MenuButtons(
     onContinue: () -> Unit,
     onPlay: () -> Unit,
     onScores: () -> Unit,
+    onStats: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Column(
@@ -86,6 +89,7 @@ private fun MenuButtons(
             ContinueSlot(hasSavedGame, onContinue)
             Button(onClick = onPlay, modifier = Modifier.width(240.dp)) { Text("Play") }
             Button(onClick = onScores, modifier = Modifier.width(240.dp)) { Text("High scores") }
+            Button(onClick = onStats, modifier = Modifier.width(240.dp)) { Text("Statistics") }
             Button(onClick = onSettings, modifier = Modifier.width(240.dp)) { Text("Settings") }
         }
     }

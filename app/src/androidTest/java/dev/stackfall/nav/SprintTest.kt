@@ -24,6 +24,7 @@ import dev.stackfall.awaitSystemBars
 import dev.stackfall.chooseMode
 import dev.stackfall.data.AppGraph
 import dev.stackfall.data.GameSettings
+import dev.stackfall.data.LifetimeStats
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
@@ -46,6 +47,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -187,6 +189,7 @@ class SprintTest {
         passTime()
         assertEquals("a finished game is not offered", 0, count("Continue"))
         assertNull(runBlocking { withTimeout(TIMEOUT_MS) { graph.loadSavedGame() } })
+        assertCountedInStatistics(final)
 
         openScores()
         composeRule.onNodeWithText("Sprint").performClick()
@@ -208,12 +211,34 @@ class SprintTest {
         await("game over") { snapshot(Routes.GAME).status == GameStatus.GAME_OVER }
 
         await("the result") { inOverlay("Goal not reached") == 1 }
+        val final = snapshot(Routes.GAME)
         leaveResult()
+        assertCountedInStatistics(final)
         openScores()
         composeRule.onNodeWithText("Sprint").performClick()
         await("the empty table") { count("No times yet") == 1 }
         assertEquals(0, rows())
     }
+
+    /** The one game of the test is in the statistics, with the numbers of its last snapshot. */
+    private fun assertCountedInStatistics(final: GameSnapshot) {
+        await("the game in the statistics") { statistics().gamesPlayed == 1 }
+        val expected = LifetimeStats(
+            gamesPlayed = 1,
+            totalScore = final.score,
+            bestScore = final.score,
+            totalLines = final.lines,
+            singles = final.stats.singles,
+            doubles = final.stats.doubles,
+            triples = final.stats.triples,
+            quads = final.stats.quads,
+            totalPieces = final.stats.pieces,
+            totalPlayMs = final.elapsedMs,
+        )
+        assertEquals(expected, statistics())
+    }
+
+    private fun statistics(): LifetimeStats = runBlocking { withTimeout(TIMEOUT_MS) { graph.stats.stats.first() } }
 
     /** A paused Sprint with 39 lines. Seed 42 deals an I first, which fills the gap where it spawns. */
     private fun oneLineShort(): SavedGame {

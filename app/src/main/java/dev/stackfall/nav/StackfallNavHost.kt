@@ -36,6 +36,7 @@ import dev.stackfall.game.newGameConfig
 import dev.stackfall.ui.menu.MenuScreen
 import dev.stackfall.ui.scores.ScoresScreen
 import dev.stackfall.ui.settings.SettingsScreen
+import dev.stackfall.ui.stats.StatsScreen
 import dev.stackfall.ui.theme.DuskPalette
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -70,6 +71,7 @@ fun StackfallNavHost(
                     }()
                 },
                 onScores = entry.whenResumed { navController.navigate(Routes.SCORES) },
+                onStats = entry.whenResumed { navController.navigate(Routes.STATS) },
                 onSettings = entry.whenResumed { navController.navigate(Routes.SETTINGS) },
                 hasSavedGame = hasSavedGame,
                 onContinue = entry.whenResumed { navController.navigate(Routes.GAME_CONTINUE) },
@@ -103,6 +105,9 @@ fun StackfallNavHost(
                 store = graph.highScores,
                 sprintTimes = graph.sprintTimes,
             )
+        }
+        composable(Routes.STATS) { entry ->
+            StatsScreen(onBack = entry.whenResumed { navController.popBackStack() }, store = graph.stats)
         }
         composable(Routes.SETTINGS) { entry ->
             SettingsScreen(

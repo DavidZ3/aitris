@@ -25,19 +25,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.MainActivity
 import dev.stackfall.PLAYFIELD_TAG
+import dev.stackfall.RecordingFeedback
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.awaitFullScreen
-import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.ActivePiece
 import dev.stackfall.engine.Board
 import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
 import dev.stackfall.engine.Rotation
-import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.startGameFromMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -197,7 +195,7 @@ class PauseScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val viewModel = GameViewModel(configFactory = { GameConfig(seed = 1L) })
-    private val feedback = StatusFeedback()
+    private val feedback = RecordingFeedback()
     private var shown by mutableStateOf(true)
     private var quits = 0
     private var backsLetThrough = 0
@@ -399,7 +397,7 @@ class PauseScreenTest {
 
         assertEquals(1, quits)
         assertFalse(keepsScreenOn())
-        assertEquals(1, feedback.releases)
+        assertEquals(1, composeRule.runOnUiThread { feedback.releases })
         // With the frame loop gone, a resumed game does not move.
         composeRule.runOnUiThread { viewModel.resume() }
         val before = state()
@@ -420,13 +418,13 @@ class PauseScreenTest {
     @Test
     fun feedbackFollowsThePauseButtonBackAndResume() {
         click("Pause")
-        assertEquals(GameStatus.PAUSED, feedback.status)
+        assertEquals(GameStatus.PAUSED, lastStatus())
 
         resume()
-        assertEquals(GameStatus.PLAYING, feedback.status)
+        assertEquals(GameStatus.PLAYING, lastStatus())
 
         back()
-        assertEquals(GameStatus.PAUSED, feedback.status)
+        assertEquals(GameStatus.PAUSED, lastStatus())
     }
 
     @Test
@@ -509,28 +507,13 @@ class PauseScreenTest {
 
     private fun state(): GameSnapshot = composeRule.runOnUiThread { viewModel.state.value }
 
+    private fun lastStatus(): GameStatus = composeRule.runOnUiThread { feedback.updates.last().first }
+
     private fun cellWidth(): Float =
         composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().size.width / 10f
 
     private fun keepsScreenOn(): Boolean =
         composeRule.runOnUiThread { composeRule.activity.window.decorView.anyKeepsScreenOn() }
-
-    private class StatusFeedback : GameFeedback {
-        var status: GameStatus? = null
-        var releases = 0
-
-        override fun apply(settings: GameSettings) = Unit
-
-        override fun onEvent(event: GameEvent) = Unit
-
-        override fun update(status: GameStatus, resumed: Boolean) {
-            this.status = status
-        }
-
-        override fun release() {
-            releases++
-        }
-    }
 
     private companion object {
         const val MAX_DROPS = 100

@@ -8,19 +8,16 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.PLAYFIELD_TAG
+import dev.stackfall.RecordingFeedback
 import dev.stackfall.advanceFramesUntil
-import dev.stackfall.data.GameSettings
+import dev.stackfall.awaitFullScreen
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.engine.PieceType
-import dev.stackfall.feedback.GameFeedback
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,7 +40,7 @@ class GameScreenFlashTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val viewModel = GameViewModel(configFactory = { GameConfig(seed = SEED) })
-    private val feedback = ClearCounter()
+    private val feedback = RecordingFeedback()
 
     @Before
     fun openGame() {
@@ -55,10 +52,7 @@ class GameScreenFlashTest {
         // The bars hide once the window has focus, which takes real time, and only in a frame after
         // that, hence the clock step. Hiding them resizes the well, so two pictures from before and
         // after could not be compared.
-        composeRule.waitUntil(FULL_SCREEN_TIMEOUT_MS) {
-            composeRule.mainClock.advanceTimeByFrame()
-            isFullScreen()
-        }
+        composeRule.awaitFullScreen(composeRule.activity)
         advance(SETTLE_MS)
         assertFirstPieces()
     }
@@ -136,9 +130,14 @@ class GameScreenFlashTest {
     private fun clear(drops: List<Drop>, clears: Int) {
         composeRule.runOnUiThread { drops.flatMap { it.inputs() }.forEach(viewModel::onInput) }
         composeRule.advanceFramesUntil("clear number $clears") {
-            composeRule.runOnUiThread { feedback.clearedRows.size } >= clears
+            clearedRows().size >= clears
         }
-        assertEquals(List(clears) { listOf(0) }, composeRule.runOnUiThread { feedback.clearedRows.toList() })
+        assertEquals(List(clears) { listOf(0) }, clearedRows())
+    }
+
+    /** The rows of each line clear that the screen has reported so far. */
+    private fun clearedRows(): List<List<Int>> = composeRule.runOnUiThread {
+        feedback.events.filterIsInstance<GameEvent.LinesCleared>().map { it.rows }
     }
 
     private fun advance(millis: Long) {
@@ -180,13 +179,6 @@ class GameScreenFlashTest {
 
     private fun status(): GameStatus = composeRule.runOnUiThread { viewModel.state.value.status }
 
-    private fun isFullScreen(): Boolean = composeRule.runOnUiThread {
-        val window = composeRule.activity.window
-        val insets = ViewCompat.getRootWindowInsets(window.decorView)
-        composeRule.activity.hasWindowFocus() &&
-            insets?.getInsets(WindowInsetsCompat.Type.systemBars()) == Insets.NONE
-    }
-
     /** Turn the piece [turns] times clockwise, move it [columns] (negative is left) and hard drop it. */
     private data class Drop(val turns: Int, val columns: Int) {
         fun inputs(): List<Input> {
@@ -197,20 +189,6 @@ class GameScreenFlashTest {
         }
     }
 
-    private class ClearCounter : GameFeedback {
-        val clearedRows = mutableListOf<List<Int>>()
-
-        override fun apply(settings: GameSettings) = Unit
-
-        override fun onEvent(event: GameEvent) {
-            if (event is GameEvent.LinesCleared) clearedRows += event.rows
-        }
-
-        override fun update(status: GameStatus, resumed: Boolean) = Unit
-
-        override fun release() = Unit
-    }
-
     private companion object {
         const val SEED = 120L
         val FIRST_PIECES = listOf(PieceType.I, PieceType.J, PieceType.L)
@@ -219,9 +197,6 @@ class GameScreenFlashTest {
 
         /** The next four pieces: together they complete the bottom row once more, and no other row. */
         val SECOND_CLEAR = listOf(Drop(0, -5), Drop(0, 1), Drop(0, 4), Drop(1, -1))
-
-        /** Real time the window may take to get focus and lose its system bars on a loaded emulator. */
-        const val FULL_SCREEN_TIMEOUT_MS = 10_000L
 
         /** A few frames, for the screen to react. */
         const val SETTLE_MS = 100L

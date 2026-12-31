@@ -19,16 +19,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.stackfall.PLAYFIELD_TAG
+import dev.stackfall.RecordingFeedback
 import dev.stackfall.advanceFramesUntil
 import dev.stackfall.awaitFullScreen
-import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
-import dev.stackfall.feedback.GameFeedback
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +54,7 @@ class GameScreenRecompositionTest {
         composeRule.mainClock.autoAdvance = false
         Composer.setTracer(runs)
         composeRule.setContent {
-            GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = { SilentFeedback })
+            GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = { RecordingFeedback() })
         }
         // The bars hide after the window has focus, which resizes the screen.
         composeRule.awaitFullScreen(composeRule.activity)
@@ -279,16 +277,6 @@ class GameScreenRecompositionTest {
         override fun traceEventEnd() = Unit
 
         override fun isTraceInProgress(): Boolean = false
-    }
-
-    private object SilentFeedback : GameFeedback {
-        override fun apply(settings: GameSettings) = Unit
-
-        override fun onEvent(event: GameEvent) = Unit
-
-        override fun update(status: GameStatus, resumed: Boolean) = Unit
-
-        override fun release() = Unit
     }
 
     private companion object {

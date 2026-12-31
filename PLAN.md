@@ -1,6 +1,6 @@
-# Airis: plan and strategy
+# AiTris: plan and strategy
 
-Airis (repository and package name: Stackfall) is a falling-block puzzle game for Android: seven four-cell pieces drop
+AiTris (repository and package name: Stackfall) is a falling-block puzzle game for Android: seven four-cell pieces drop
 into a 10-wide well, the player moves and rotates them, and full rows clear.
 
 ## Identity and ground rules
@@ -9,7 +9,7 @@ The mechanics of the genre are fair game. The branding of the famous original is
 not, and its owners actively enforce their trademark and trade dress, especially on
 app stores. So:
 
-- Name: **Airis** (decided, #38) for the app label, menu title and any text the player sees. The repository, package `dev.stackfall` and code identifiers keep the name Stackfall.
+- Name: **AiTris** (decided by the owner, 1 January 2027, replacing Airis from #38 and #128) for the app label, menu title and any text the player sees. The repository, package `dev.stackfall` and code identifiers keep the name Stackfall.
 - Look: our own palette and block style, but the classic per-piece colors are used (owner decision: this is a personal build).
 - Audio: our own generated sound effects; the music is a CC0 chiptune track (see docs/ASSETS.md), not a folk-tune theme.
 - In code, the pieces are just `Piece` / `PieceType` (I, O, T, S, Z, J, L as shape names).
@@ -157,7 +157,7 @@ Stretch goals after v1, all built: T-spin detection and scoring (#48), Sprint (#
 
 Tracked as `decision` issues:
 
-- Decided: the game is named Airis ([#38](https://github.com/DavidZ3/stackfall/issues/38)).
+- Decided: the game is named AiTris (decided by the owner, 1 January 2027, replacing #38).
 - Decided: gestures only, no buttons ([#27](https://github.com/DavidZ3/stackfall/issues/27)).
 - Decided: personal sideload only ([#47](https://github.com/DavidZ3/stackfall/issues/47) closed as not planned).
 

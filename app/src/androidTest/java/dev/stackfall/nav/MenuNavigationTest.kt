@@ -114,7 +114,7 @@ class MenuNavigationTest {
 
         awaitRoute(Routes.MENU)
         assertMenuIsRoot()
-        composeRule.onNodeWithText("Stackfall").assertExists()
+        composeRule.onNodeWithText("Airis").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
         composeRule.onNodeWithText("Back").assertDoesNotExist()
     }
@@ -127,7 +127,7 @@ class MenuNavigationTest {
 
         awaitRoute(Routes.MENU)
         assertMenuIsRoot()
-        composeRule.onNodeWithText("Stackfall").assertExists()
+        composeRule.onNodeWithText("Airis").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
         composeRule.onNodeWithText("Back").assertDoesNotExist()
     }
@@ -146,7 +146,7 @@ class MenuNavigationTest {
         awaitRoute(Routes.MENU)
         assertFalse("the game should be gone after back", composeRule.isPlayfieldShown())
         assertMenuIsRoot()
-        composeRule.onNodeWithText("Stackfall").assertExists()
+        composeRule.onNodeWithText("Airis").assertExists()
         composeRule.onNodeWithText("Play").assertExists()
     }
 

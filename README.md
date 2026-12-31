@@ -1,8 +1,9 @@
-# Stackfall
+# Airis
 
 [![CI](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml/badge.svg)](https://github.com/DavidZ3/stackfall/actions/workflows/ci.yml)
 
 A falling-block puzzle game for Android, written in Kotlin with Jetpack Compose.
+The game is called Airis; the code, package and repository still use the name Stackfall.
 
 Planning: see [PLAN.md](PLAN.md) for the design and architecture.
 Work is tracked in [GitHub milestones](https://github.com/DavidZ3/stackfall/milestones)

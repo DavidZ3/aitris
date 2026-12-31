@@ -51,6 +51,8 @@ Rotation and hold need no rule: a tap and an upward swipe end their gesture, so 
 - **The queue is applied one input at a time** (`Game.tick(0, one input)`, then the time of the frame),
   which gives the same game as one tick with all of it. The guard is asked when the turn of an input
   comes, so it knows whether a step before it in the same frame moved the piece.
+- **A hard drop is known by the order of two events:** `HardDropped` right before `PieceLocked`. Every other lock
+  counts as automatic. Whoever puts an event between the two breaks the rule for quick flicks.
 - **One slow drop for each touch** is what `GestureController` gives already: it sends `SoftDropPressed` once,
   and no step after it. So the guard needs to know only whether the finger was down at the lock.
 - **Time is `elapsedMs`,** the simulated time. The lock counts from the frame that shows it. Nothing runs

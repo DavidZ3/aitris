@@ -2,7 +2,7 @@
 
 Status: Accepted (that only the first pointer counts is superseded by [0023](0023-a-newer-finger-takes-over-when-it-acts.md))
 
-References: PLAN.md "Risks", APP.md section 8, issues #28, #55, #81, #139, #156, #157, #174.
+References: PLAN.md "Risks", APP.md section 8, issues #28, #55, #81, #139, #156, #157, #158, #174, #184, #202, #242.
 
 ## Context
 
@@ -16,9 +16,10 @@ Compose's pointer APIs are coroutine based and need a device to exercise.
   dp constants converted with the density passed in (step distances are multiples of the cell width).
   It holds per-gesture state (start point, whether the slop was left, axis, anchor for column steps, soft-drop start time,
   whether Hold already fired, the peak speed and the last 40 ms or so of samples).
-- `input/GestureModifier.kt` provides `Modifier.gameGestures(cellWidthPx, onInput)`: a modifier node
-  around `awaitEachGesture`, one fresh controller per gesture, first pointer only, uptime as the clock,
-  and `onCancel()` in a `finally` so a held soft drop is always released. Batched `historical` points are
+- `input/GestureModifier.kt` provides `Modifier.gameGestures`: a modifier node that feeds one fresh controller
+  for each finger that goes down, with uptime as the clock, and cancels all of them in a `finally` so a held soft
+  drop is always released. Which of several fingers counts is decided in `FingerGestures` (0023; before it, only
+  the first pointer was followed). Batched `historical` points are
   fed to `onMove` (oldest first) before each current point. A cancelled touch ends the gesture at once.
   `cellWidthPx` is a lambda, read when a finger goes down, and a resize does not end a gesture (#202).
   Points are fed relative to where the area was on the screen at the down, so a layout that moves under
@@ -235,11 +236,13 @@ but it is not neutral on High: a very round corner drops in the wrong column in 
 
 - `GestureControllerTest` covers the thresholds with synthetic touch sequences on the JVM (the
   largest app test file); the modifier is covered on the emulator (`GameGesturesModifierTest`,
-  `GameGesturesTest`).
+  `GestureModifierTest`, `SecondThumbTest`, `LostFingerTest`), and its wiring in `GameGesturesTest`.
+- The generators of the simulated swipes behind the tables are not in the repository, so the tables cannot be run
+  again after a change (#247).
 - The controller needs measured sizes, so the modifier ignores gestures until `cellWidthPx >= 1`
   and the area is at least 10 px wide (#81 fixed a hang on zero width).
-- A gesture ends at a lift, a cancelled touch, or when the modifier is removed (pause, game over,
-  leaving the screen). A new cell width or area width applies from the next gesture on, and a new
+- A gesture ends at a lift, a cancelled touch, when another finger ends it (0023), or when the modifier is
+  removed (pause, game over, leaving the screen). A new cell width or area width applies from the next gesture on, and a new
   place of the area is corrected for. None of them ends the running gesture.
 - A change of screen density does not end a gesture either: it finishes with the old density.
 - The thresholds are compile-time values. The sensitivity setting multiplies six of them

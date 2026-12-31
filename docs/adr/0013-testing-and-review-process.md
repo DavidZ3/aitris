@@ -29,8 +29,8 @@ a few shared emulators on one machine and no device farm.
 - **Two emulator slots, taken in turns** with one atomic `mkdir` lock each, through
   `tools/emulator_slot.sh` (AGENTS.md section 4, #121). A Gradle guard refuses device tasks that do not
   target an emulator, so the owner's phone is never touched (#154).
-- **CI gate** is `./gradlew test lint assembleDebug assembleDebugAndroidTest` plus the sound generator
-  tests. CI compiles the instrumented tests but does not run them.
+- **CI gate** is `./gradlew test lint assembleDebug assembleDebugAndroidTest assembleRelease`, the tests of the
+  scripts in `tools/` and the check of the phone APK (0021). CI compiles the instrumented tests but does not run them.
 
 ## Alternatives considered
 

@@ -52,6 +52,7 @@ import dev.stackfall.data.HighScoreStore
 import dev.stackfall.data.SprintResult
 import dev.stackfall.data.SprintTimeStore
 import dev.stackfall.data.dataStore
+import dev.stackfall.ui.linesText
 import dev.stackfall.ui.theme.DuskPalette
 import dev.stackfall.ui.timeText
 import java.time.Instant
@@ -100,7 +101,7 @@ private val MARATHON_COLUMNS = listOf<TableColumn<HighScore>>(
     TableColumn(ColumnWidth.Exactly(RANK_WIDTH)) { rank, _ -> "$rank." },
     TableColumn(ColumnWidth.Rest, TextAlign.End) { _, score -> score.score.toString() },
     TableColumn(ColumnWidth.AtLeast(LEVEL_MIN_WIDTH), TextAlign.End) { _, score -> "L${score.level}" },
-    TableColumn(ColumnWidth.AtLeast(LINES_MIN_WIDTH), TextAlign.End) { _, score -> "${score.lines} lines" },
+    TableColumn(ColumnWidth.AtLeast(LINES_MIN_WIDTH), TextAlign.End) { _, score -> linesText(score.lines) },
     TableColumn(ColumnWidth.OfText) { _, score -> localDate(score.epochMillis) },
 )
 

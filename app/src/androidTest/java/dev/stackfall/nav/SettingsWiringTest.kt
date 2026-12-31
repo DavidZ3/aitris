@@ -76,9 +76,8 @@ private const val HELD_LOAD_MS = 1_000L
 
 private const val FRAME_MS = 16L
 
-/** APP.md section 4: the ghost outline lies 6% into the cell and is drawn at half opacity. */
+/** APP.md section 4: the ghost outline lies 6% into the cell. */
 private const val GHOST_INSET = 0.06f
-private const val GHOST_ALPHA = 0.5f
 private const val COLOR_TOLERANCE = 0.02f
 
 /**
@@ -365,7 +364,7 @@ class SettingsWiringTest {
             val argb = bitmap.getPixel(x.toInt(), y.toInt())
             Color(AndroidColor.red(argb), AndroidColor.green(argb), AndroidColor.blue(argb))
         }
-        val outline = DuskPalette.pieces.getValue(active.type).copy(alpha = GHOST_ALPHA)
+        val outline = DuskPalette.ghosts.getValue(active.type)
             .compositeOver(DuskPalette.wellBackground)
         return GhostSamples(outline, pixels)
     }

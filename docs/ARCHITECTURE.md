@@ -376,6 +376,8 @@ Notes:
   `tools/emulator_slot.sh` (AGENTS.md section 4).
   A PR that adds or changes instrumented tests must pass three consecutive runs (AGENTS.md 5,
   REVIEWING.md 4).
+- `TouchSimulationTest` plays simulated swipes through the real classes, writes what each rule does to them to
+  `app/build/reports/touch-simulation.md`, and fails when a costly mistake becomes common.
 - Review is part of the test architecture: each PR gets a separate reviewer agent that does a
   written mutation pass of at least 8 plausible bugs (REVIEWING.md 3). For `:engine` it is
   backed by PIT (`./gradlew :engine:pitest`, run by hand, not part of `check`): reviewers compare a PR

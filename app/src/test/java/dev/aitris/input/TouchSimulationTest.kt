@@ -92,16 +92,24 @@ class TouchSimulationTest {
     )
 
     private fun sideways() = listOf(
-        single("Sideways swipe, 40 to 130 dp, within 20 degrees of level", "move", atMost(HELD, 1.0), atMost(HARD, 1.0)) {
+        single(
+            "Sideways swipe, 40 to 130 dp, within 20 degrees of level", "move", atMost(HELD, 1.0), atMost(HARD, 1.0),
+        ) {
             straight(dp(40f, 130f), ms(90, 260), side() + between(-20f, 20f))
         },
-        single("Sideways swipe in a thumb arc, starts up to 45 degrees up", "move", atMost(HELD, 1.0), atMost(HARD, 1.0)) {
+        single(
+            "Sideways swipe in a thumb arc, starts up to 45 degrees up", "move", atMost(HELD, 1.0), atMost(HARD, 1.0),
+        ) {
             curve(dp(50f, 110f), ms(100, 300), between(0f, 45f), between(-10f, 10f), up = true)
         },
-        single("Sideways swipe that starts steeply, 45 to 70 degrees up", "move", atMost(HELD, 3.0), atMost(HARD, 1.0)) {
+        single(
+            "Sideways swipe that starts steeply, 45 to 70 degrees up", "move", atMost(HELD, 3.0), atMost(HARD, 1.0),
+        ) {
             curve(dp(50f, 110f), ms(100, 300), between(45f, 70f), between(-10f, 10f), up = true)
         },
-        single("Sideways swipe in a thumb arc, starts up to 75 degrees down", "move", atMost(HARD, 1.0), atMost(HELD, 1.0)) {
+        single(
+            "Sideways swipe in a thumb arc, starts up to 75 degrees down", "move", atMost(HARD, 1.0), atMost(HELD, 1.0),
+        ) {
             curve(dp(50f, 110f), ms(100, 300), between(0f, 75f), between(-10f, 10f), up = false)
         },
         single("Sideways swipe whose end curves down to 30 to 60 degrees", "move", atMost(HARD, 2.0)) {
@@ -110,7 +118,9 @@ class TouchSimulationTest {
         single("Sideways swipe whose end curves down to 60 to 90 degrees", "move", atMost(HARD, 13.0)) {
             curve(dp(50f, 110f), ms(100, 300), 0f, between(60f, 90f), up = false)
         },
-        single("Long drag over 2 to 8 cells, the thumb drifting and wobbling", "move", atMost(HELD, 1.0), atMost(HARD, 1.0)) {
+        single(
+            "Long drag over 2 to 8 cells, the thumb drifting and wobbling", "move", atMost(HELD, 1.0), atMost(HARD, 1.0),
+        ) {
             longDrag()
         },
     )
@@ -139,6 +149,9 @@ class TouchSimulationTest {
         },
         single("Short flick down, 30 to 45 dp", "hard drop", atLeast(HARD, 95.0, NORMAL_AND_HIGH)) {
             straight(dp(30f, 45f), ms(80, 150), DOWN + between(-10f, 10f))
+        },
+        single("Relaxed flick down, 45 to 70 dp in 200 to 300 ms", "hard drop", atLeast(HARD, 90.0, NORMAL_AND_HIGH)) {
+            straight(dp(45f, 70f), ms(200, 300), DOWN + between(-10f, 10f))
         },
         single("Flick down, slanted 20 to 30 degrees", "hard drop", atLeast(HARD, 90.0)) {
             straight(dp(50f, 110f), ms(80, 180), DOWN + sign() * between(20f, 30f))
@@ -310,7 +323,9 @@ class TouchSimulationTest {
     private fun acrossSwipes() = listOf(100 to 300, 300 to 600).flatMap { (from, until) ->
         val duration = "$from to $until ms"
         listOf(
-            underWay("Lock during a sideways arc that levels out, $duration", atMost(NEXT_HARD, 0.5), atMost(NEXT_SLOW, 2.0)) {
+            underWay(
+                "Lock during a sideways arc that levels out, $duration", atMost(NEXT_HARD, 0.5), atMost(NEXT_SLOW, 2.0),
+            ) {
                 curve(dp(50f, 110f), ms(from, until), between(0f, 75f), between(-10f, 10f), up = false)
             },
             underWay("Lock during a sideways swipe curving down at the end, $duration", atMost(NEXT_HARD, 5.0)) {
@@ -373,7 +388,9 @@ class TouchSimulationTest {
             fun flick() = hand.straight(hand.dp(50f, 110f), hand.ms(80, 150), DOWN + hand.between(-10f, 10f))
             val first = flick()
             val second = flick().later(first.last().timeMs.toInt() + hand.ms(30, 150))
-            lockResults(inGame(freshGame, listOf(first, second), level))
+            // Nothing locks by itself here, so only the second flick can lock a second piece.
+            val dropped = inGame(freshGame, listOf(first, second), level).stats.pieces > 1
+            booleanArrayOf(false, dropped, !dropped)
         },
     )
 
@@ -406,8 +423,12 @@ class TouchSimulationTest {
             "flicks that overlap it takes one, by design (ADR 0023).",
         listOf(BOTH_WHOLE, FIRST_CUT, SECOND_CUT, FEWER_DROPS, MORE_DROPS),
         listOf(
-            inTurns("Lifts 20 to 60 ms after the other lands, any two", 20, 60, atLeast(BOTH_WHOLE, 90.0)) { any() to any() },
-            inTurns("Overlap 20 to 60 ms, a flick and then any", 20, 60, atLeast(BOTH_WHOLE, 80.0)) { flick() to any() },
+            inTurns(
+                "Lifts 20 to 60 ms after the other lands, any two", 20, 60, atLeast(BOTH_WHOLE, 90.0),
+            ), { any() to any() },
+            inTurns(
+                "Overlap 20 to 60 ms, a flick and then any", 20, 60, atLeast(BOTH_WHOLE, 80.0),
+            ), { flick() to any() },
             inTurns("Overlap 20 to 60 ms, two flicks", 20, 60, atMost(MORE_DROPS, 0.5)) { flick() to flick() },
             inTurns("Overlap 20 to 60 ms, a tap and then any", 20, 60, atLeast(BOTH_WHOLE, 85.0)) { tap() to any() },
             inTurns("Overlap 60 to 100 ms, any two", 60, 100, atLeast(BOTH_WHOLE, 70.0)) { any() to any() },

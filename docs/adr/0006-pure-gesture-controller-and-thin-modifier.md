@@ -77,6 +77,9 @@ Simulation of curved, minimum-jerk swipes (4000 per column, cell 34 dp), from is
 
 All rows but the first use 0.75 for downward swipes.
 
+The tables of this record come from probes that were not kept. `TouchSimulationTest` plays the same kinds
+of movement and writes today's figures (#247).
+
 ## Slide, then drop (#157)
 
 A sideways drag may turn down into a drop without lifting. The **pivot** is the point of the latest

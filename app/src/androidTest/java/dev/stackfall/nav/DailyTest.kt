@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -27,6 +28,7 @@ import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
 import dev.stackfall.feedback.GameFeedback
+import dev.stackfall.game.HUD_TIME_TAG
 import dev.stackfall.game.GameViewModel
 import dev.stackfall.isPlayfieldShown
 import dev.stackfall.ui.scores.SCORE_ROW_TAG
@@ -112,6 +114,9 @@ class DailyTest {
     fun theDayOfTheMenuIsPlayedAndPlayAgainAfterMidnightReplaysIt() {
         playDaily()
         assertPlaysTheOrderOfTheDay(Routes.GAME)
+        // The HUD of a Marathon: the level, and no time.
+        assertEquals(1, count("LEVEL"))
+        composeRule.onNodeWithTag(HUD_TIME_TAG).assertDoesNotExist()
         dropToGameOver(Routes.GAME)
         val score = snapshot(Routes.GAME).score
         awaitText("New best today!")
@@ -178,6 +183,7 @@ class DailyTest {
 
         composeRule.onNodeWithText("High scores").performClick()
         awaitRoute(Routes.SCORES)
+        listOf("Marathon", "Sprint", "Daily").forEach { assertEquals("tab $it", 1, count(it)) }
         composeRule.onNodeWithText("Daily").performClick()
         await("the daily row") { composeRule.onAllNodesWithTag(SCORE_ROW_TAG).fetchSemanticsNodes().size == 1 }
         assertEquals(1, count("2026-12-29"))

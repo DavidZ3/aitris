@@ -39,8 +39,9 @@ internal const val MODE_PICKER_TAG = "modePicker"
 /** The modes a player can choose, top to bottom, with their button labels. */
 private val MODES = listOf(
     GameMode.MARATHON to "Marathon",
-    GameMode.ZEN to "Zen",
+    GameMode.SPRINT to "Sprint 40",
     GameMode.DAILY to "Daily challenge",
+    GameMode.ZEN to "Zen",
 )
 
 private val BUTTON_WIDTH = 240.dp

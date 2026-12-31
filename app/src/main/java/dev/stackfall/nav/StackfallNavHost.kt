@@ -108,6 +108,7 @@ fun StackfallNavHost(
             ScoresScreen(
                 onBack = entry.whenResumed { navController.popBackStack() },
                 store = graph.highScores,
+                sprintTimes = graph.sprintTimes,
                 daily = graph.dailyScores,
             )
         }

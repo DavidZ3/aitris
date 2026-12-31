@@ -23,10 +23,10 @@
 - **Zen:** no speeding up and no game over. If the stack gets too high, the board empties and you carry on.
 
 <p align="center">
-  <img src="docs/images/menu.png" width="165" alt="The menu with Continue, Play, High scores, Statistics and Settings">
-  <img src="docs/images/modes.png" width="165" alt="The mode picker with Marathon, Sprint 40, Daily challenge and Zen">
-  <img src="docs/images/sprint.png" width="165" alt="A Sprint in progress, with the running time at the top">
-  <img src="docs/images/statistics.png" width="165" alt="The statistics screen with games played, lines, pieces and play time">
+  <img src="docs/images/menu.png" width="144" alt="The menu with Continue, Play, High scores, Statistics and Settings">
+  <img src="docs/images/modes.png" width="144" alt="The mode picker with Marathon, Sprint 40, Daily challenge and Zen">
+  <img src="docs/images/sprint.png" width="144" alt="A Sprint in progress, with the running time at the top">
+  <img src="docs/images/statistics.png" width="144" alt="The statistics screen with games played, lines, pieces and play time">
 </p>
 
 And besides that:

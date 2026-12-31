@@ -150,7 +150,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             Input.MoveLeftReleased -> autoShift.release(Direction.LEFT)
             Input.MoveRightReleased -> autoShift.release(Direction.RIGHT)
             Input.SoftDropPressed -> setSoftDrop(held = true)
-            Input.SoftDropReleased -> setSoftDrop(held = false)
+            Input.SoftDropReleased -> if (softDropHeld) setSoftDrop(held = false)
             Input.RotateCw -> rotateActive(clockwise = true)
             Input.RotateCcw -> rotateActive(clockwise = false)
             Input.HardDrop -> hardDrop()
@@ -265,6 +265,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
 
     /**
      * Locks the active piece, clears full rows, scores, and spawns the next piece (ENGINE.md 14.4). A
+     * soft drop ends with its piece: the next one falls at normal speed until soft drop is pressed again. A
      * lock that reaches the Sprint goal ends the game instead, even if it would also top out. A Zen lock-out
      * clears the board, with the locked piece on it, and no line is cleared or scored.
      */
@@ -272,6 +273,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         val piece = piece()
         val tSpin = TSpinDetector.detect(board, piece, lastActionWasRotation, lastKickIndex)
         board = board.lock(piece)
+        softDropHeld = false
         events += GameEvent.PieceLocked(piece.type, piece.cells())
         stats = stats.copy(pieces = stats.pieces + 1)
         val rows = board.fullRows()

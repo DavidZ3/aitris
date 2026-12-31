@@ -215,15 +215,62 @@ class GameInputTest {
     }
 
     @Test
-    fun softDropIsNotCarriedOverToTheSpawnedPiece() {
+    fun softDropEndsWhenAHardDropLocksItsPiece() {
         val game = startedGame()
-        // Soft drop stays held across the hard drop. The new O spawns at (4, 18), where the
-        // spawn clears only the gravity accumulator, so it still falls 1 row in 50 ms at soft drop speed.
         val dropped = game.tick(0, listOf(Input.SoftDropPressed, Input.HardDrop))
         assertEquals(38L, dropped.snapshot.score)
-        val result = game.tick(50)
+        assertOFallsFromTheSpawnAtNormalSpeed(game, score = 38)
+    }
+
+    @Test
+    fun softDropEndsWhenItsPieceLocksByItself() {
+        val game = startedGame()
+        lockWithSoftDrop(game)
+        assertOFallsFromTheSpawnAtNormalSpeed(game, score = 19)
+    }
+
+    @Test
+    fun softDropEndsAtTheLockAlsoInTheMiddleOfATick() {
+        // The I locks after 1449 ms. The 1000 ms left in this tick are one row of normal gravity for the O.
+        val result = startedGame().tick(2449, listOf(Input.SoftDropPressed))
         assertEquals(ActivePiece(PieceType.O, Rotation.SPAWN, 4, 17), result.snapshot.active)
-        assertEquals(39L, result.snapshot.score)
+        assertEquals(19L, result.snapshot.score)
+    }
+
+    @Test
+    fun aReleaseAfterTheLockDoesNotDelayTheNextPiece() {
+        val game = startedGame()
+        lockWithSoftDrop(game)
+        game.tick(600)
+        game.tick(0, listOf(Input.SoftDropReleased))
+        assertEquals(18, game.tick(399).snapshot.active?.y)
+        assertEquals(17, game.tick(1).snapshot.active?.y)
+    }
+
+    @Test
+    fun aNewPressAfterTheLockSoftDropsTheNextPiece() {
+        val game = startedGame()
+        lockWithSoftDrop(game)
+        game.tick(0, listOf(Input.SoftDropReleased, Input.SoftDropPressed))
+        val result = game.tick(100)
+        assertEquals(ActivePiece(PieceType.O, Rotation.SPAWN, 4, 16), result.snapshot.active)
+        assertEquals(21L, result.snapshot.score)
+    }
+
+    @Test
+    fun softDropStaysHeldWhenHoldBringsAnotherPiece() {
+        // Only a lock ends a soft drop (ENGINE.md 14.3).
+        val game = startedGame()
+        game.tick(0, listOf(Input.SoftDropPressed, Input.Hold))
+        assertEquals(ActivePiece(PieceType.O, Rotation.SPAWN, 4, 17), game.tick(50).snapshot.active)
+    }
+
+    @Test
+    fun aHeldMoveIsKeptAcrossALock() {
+        // Unlike soft drop. The O goes to the wall once the 170 ms and then the 50 ms repeats are over.
+        val game = startedGame()
+        game.tick(0, listOf(Input.MoveLeftPressed, Input.HardDrop))
+        assertTrue(checkNotNull(game.tick(500).snapshot.active).x < 4)
     }
 
     @Test
@@ -707,6 +754,22 @@ class GameInputTest {
         val result = game.tick(1000)
         assertEquals(ActivePiece(PieceType.I, Rotation.SPAWN, 2, 16), result.snapshot.active)
         assertEquals(0L, result.snapshot.score)
+    }
+
+    /** Soft drops the first I of a seed-42 game: 19 rows of 50 ms, then the lock delay (ENGINE.md 14.5). */
+    private fun lockWithSoftDrop(game: Game) {
+        val before = game.tick(1448, listOf(Input.SoftDropPressed))
+        assertTrue(before.events.none { it is GameEvent.PieceLocked })
+        val locking = game.tick(1)
+        assertTrue(locking.events.any { it is GameEvent.PieceLocked })
+        assertEquals(19L, locking.snapshot.score)
+    }
+
+    private fun assertOFallsFromTheSpawnAtNormalSpeed(game: Game, score: Long) {
+        assertEquals(ActivePiece(PieceType.O, Rotation.SPAWN, 4, 18), game.tick(999).snapshot.active)
+        val row = game.tick(1).snapshot
+        assertEquals(ActivePiece(PieceType.O, Rotation.SPAWN, 4, 17), row.active)
+        assertEquals(score, row.score)
     }
 
     /** Rows 0..3 are full except column 0, which a vertical I fills (ENGINE.md 3 LEFT shape). */

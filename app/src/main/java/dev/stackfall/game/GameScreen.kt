@@ -174,7 +174,12 @@ fun GameScreen(
                     .then(if (status == GameStatus.PLAYING) Modifier.systemGestureExclusion() else Modifier)
                     .then(
                         if (boardTakesTouches) {
-                            Modifier.gameGestures({ cellPx }, viewModel::onInput, settings.swipeSensitivity)
+                            Modifier.gameGestures(
+                                cellWidthPx = { cellPx },
+                                onInput = viewModel::onTouchInput,
+                                sensitivity = settings.swipeSensitivity,
+                                onTouchStart = viewModel::onTouchStart,
+                            )
                         } else {
                             Modifier
                         },

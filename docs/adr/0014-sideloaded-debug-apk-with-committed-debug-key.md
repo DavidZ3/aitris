@@ -11,12 +11,12 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
 
 ## Decision
 
-- CI (`.github/workflows/ci.yml`) builds `assembleDebug` on every push to `main`, uploads
-  `app-debug.apk` as the `aitris-debug-apk` artifact (30 days), and a separate `release` job (the
-  only one with `contents: write`) publishes the APK as `aitris.apk` in a release of its own
-  (tag `build-<run number>`), marked as the latest release. (Changed by #237: it used to replace one rolling
-  `latest` prerelease, which left no download at all when GitHub failed between the delete and the create.)
-- Debug builds are signed with `app/debug.keystore`, committed to the repo (standard debug
+- CI (`.github/workflows/ci.yml`) builds the APK on every push to `main` (a debug build until 0021) and keeps it
+  as an artifact for 30 days. A separate `release` job, the only one with `contents: write`, publishes it as
+  `aitris.apk` in a release of its own (tag `build-<run number>`), marked as the latest release
+  (`tools/publish_release.sh`). Until #237 it replaced one rolling `latest` prerelease, which left no download at all
+  when GitHub failed between the delete and the create. The newest three builds are kept.
+- Both build types are signed with `app/debug.keystore`, committed to the repo (standard debug
   passwords in `app/build.gradle.kts`, re-included by `!app/debug.keystore` in `.gitignore`), so
   every CI and local build has the same certificate and installs over the previous one.
 - The owner installs from the Releases page on the phone (README.md "Install on your phone").
@@ -49,4 +49,8 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
   replaces it with a non-debuggable release APK signed with the same key (#226); the key and the
   releases stay as described here.
 - `versionCode` stays 1, so the phone cannot show which commit is installed; #143 proposes a build SHA
-  and a run-number version code.
+  and a run-number version code. With a rising version code Android refuses to go back to one of the older
+  builds that are kept, unless the app is uninstalled, which erases its data. The run number in `versionName`
+  alone shows the build and keeps the way back.
+- The run number orders the builds. Renaming `ci.yml` restarts it, and then nothing is published until it has
+  passed the newest release, with a green job.

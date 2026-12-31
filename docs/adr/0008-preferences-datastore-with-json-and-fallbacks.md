@@ -6,11 +6,12 @@ References: APP.md section 10, #104, #105, #106.
 
 Implementation: the repositories exist and are tested. The high score
 table is written and read (#34, #35), the settings are written and take effect in the game (#187,
-#36), and a paused game is saved and continued (#57).
+#36), and a paused game is saved and continued (#57). Sprint times (#49), statistics (#53) and daily scores (#160)
+are written and read through `JsonPreference`.
 
 ## Context
 
-The app stores a handful of settings, a top-10 score table and at most one saved game. A sideloaded
+The app stores a handful of settings, a few short tables of results, totals, and at most one saved game. A sideloaded
 build is updated in place many times; a bad or old stored value must never crash the game.
 
 ## Decision
@@ -45,12 +46,13 @@ build is updated in place many times; a bad or old stored value must never crash
   `TemporaryFolder`); two stores on one file in one test can race, which made a test flaky until #133.
 - The JSON layout is an on-disk schema without a version number. Golden tests pin its keys (#137), and
   new fields get defaults so old saves still decode, as the T-spin fields do (#48). ENGINE.md
-  section 15 has that rule (#140).
+  section 15 has that rule for the saved game (#140). It holds for the tables too: a list with one entry that
+  does not decode reads as empty, and the next result replaces it.
 - `Game.restore` rejects inconsistent saves (#137), so a damaged save reads as "no saved game" and does
   not crash later.
-- The "wrong type falls back" rule is implemented three ways (lookup by key name in
+- The "wrong type falls back" rule is written once in `JsonPreference` for the newer keys, and three more times
+  in the older repositories (lookup by key name in
   `HighScoreRepository`, `as?` casts in `SettingsRepository`, a caught `ClassCastException` in
   `SavedGameRepository`); unify when next touched.
-- `allowBackup="false"`, so data does not survive an uninstall.
-- A game over writes the score and then removes the saved game, in two edits. A process that dies
-  between them leaves the finished game to be continued and recorded again, but never loses the score.
+- `allowBackup="false"`, so data does not survive an uninstall or a new phone. #227 asks whether that should stay.
+- What a finished game writes, and in which order, is in ADR 0018.

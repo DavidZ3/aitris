@@ -30,7 +30,7 @@ inputs: `tick(dtMs, inputs)` and `GameConfig.seed`. ENGINE.md section 1 forbids 
 
 ## Consequences
 
-- The engine suite (`engine/src/test`, 440 tests at `fa01021`) runs on the JVM in seconds,
+- The engine suite (`engine/src/test`, 449 tests at `045011f`) runs on the JVM in seconds,
   with golden values from the spec, text fixtures (`Board.fromText`) and replay tests
   (`replayIsDeterministic`; `GameInputTest.characterizationReplayIsStable` guards one recorded script
   against behaviour changes).
@@ -40,4 +40,5 @@ inputs: `tick(dtMs, inputs)` and `GameConfig.seed`. ENGINE.md section 1 forbids 
 - The app has to supply the nondeterminism (seed from `System.nanoTime()` in `GameViewModel`) and
   translate engine types for persistence (DTOs in `data/SavedGameRepository.kt`), since engine
   types carry no serialization annotations.
-- Every new piece of mutable `Game` state must also be saved, as the T-spin fields were (#48); ENGINE.md section 15 has the checklist (#140).
+- Every new piece of mutable `Game` state must also be saved, as the T-spin fields were (#48); ENGINE.md section
+  15 has the checklist (#140).

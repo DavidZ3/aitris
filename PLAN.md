@@ -86,7 +86,7 @@ Key design decisions:
 - Scoring: 100 / 300 / 500 / 800 x level for 1-4 lines, plus drop points, combo bonus,
   back-to-back bonus for consecutive 4-line clears.
 - Game over when a new piece cannot spawn.
-- Mode: Marathon (endless). Pause and auto-pause when the app is backgrounded.
+- Modes: Marathon (endless), Sprint, Daily challenge and Zen (see Milestones). Pause and auto-pause when the app is backgrounded.
 
 ## Controls
 
@@ -96,7 +96,7 @@ Gestures only (owner decision, issue #27; there are no on-screen buttons and no 
 - Tap: rotate clockwise (tap left third of the screen: counter-clockwise).
 - Swipe down and hold: slow (soft) drop until the lift. Quick swipe down: hard drop.
 - Swipe up: hold.
-- Planned: slide sideways then drop without lifting (#157), and a swipe sensitivity setting (#158).
+- Slide sideways, then drop without lifting (#157). The swipe sensitivity can be set to low, normal or high (#158).
 - Haptic tick on lock and line clear (toggleable).
 
 ## How the work is organized
@@ -139,7 +139,7 @@ source of truth for what is left; this table is the summary.
 | M5 | Polish | Sound effects, music, app icon, splash; portrait only (no tablet or landscape layout), dark palette only (no light theme, no accessibility pass) |
 | M6 | Release | Sideloaded debug APK from the rolling "Latest build" prerelease (#122, #124, #125). No Play Store release and no signed release build (dropped) |
 
-Stretch goals after v1 (kept): T-spin detection and scoring (#48), Sprint (#49, 40 lines, timed) and Zen
+Stretch goals after v1, all built: T-spin detection and scoring (#48), Sprint (#49, 40 lines, timed) and Zen
 (#50) modes, statistics screen (#53), daily challenge (#160). Dropped: replays, controller support (see Dropped below).
 
 ## Risks and how we handle them
@@ -148,7 +148,7 @@ Stretch goals after v1 (kept): T-spin detection and scoring (#48), Sprint (#49, 
   Mitigation: engine-owned timing, frame-synced loop, test on a real
   phone early (end of M2).
 - **Gesture ambiguity** (tap vs. drag vs. flick). Mitigation: explicit thresholds in
-  one `GestureController`, unit-tested with synthetic touch sequences, plus a planned swipe sensitivity setting (#158).
+  one `GestureController`, unit-tested with synthetic touch sequences, plus a swipe sensitivity setting (#158).
 - **Frame drops from Compose recomposition.** Mitigation: draw the well in a single
   `Canvas` reading the snapshot inside the draw phase, so only drawing reruns each frame.
 - **Trademark trouble if it is ever published.** Mitigation: the identity rules above (this is a personal build, so the risk is low).
@@ -169,7 +169,7 @@ Owner decisions for a personal build. These are not coming back unless the owner
 - #46 signed APKs on GitHub Releases, #56 upload keystore, #47 Play Store release, #96 R8 minified build check. Distribution is the sideloaded debug APK from the rolling "Latest build" prerelease (#125, shared debug key from #124).
 - #51 replays, #52 keyboard and game controller support, #4 first-run checkpoint.
 
-The stretch roadmap that is kept, one issue at a time after v1: #48 T-spins, #49 Sprint, #50 Zen, #53 lifetime statistics, #160 daily challenge.
+The stretch roadmap that was kept, now built: #48 T-spins, #49 Sprint, #50 Zen, #53 lifetime statistics, #160 daily challenge.
 
 Added by the owner on 27 December 2026: #156 responsive swipes (top priority), #157 slide then drop, #158 swipe sensitivity, #159 resume countdown, #160 daily challenge.
 

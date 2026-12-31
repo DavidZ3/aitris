@@ -14,10 +14,11 @@ must survive rotation and must stop when the game is not visible.
 
 - The engine simulates in steps of exactly 1 ms: `Game.tick(dtMs, inputs)` applies the inputs, then
   runs `dtMs` steps of auto-shift, gravity and lock delay (`Game.step()`).
-- `GameViewModel` owns the `Game`. `runFrameLoop()` is `while (true) withFrameNanos { advanceFrame(it) }`,
-  launched from `GameScreen` by `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }`.
+- `GameViewModel` owns the `Game`. `runFrameLoop()` calls `withFrameNanos { advanceFrame(it) }` in a loop
+  while the game is PLAYING, and asks for no frames otherwise (#217, ADR 0016). It is launched from `GameScreen`
+  by `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }`.
 - `advanceFrame` converts the frame delta to whole milliseconds, carries the remainder in
-  `remainderNanos`, clamps one frame to `MAX_FRAME_MS = 100`, and resets `lastNanos` on each new loop.
+  `remainderNanos`, clamps one frame to `MAX_FRAME_MS = 100`, and resets `lastNanos` whenever the loop starts again.
 - Inputs from gestures are queued in `pending` and applied at the start of the next frame's tick.
 
 ## Alternatives considered
@@ -38,10 +39,10 @@ must survive rotation and must stop when the game is not visible.
 - The loop stops when the composable leaves or the window stops producing frames; time does not
   advance in the background (the game screen also pauses explicitly on ON_PAUSE and ON_STOP).
 - Up to 1000 engine steps per second run on the main thread. APP.md section 2 judges this cheap; it
-  has not been profiled on the phone.
+  has not been profiled on the phone, which also runs a debuggable build (#226).
 - Inputs are quantized to frame boundaries: an input is applied at the start of a frame's simulated
   interval, so its effective time can differ from the touch by up to one frame (about 8 to 17 ms).
   Accepted: feel is tuned on the phone (#29).
-- Compose is never idle while the game shows, so instrumented tests must drive a manual clock
+- Compose is never idle while the game is PLAYING, so instrumented tests must drive a manual clock
   (APP.md section 12, ADR 0013). `advanceFrame` is `internal` so JVM tests pass exact frame times
   (`GameViewModelTest`).

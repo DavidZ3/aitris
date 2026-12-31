@@ -94,8 +94,11 @@ class GameScreenFeedbackTest {
 
     @Test
     fun applyIsNotRepeatedWhileTheSettingsStayTheSame() {
-        // Every frame of a running game recomposes the screen.
-        repeat(MANY_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
+        // A change of the status recomposes the screen; falling alone does not.
+        onMain { viewModel.pause() }
+        advanceFrames()
+        onMain { viewModel.resume() }
+        advanceFrames()
         // An equal copy is no change.
         onMain { settings = FIRST_SETTINGS.copy() }
         advanceFrames()
@@ -314,7 +317,6 @@ class GameScreenFeedbackTest {
     private companion object {
         const val FRAMES = 3
         const val MAX_DROPS = 40
-        const val MANY_FRAMES = 30
 
         /** Not the default, so a screen that applies the default instead is noticed. */
         val FIRST_SETTINGS = GameSettings(haptics = false, sound = false)

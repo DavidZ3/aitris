@@ -74,18 +74,29 @@ Exact behavior (`lastNanos = -1L` and `remainderNanos = 0L` are private fields; 
 does not reset them):
 
 ```kotlin
-suspend fun runFrameLoop() {
-    lastNanos = -1L                       // a fresh loop (screen re-entered) must not see a huge gap
-    while (true) withFrameNanos { advanceFrame(it) }
+suspend fun runFrameLoop() {             // frames are requested only while PLAYING
+    state.map { it.status == PLAYING }.distinctUntilChanged().collectLatest { playing ->
+        if (!playing) return@collectLatest
+        lastNanos = -1L                   // the time spent stopped must not reach the engine
+        while (true) withFrameNanos { advanceFrame(it) }   // cancelled when `playing` changes
+    }
 }
 
 internal fun advanceFrame(frameTimeNanos: Long) {
-    if (lastNanos < 0) { lastNanos = frameTimeNanos; return }
+    if (lastNanos < 0) {                  // first frame: set the clock; queued inputs do not wait
+        lastNanos = frameTimeNanos
+        if (pending.isNotEmpty()) tick(0)
+        return
+    }
     val total = frameTimeNanos - lastNanos + remainderNanos
     lastNanos = frameTimeNanos
     var dtMs = total / 1_000_000
     remainderNanos = total % 1_000_000
     if (dtMs > MAX_FRAME_MS) { dtMs = MAX_FRAME_MS; remainderNanos = 0 }   // MAX_FRAME_MS = 100L
+    tick(dtMs)
+}
+
+private fun tick(dtMs: Long) {
     val inputs = pending.toList(); pending.clear()
     val result = game.tick(dtMs, inputs)
     result.events.forEach { _events.tryEmit(it) }
@@ -136,9 +147,19 @@ screen leaves composition the loop is cancelled and simulated time stops.
 ## 4. Rendering rules
 
 - The well is drawn by one composable, `Playfield`, using a single `Canvas`.
-- **Read game state only inside the draw lambda** so new frames redraw without
+- **Read game state only inside the draw lambda** so that a change redraws without
   recomposing: `Playfield(snapshot: () -> GameSnapshot, ...)`, and in the caller
-  `val snapshot by viewModel.state.collectAsStateWithLifecycle()` then pass `{ snapshot }`.
+  `val snapshot = viewModel.state.collectAsStateWithLifecycle()` (no `by`) then pass `{ snapshot.value }`.
+- **Battery (standing rule):** while the game stands still or a screen is idle, nothing may run or
+  draw per frame. The frame loop while PLAYING is allowed; drawing without a visible change is not.
+  Whatever adds a per-frame loop or a timer says when it stops: the frame loop stops with the game
+  (section 3), and the flash ends after 250 ms.
+- The well draws only its `WellState` (board, active piece, ghost), which `Playfield` takes from the
+  snapshot through `derivedStateOf`, so a frame that changes only `elapsedMs` draws nothing.
+- **Rule for every screen:** a value that changes every frame is read while drawing or in the
+  smallest composable that shows it. A screen reads what it needs from the snapshot through
+  `derivedStateOf` (the status, and `TopBarState` for the top bar), so a falling piece does not
+  recompose it.
 - Geometry: `cell = size.width / 10f`. The Canvas has aspect ratio 1:2 (10 x 20 cells).
   Board row `y` (0..19) is drawn at screen row `19 - y`, so its top edge is
   `(19 - y) * cell`. Cells with `y >= 20` are never drawn.
@@ -651,7 +672,7 @@ if a game is saved. This holds for both game routes, whether the game was paused
   `createAndroidComposeRule<ComponentActivity>()` with a controller it owns. A test that needs the
   ViewModel also starts the game with `startGameFromMenu()` and reads it with
   `ViewModelProvider(navController.getBackStackEntry(Routes.GAME))`.
-- The game screen's frame loop requests a frame forever, so Compose never becomes idle while it
+- The game screen's frame loop requests frames for as long as the game is PLAYING, so Compose does not become idle while it
   runs. Every instrumented test that shows `GameScreen` must set
   `composeRule.mainClock.autoAdvance = false` first, then drive time explicitly with
   `composeRule.mainClock.advanceTimeByFrame()` / `advanceTimeBy(ms)` before asserting. Never

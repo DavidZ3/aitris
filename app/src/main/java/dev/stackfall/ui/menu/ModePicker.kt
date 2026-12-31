@@ -43,8 +43,8 @@ private val MODES = listOf(
 private val BUTTON_WIDTH = 240.dp
 
 /**
- * Covers the menu and asks for the mode of a new game: one button per mode, then "Back". Touches
- * beside the buttons stop here. The content scrolls when it does not fit. See APP.md section 11.
+ * Covers the menu and asks for the mode of a new game: one button per mode, then "Back". The cover is
+ * opaque, so nothing of the menu shows, and touches beside the buttons stop here. The content scrolls when it does not fit. See APP.md section 11.
  *
  * The buttons lie where "Play" was, so a press that begins before the double tap timeout has passed
  * since the picker appeared never clicks, also when it ends later: the second tap of a double tap on
@@ -59,7 +59,7 @@ internal fun ModePicker(onMode: (GameMode) -> Unit, onBack: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(DuskPalette.background.copy(alpha = 0.85f))
+            .background(DuskPalette.background)
             .pointerInput(takesPresses) { dropEarlyPresses(takesPresses) }
             .testTag(MODE_PICKER_TAG),
         contentAlignment = Alignment.Center,

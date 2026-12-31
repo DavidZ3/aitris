@@ -396,7 +396,9 @@ Notes:
 - The phone gets the `release` build type (ADR 0021): not debuggable, no R8, signed like the debug build.
   CI checks it with `tools/check_phone_apk.sh`. On a push to `main` the `build` job uploads
   `app-release.apk` as the `aitris-apk` artifact (30 days), and a separate `release` job (the only
-  job with `contents: write`) deletes and recreates the `latest` prerelease with it as `aitris.apk`.
+  job with `contents: write`) runs `tools/publish_release.sh`: it uploads `aitris.apk` to a draft release with the tag
+  `build-<run number>` and publishes that as the latest release, so nothing that works is touched before the new
+  download is public. It then keeps the newest three builds (tested by `tools/test_publish_release.sh`).
 - Both build types are signed with the committed `app/debug.keystore` (standard `android` passwords,
   `.gitignore` re-includes it with `!app/debug.keystore`), so every CI and local build has the same
   certificate and installs over the previous one (ADR 0014).

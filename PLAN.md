@@ -137,7 +137,7 @@ source of truth for what is left; this table is the summary.
 | M3 | Feel | Gesture controls, line-clear animation, haptics |
 | M4 | Game shell | Main menu, pause/resume, game over screen, high scores, settings (haptics, sound, music, ghost on/off; no controls section) |
 | M5 | Polish | Sound effects, music, app icon, splash; portrait only (no tablet or landscape layout), dark palette only (no light theme, no accessibility pass) |
-| M6 | Release | Sideloaded release APK (not debuggable, ADR 0021) from the rolling "Latest build" prerelease (#122, #124, #125, #226). No Play Store release, no private upload key and no R8 (dropped) |
+| M6 | Release | Sideloaded release APK (not debuggable, ADR 0021) from the latest GitHub release (#122, #124, #125, #226, #237). No Play Store release, no private upload key and no R8 (dropped) |
 
 Stretch goals after v1, all built: T-spin detection and scoring (#48), Sprint (#49, 40 lines, timed) and Zen
 (#50) modes, statistics screen (#53), daily challenge (#160). Dropped: replays, controller support (see Dropped below).
@@ -166,7 +166,7 @@ Tracked as `decision` issues:
 Owner decisions for a personal build. These are not coming back unless the owner reopens them:
 
 - #40 Paper (light) theme and theme setting, #43 accessibility pass.
-- #46 signed APKs on GitHub Releases, #56 upload keystore, #47 Play Store release, #96 R8 minified build check. Distribution is the sideloaded APK from the rolling "Latest build" prerelease (#125, shared debug key from #124), since #226 the non-debuggable release build (ADR 0021).
+- #46 signed APKs on GitHub Releases, #56 upload keystore, #47 Play Store release, #96 R8 minified build check. Distribution is the sideloaded APK from the latest GitHub release (#125, shared debug key from #124, #237), since #226 the non-debuggable release build (ADR 0021).
 - #51 replays, #52 keyboard and game controller support, #4 first-run checkpoint.
 
 The stretch roadmap that was kept, now built: #48 T-spins, #49 Sprint, #50 Zen, #53 lifetime statistics, #160 daily challenge.

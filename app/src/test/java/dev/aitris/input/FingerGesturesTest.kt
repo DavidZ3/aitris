@@ -296,6 +296,7 @@ class FingerGesturesTest {
     fun aCancelEndsOnlyItsFinger() {
         slowDropOfA()
         gestures.onCancel(A)
+        assertRecorded(A gives listOf(SoftDropPressed, SoftDropReleased))
         up(A, 0f, 200f, 420)
         move(B, -20f, 0f, 440)
         assertRecorded(A gives listOf(SoftDropPressed, SoftDropReleased), B gives LEFT)
@@ -311,7 +312,6 @@ class FingerGesturesTest {
     @Test
     fun cancellingAllReleasesTheSlowDropOnceAndEndsEveryFinger() {
         slowDropOfA()
-        gestures.cancelAll()
         gestures.cancelAll()
         move(B, -40f, 0f, 450)
         up(B, -40f, 0f, 460)

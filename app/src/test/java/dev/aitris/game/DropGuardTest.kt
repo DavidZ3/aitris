@@ -271,6 +271,15 @@ class DropGuardTest {
     }
 
     @Test
+    fun twoFingersThatGoDownAfterTheLockAreBothNew() {
+        guard.onEvents(autoLock, nowMs = 1000)
+        touch()
+        touch(SECOND)
+        assertTrue(accepts(Input.HardDrop))
+        assertTrue(accepts(Input.HardDrop, finger = SECOND))
+    }
+
+    @Test
     fun aLockMakesEveryFingerThatIsDownOld() {
         touch()
         touch(SECOND)

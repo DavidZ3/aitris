@@ -429,8 +429,8 @@ class GestureModifierTest {
     }
 
     private fun setBox() {
-        val first: (Input) -> Unit = { recorded += it }
-        val second: (Input) -> Unit = { recordedByReplacement += it }
+        val first: (Long, Input) -> Unit = { _, input -> recorded += input }
+        val second: (Long, Input) -> Unit = { _, input -> recordedByReplacement += input }
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Box(Modifier.offset { parentOffset }.fillMaxSize()) {

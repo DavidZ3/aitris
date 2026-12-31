@@ -58,7 +58,11 @@ class MenuScreenTest {
             composeRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
                 .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
             assertEquals("lines of $label", 1, layouts.first().lineCount)
-            assertTrue("$label is cut off", !layouts.first().hasVisualOverflow)
+            // Not hasVisualOverflow: it is also true for a text that is narrower than its width limit.
+            val layout = layouts.first()
+            assertTrue("$label is cut off", !layout.didOverflowHeight && layout.getLineRight(0) <= layout.size.width + 1f)
+            val node = composeRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+            assertEquals("$label is clipped", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
             val own = bounds(label)
             assertTrue("$label leaves the screen", own.top >= screen.top && own.bottom <= screen.bottom)
         }

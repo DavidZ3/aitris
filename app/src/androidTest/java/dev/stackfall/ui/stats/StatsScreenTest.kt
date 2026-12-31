@@ -82,6 +82,15 @@ class StatsScreenTest {
         return layouts.first()
     }
 
+    private fun right(node: SemanticsNode): Float = node.positionInRoot.x + node.size.width
+
+    /**
+     * Every line ends inside the text and none is cut off below. Not hasVisualOverflow: it is also true
+     * for a text that is narrower than its width limit.
+     */
+    private fun fits(layout: TextLayoutResult): Boolean =
+        !layout.didOverflowHeight && (0 until layout.lineCount).all { layout.getLineRight(it) <= layout.size.width + 1f }
+
     private fun show(store: StatsStore, onBack: () -> Unit = {}) {
         composeRule.setContent { StatsScreen(onBack = onBack, store = store) }
     }
@@ -162,10 +171,11 @@ class StatsScreenTest {
         val screenRight = composeRule.onAllNodesWithTag(STATS_ROW_TAG).fetchSemanticsNodes()[0].boundsInRoot.right
         for ((label, value) in rows) {
             assertEquals("lines of $value", 1, layoutOf(value).lineCount)
-            assertTrue("$value is cut off", !layoutOf(value).hasVisualOverflow)
-            assertTrue("$label is cut off", !layoutOf(label).hasVisualOverflow)
-            assertTrue("$label runs into $value", node(label).boundsInRoot.right <= node(value).boundsInRoot.left)
-            assertEquals("right edge of $value", screenRight, node(value).boundsInRoot.right, 1f)
+            assertTrue("$value is cut off", fits(layoutOf(value)))
+            assertTrue("$label is cut off", fits(layoutOf(label)))
+            // Positions and sizes, not bounds: those of a row scrolled out of view are empty.
+            assertTrue("$label runs into $value", right(node(label)) <= node(value).positionInRoot.x + 0.5f)
+            assertEquals("right edge of $value", screenRight, right(node(value)), 1f)
             // A label may wrap, but only between words.
             val layout = layoutOf(label)
             for (line in 0 until layout.lineCount - 1) {

@@ -17,9 +17,9 @@
 
 ## Four ways to play
 
-- **Marathon:** the classic. The game gets faster every ten lines, and you play until the stack reaches the top.
+- **Marathon:** the classic. The pieces fall faster as you clear lines, and you play until the stack reaches the top.
 - **Sprint 40:** clear 40 lines as fast as you can, against the clock.
-- **Daily challenge:** everybody gets the same pieces in the same order for the day. Try as often as you like, your best score counts.
+- **Daily challenge:** everybody gets the same pieces in the same order for the day. Try as often as you like: your best score counts.
 - **Zen:** no speeding up and no game over. If the stack gets too high, the board empties and you carry on.
 
 <p align="center">
@@ -31,10 +31,10 @@
 
 And besides that:
 
-- **Made for your thumb.** There are no buttons on the board. Swipe and tap anywhere below the top bar, and set how far a swipe has to be: low, normal or high.
+- **Made for your thumb.** There are no buttons on the board. Swipe and tap anywhere below the top bar, and set the swipe sensitivity: low, normal or high.
 - **See what is coming.** The next three pieces, a piece to keep for later, and an outline where the falling piece will land.
 - **Stop any time.** A paused game waits for you in the menu, also after you close the app.
-- **Your numbers.** High scores, best Sprint times, a best score for each day, and statistics over all your games.
+- **Your numbers.** High scores, best Sprint times, a best score for each day, and statistics over the games you finish.
 - **Sound, music and vibration,** each with its own switch. If you are listening to something else, the game's music stays quiet.
 - **Easy on the battery.** Nothing is redrawn while nothing on the screen changes.
 - **No ads, no account, no internet.** The app cannot go online at all. Everything stays on your phone.

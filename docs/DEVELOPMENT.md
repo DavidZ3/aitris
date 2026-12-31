@@ -23,6 +23,8 @@ Useful tasks: `:engine:test`, `:app:testDebugUnitTest`, `test`, `lint`, `assembl
 
 ### Running on the emulator
 
+Agents working in this repository follow [AGENTS.md, section 4](../AGENTS.md#4-emulator) instead: they share two emulators and never start one themselves.
+
 The instrumented tests and the UI checks need an emulator (AVD) named exactly `Pixel_8_API_36`. Create it in Android Studio's Device Manager: device **Pixel 8**, system image **API 36** (the Google Play x86_64 image).
 
 The Git Bash and PowerShell blocks run the same steps in the same order.

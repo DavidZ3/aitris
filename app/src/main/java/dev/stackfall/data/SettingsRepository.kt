@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import dev.stackfall.input.SwipeSensitivity
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -14,6 +16,7 @@ private val HAPTICS_KEY = booleanPreferencesKey("haptics")
 private val SOUND_KEY = booleanPreferencesKey("sound")
 private val MUSIC_KEY = booleanPreferencesKey("music")
 private val GHOST_KEY = booleanPreferencesKey("ghost")
+private val SWIPE_SENSITIVITY_KEY = stringPreferencesKey("swipe_sensitivity")
 
 /** Reads and writes [GameSettings] in a Preferences DataStore. */
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -43,6 +46,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setGhost(value: Boolean) {
         dataStore.edit { it[GHOST_KEY] = value }
     }
+
+    suspend fun setSwipeSensitivity(value: SwipeSensitivity) {
+        dataStore.edit { it[SWIPE_SENSITIVITY_KEY] = value.name }
+    }
 }
 
 /**
@@ -57,9 +64,16 @@ internal fun Preferences.toGameSettings(): GameSettings {
         sound = booleanOr(SOUND_KEY, defaults.sound),
         music = booleanOr(MUSIC_KEY, defaults.music),
         ghost = booleanOr(GHOST_KEY, defaults.ghost),
+        swipeSensitivity = swipeSensitivityOr(defaults.swipeSensitivity),
     )
 }
 
 /** The value stored under [key] if it is a Boolean, otherwise [default]. */
 private fun Preferences.booleanOr(key: Preferences.Key<Boolean>, default: Boolean): Boolean =
     asMap()[key] as? Boolean ?: default
+
+/** The stored sensitivity if it is the name of one, otherwise [default]. */
+private fun Preferences.swipeSensitivityOr(default: SwipeSensitivity): SwipeSensitivity {
+    val stored = asMap()[SWIPE_SENSITIVITY_KEY]
+    return SwipeSensitivity.entries.firstOrNull { it.name == stored } ?: default
+}

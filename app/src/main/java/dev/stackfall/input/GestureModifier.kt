@@ -29,20 +29,27 @@ import dev.stackfall.engine.Input
  * @param cellWidthPx width of one cell of the well in pixels, measured by the caller. It is read
  * when a finger goes down and kept until that gesture ends.
  * @param onInput receives every input the gestures produce, in order.
+ * @param sensitivity how far and fast a swipe has to be. Like the cell width it is read when a
+ * finger goes down, so a change applies from the next gesture on.
  */
-fun Modifier.gameGestures(cellWidthPx: () -> Float, onInput: (Input) -> Unit): Modifier =
-    this then GameGesturesElement(cellWidthPx, onInput)
+fun Modifier.gameGestures(
+    cellWidthPx: () -> Float,
+    onInput: (Input) -> Unit,
+    sensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL,
+): Modifier = this then GameGesturesElement(cellWidthPx, onInput, sensitivity)
 
 private data class GameGesturesElement(
     val cellWidthPx: () -> Float,
     val onInput: (Input) -> Unit,
+    val sensitivity: SwipeSensitivity,
 ) : ModifierNodeElement<GameGesturesNode>() {
-    override fun create() = GameGesturesNode(cellWidthPx, onInput)
+    override fun create() = GameGesturesNode(cellWidthPx, onInput, sensitivity)
 
     // Only the fields change: the pointer input is never restarted, so a running gesture goes on.
     override fun update(node: GameGesturesNode) {
         node.cellWidthPx = cellWidthPx
         node.onInput = onInput
+        node.sensitivity = sensitivity
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -57,6 +64,7 @@ private data class GameGesturesElement(
 private class GameGesturesNode(
     var cellWidthPx: () -> Float,
     var onInput: (Input) -> Unit,
+    var sensitivity: SwipeSensitivity,
 ) : DelegatingNode() {
     init {
         delegate(SuspendingPointerInputModifierNode { detectGameGestures() })
@@ -72,6 +80,7 @@ private class GameGesturesNode(
                 widthPx = size.width.toFloat(),
                 cellWidthPx = cellWidth,
                 density = density,
+                thresholds = GestureThresholds().scaledBy(sensitivity),
             )
             val originAtDown = areaOnScreen()
             try {

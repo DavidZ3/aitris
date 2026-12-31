@@ -24,6 +24,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     private var lastKickIndex = 0
     private var elapsedMs = 0L
     private var stats = GameStats()
+    private var gameOverReason: GameOverReason? = null
     private val events = mutableListOf<GameEvent>()
 
     /** Current lifecycle state. */
@@ -48,6 +49,8 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             backToBack = scoring.backToBackActive,
             elapsedMs = elapsedMs,
             stats = stats,
+            mode = config.mode,
+            gameOverReason = gameOverReason,
         )
     }
 
@@ -323,6 +326,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
 
     private fun gameOver(reason: GameOverReason) {
         gameStatus = GameStatus.GAME_OVER
+        gameOverReason = reason
         active = null
         events += GameEvent.GameOver(reason)
     }

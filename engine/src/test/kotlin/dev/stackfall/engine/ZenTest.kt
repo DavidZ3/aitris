@@ -393,4 +393,23 @@ class ZenTest {
         }
         assertTrue(later > 0, "the continuation should reset again")
     }
+
+    @Test
+    fun aZenSnapshotSaysSoWhenNewStartedAndRestored() {
+        val game = Game(zenConfig)
+        assertEquals(GameMode.ZEN, game.snapshot().mode)
+        assertEquals(GameMode.ZEN, game.start().snapshot.mode)
+        game.pause()
+        assertEquals(GameMode.ZEN, Game.restore(game.save()).snapshot().mode)
+    }
+
+    @Test
+    fun aZenGameHasNoGameOverReasonAfterABoardReset() {
+        val game = aboutToLockOut(zenConfig)
+
+        val result = game.tick(0, listOf(Input.HardDrop))
+
+        assertTrue(GameEvent.BoardReset in result.events)
+        assertNull(result.snapshot.gameOverReason)
+    }
 }

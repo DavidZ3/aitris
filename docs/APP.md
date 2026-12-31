@@ -591,7 +591,7 @@ in `DataStore.kt`), so that values can be stored again.
 `JsonPreference`
 (`data/JsonPreference.kt`), a
 helper for one JSON value: it follows the rules above, and `update` writes nothing when the new value
-equals the old one.
+equals the old one. `DailyScoreRepository` also drops, when it reads, a day that `LocalDate` cannot show.
 
 `SprintTimeStore` holds the ten best times of Sprints that reached their goal, ordered by `elapsedMs`,
 then `epochMillis`, then the entry that was there first. Times are compared in milliseconds, although

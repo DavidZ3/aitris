@@ -230,7 +230,11 @@ private fun <T> Table(entries: List<T>?, emptyText: String, columns: List<TableC
                 itemsIndexed(entries) { index, entry ->
                     TableRow {
                         columns.forEachIndexed { number, column ->
-                            val modifier = cellModifier(column.width, shrunk?.get(number))
+                            val modifier = if (column.width == ColumnWidth.Rest) {
+                                Modifier.weight(1f)
+                            } else {
+                                Modifier.columnWidth(column.width, shrunk?.get(number))
+                            }
                             Cell(column.text(index + 1, entry), modifier, column.textAlign)
                         }
                     }
@@ -270,14 +274,13 @@ private fun <T> shrunkWidths(entries: List<T>, columns: List<TableColumn<T>>, av
     }
 }
 
-/** The width of one cell: [shrunk] when the table does not fit. The rest column takes what is left. */
+/** The width of a column other than the rest one: [shrunk] when the table does not fit, else its own. */
 @Composable
-private fun RowScope.cellModifier(width: ColumnWidth, shrunk: Dp?): Modifier = when {
-    width == ColumnWidth.Rest -> Modifier.weight(1f)
-    shrunk != null -> Modifier.width(shrunk)
-    width is ColumnWidth.Exactly -> Modifier.width(width.width.toWidth())
-    width is ColumnWidth.AtLeast -> Modifier.widthIn(min = width.width.toWidth())
-    else -> Modifier
+private fun Modifier.columnWidth(width: ColumnWidth, shrunk: Dp?): Modifier = when {
+    shrunk != null -> width(shrunk)
+    width is ColumnWidth.Exactly -> width(width.width.toWidth())
+    width is ColumnWidth.AtLeast -> widthIn(min = width.width.toWidth())
+    else -> this
 }
 
 /** The cells of one row, read out as a single item. */

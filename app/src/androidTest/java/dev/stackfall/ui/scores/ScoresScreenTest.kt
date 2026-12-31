@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -653,6 +654,19 @@ class ScoresScreenTest {
         }
     }
 
+    private fun lineWidth(layout: TextLayoutResult): Float = layout.getLineRight(0) - layout.getLineLeft(0)
+
+    /**
+     * How wide [node]'s text is at the table's usual 14.sp. The layout's own style does not tell the
+     * size that auto sizing chose, so the widths are compared.
+     */
+    private fun usualWidth(node: SemanticsNode): Int {
+        val input = layoutOf(node).layoutInput
+        return TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection)
+            .measure(textOf(node), input.style.copy(fontSize = 14.sp), softWrap = false, maxLines = 1)
+            .size.width
+    }
+
     private val tablesAndCells = listOf("Marathon" to 5, "Sprint" to 3, "Daily" to 2)
 
     @Test
@@ -676,7 +690,8 @@ class ScoresScreenTest {
         for ((tab, _) in tablesAndCells) {
             chooseTab(tab)
             rowCells().flatten().forEach {
-                assertEquals("size of ${textOf(it)} in $tab", 14.sp, layoutOf(it).layoutInput.style.fontSize)
+                val width = lineWidth(layoutOf(it))
+                assertEquals("width of ${textOf(it)} in $tab", usualWidth(it).toFloat(), width, 1f)
             }
         }
     }
@@ -693,7 +708,7 @@ class ScoresScreenTest {
         }
 
         fun shown() = rowCells().flatten().map {
-            Triple(textOf(it), it.boundsInRoot, layoutOf(it).layoutInput.style.fontSize)
+            Triple(textOf(it), it.boundsInRoot, lineWidth(layoutOf(it)))
         }
         assertEveryCellFits(cellsPerRow = 5, at = "in the first frame")
         val first = shown()

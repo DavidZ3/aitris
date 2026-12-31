@@ -10,8 +10,16 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
-/** The app's repositories, built once per process. */
-class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::currentTimeMillis) {
+/**
+ * The app's repositories, built once per process.
+ *
+ * @property today the current local date as an epoch day, which seeds a new daily game.
+ */
+class AppGraph(
+    dataStore: DataStore<Preferences>,
+    now: () -> Long = System::currentTimeMillis,
+    val today: () -> Long = { epochDay() },
+) {
     /** The user's settings. */
     val settings: SettingsRepository = SettingsRepository(dataStore)
 
@@ -24,9 +32,12 @@ class AppGraph(dataStore: DataStore<Preferences>, now: () -> Long = System::curr
     /** The lifetime statistics. */
     val stats: StatsStore = StatsRepository(dataStore)
 
+    /** The best score of each day of the daily challenge. */
+    val dailyScores: DailyScoreStore = DailyScoreRepository(dataStore)
+
     private val savedGames: SavedGameStore = SavedGameRepository(dataStore)
 
-    private val storedRecords = StoredGameRecords(highScores, savedGames, sprintTimes, stats, now)
+    private val storedRecords = StoredGameRecords(highScores, savedGames, sprintTimes, stats, dailyScores, now, today)
 
     /** Where finished, paused and abandoned games are recorded. */
     val records: GameRecords = storedRecords

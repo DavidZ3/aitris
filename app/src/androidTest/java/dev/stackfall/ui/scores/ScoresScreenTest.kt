@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.stackfall.data.DailyResult
+import dev.stackfall.data.DailyScore
+import dev.stackfall.data.DailyScoreStore
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreRepository
 import dev.stackfall.data.HighScoreStore
@@ -78,6 +81,12 @@ class ScoresScreenTest {
         override suspend fun submit(result: SprintResult): Int? = error("the screen must not submit")
     }
 
+    private class FakeDailyScores(initial: List<DailyScore> = emptyList()) : DailyScoreStore {
+        override val scores = MutableStateFlow(initial)
+
+        override suspend fun submit(score: DailyScore): DailyResult = error("the screen must not submit")
+    }
+
     @Before
     fun setZoneAheadOfUtc() {
         originalZone = TimeZone.getDefault()
@@ -117,6 +126,14 @@ class ScoresScreenTest {
         node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
         return layouts.first()
     }
+
+    /**
+     * Every line ends inside the text and none is cut off below. Not hasVisualOverflow: it is also true
+     * for a text that is narrower than its width limit.
+     */
+    private fun fits(layout: TextLayoutResult): Boolean =
+        !layout.didOverflowHeight &&
+            (0 until layout.lineCount).all { layout.getLineRight(it) - layout.getLineLeft(it) <= layout.size.width + 1f }
 
     private fun cell(text: String): SemanticsNode =
         composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
@@ -477,6 +494,91 @@ class ScoresScreenTest {
         composeRule.onAllNodesWithTag(SCORE_ROW_TAG)[0].assertIsDisplayed()
         composeRule.onNodeWithText("Back").assertIsDisplayed()
         listOf("1.", "1:01.00", "2026-06-01").forEach { assertEquals("lines of $it", 1, layoutOf(cell(it)).lineCount) }
+    }
+
+    private fun twoDays() = listOf(
+        DailyScore(epochDay = 20816, score = 12345, lines = 31, level = 4),
+        DailyScore(epochDay = 20815, score = 900, lines = 9, level = 1),
+    )
+
+    private fun showThreeTabs(daily: DailyScoreStore = FakeDailyScores(twoDays())) {
+        composeRule.setContent {
+            ScoresScreen(
+                onBack = {},
+                store = FakeStore(threeScores()),
+                sprintTimes = FakeSprintTimes(threeTimes()),
+                daily = daily,
+            )
+        }
+    }
+
+    /** The zone of the test is far ahead of UTC: the date of a day must not depend on it. */
+    @Test
+    fun theDailyTabShowsDateAndScoreNewestDayFirst() {
+        showThreeTabs()
+
+        chooseTab("Daily")
+
+        composeRule.onNodeWithText("Daily").assertIsSelected()
+        assertEquals(listOf(listOf("2026-12-29", "12345"), listOf("2026-12-28", "900")), rowTexts())
+    }
+
+    @Test
+    fun anEmptyDailyTableSaysNoDailyGamesYet() {
+        showThreeTabs(FakeDailyScores())
+
+        chooseTab("Daily")
+
+        composeRule.onNodeWithText("No daily games yet").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(0)
+        assertEquals(DuskPalette.textMuted, styleOf("No daily games yet").color)
+    }
+
+    @Test
+    fun theDailyTabComesAfterSprint() {
+        showThreeTabs()
+
+        val tabs = listOf("Marathon", "Sprint", "Daily").map {
+            composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
+        }
+
+        tabs.zipWithNext().forEach { (left, right) -> assertTrue("out of order: $tabs", left.right <= right.left) }
+    }
+
+    @Test
+    fun theDailyTabIsThereWithoutSprintTimes() {
+        composeRule.setContent {
+            ScoresScreen(onBack = {}, store = FakeStore(threeScores()), daily = FakeDailyScores(twoDays()))
+        }
+
+        composeRule.onNodeWithText("Sprint").assertDoesNotExist()
+        chooseTab("Daily")
+
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(2)
+    }
+
+    @Test
+    fun theThreeTabLabelsEachStayOnOneLineAt384DpAndDoubleFontScale() {
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                Box(Modifier.size(width = 384.dp, height = 700.dp)) {
+                    ScoresScreen(
+                        onBack = {},
+                        store = FakeStore(),
+                        sprintTimes = FakeSprintTimes(),
+                        daily = FakeDailyScores(),
+                    )
+                }
+            }
+        }
+
+        for (label in listOf("Marathon", "Sprint", "Daily")) {
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+            val layout = layoutOf(cell(label))
+            assertEquals("lines of $label", 1, layout.lineCount)
+            assertTrue("$label is cut off", fits(layout))
+        }
     }
 
     /** Without a store argument the screen reads the app's own DataStore. */

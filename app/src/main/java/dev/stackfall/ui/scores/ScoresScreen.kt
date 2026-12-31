@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.PrimaryTabRow
@@ -40,6 +41,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.stackfall.data.DailyScore
+import dev.stackfall.data.DailyScoreStore
 import dev.stackfall.data.HighScore
 import dev.stackfall.data.HighScoreRepository
 import dev.stackfall.data.HighScoreStore
@@ -49,6 +52,7 @@ import dev.stackfall.data.dataStore
 import dev.stackfall.ui.theme.DuskPalette
 import dev.stackfall.ui.timeText
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** Test tag of each row of the high score list. */
@@ -59,22 +63,32 @@ private val RANK_WIDTH = 24.sp
 private val LEVEL_MIN_WIDTH = 30.sp
 private val LINES_MIN_WIDTH = 62.sp
 
+/** A tab label shrinks from its usual size rather than wrap: three tabs are narrow with large fonts. */
+private val TAB_LABEL_SIZE = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+
 /** One tab of the screen: its label, and the table it shows while it is chosen. */
 private class ScoreTab(val title: String, val content: @Composable () -> Unit)
 
 /**
- * The high score table, in the order the store keeps it. With [sprintTimes] there is a tab for it
- * and one for the best Sprint times. Until a store has emitted, neither its list nor its empty text
- * is shown. [store] defaults to the repository over the app's DataStore; tests pass their own. See
- * APP.md section 10.
+ * The high score table, in the order the store keeps it. With [sprintTimes] or [daily] there are
+ * tabs: that table, then the best Sprint times, then the best score of each day, as far as their
+ * stores are given. Until a store has emitted, neither its list nor its empty text is shown.
+ * [store] defaults to the repository over the app's DataStore; tests pass their own. See APP.md
+ * section 10.
  */
 @Composable
-fun ScoresScreen(onBack: () -> Unit, store: HighScoreStore? = null, sprintTimes: SprintTimeStore? = null) {
+fun ScoresScreen(
+    onBack: () -> Unit,
+    store: HighScoreStore? = null,
+    sprintTimes: SprintTimeStore? = null,
+    daily: DailyScoreStore? = null,
+) {
     val context = LocalContext.current
     val actualStore = store ?: remember { HighScoreRepository(context.applicationContext.dataStore) }
     val tabs = buildList {
         add(ScoreTab("Marathon") { MarathonTable(actualStore) })
         if (sprintTimes != null) add(ScoreTab("Sprint") { SprintTable(sprintTimes) })
+        if (daily != null) add(ScoreTab("Daily") { DailyTable(daily) })
     }
     var chosen by rememberSaveable { mutableIntStateOf(0) }
     // A kept choice can outlive its tab.
@@ -125,7 +139,7 @@ private fun ScoreTabRow(tabs: List<ScoreTab>, chosen: Int, onChoose: (Int) -> Un
             Tab(
                 selected = index == chosen,
                 onClick = { onChoose(index) },
-                text = { Text(tab.title) },
+                text = { Text(tab.title, maxLines = 1, autoSize = TAB_LABEL_SIZE) },
                 selectedContentColor = DuskPalette.accent,
                 unselectedContentColor = DuskPalette.textMuted,
             )
@@ -143,6 +157,12 @@ private fun MarathonTable(store: HighScoreStore) {
 private fun SprintTable(store: SprintTimeStore) {
     val times by store.times.collectAsStateWithLifecycle(initialValue = null as List<SprintResult>?)
     Table(times, emptyText = "No times yet") { place, result -> SprintRow(place, result) }
+}
+
+@Composable
+private fun DailyTable(store: DailyScoreStore) {
+    val scores by store.scores.collectAsStateWithLifecycle(initialValue = null as List<DailyScore>?)
+    Table(scores, emptyText = "No daily games yet") { _, score -> DailyRow(score) }
 }
 
 /** Nothing while [entries] is null (not loaded yet), [emptyText] for none, else one row for each. */
@@ -177,6 +197,15 @@ private fun SprintRow(place: Int, result: SprintResult) {
         Cell("$place.", Modifier.width(RANK_WIDTH.toWidth()))
         Cell(timeText(result.elapsedMs), Modifier.weight(1f), textAlign = TextAlign.End)
         Cell(localDate(result.epochMillis))
+    }
+}
+
+/** One row of the daily table: the day and its best score. The day is a date without a time zone. */
+@Composable
+private fun DailyRow(score: DailyScore) {
+    TableRow {
+        Cell(LocalDate.ofEpochDay(score.epochDay).toString())
+        Cell(score.score.toString(), Modifier.weight(1f), textAlign = TextAlign.End)
     }
 }
 

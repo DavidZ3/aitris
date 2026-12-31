@@ -164,6 +164,20 @@ class SavedGameRepositoryTest {
     }
 
     @Test
+    fun aDailyGameRoundTripsWithItsDayAndMode() {
+        val game = Game(GameConfig(seed = 20816L, mode = GameMode.DAILY))
+        game.start()
+        game.tick(16, listOf(Input.HardDrop))
+        val saved = game.save()
+
+        val decoded = assertNotNull(decodeSavedGame(encode(saved)))
+
+        assertEquals(saved, decoded)
+        assertEquals(GameConfig(seed = 20816L, mode = GameMode.DAILY), decoded.config)
+        assertEquals(GameMode.DAILY, Game.restore(decoded).snapshot().mode)
+    }
+
+    @Test
     fun richSavedGameRoundTripsWithEveryFieldNonDefault() {
         val saved = richSaved()
         assertTrue(saved.combo > 0 && saved.level > 1 && saved.backToBack && !saved.holdAvailable)

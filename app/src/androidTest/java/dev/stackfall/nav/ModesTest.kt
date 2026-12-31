@@ -284,7 +284,10 @@ class ModesTest {
         continueFromMenu()
     }
 
-    /** The place of "Continue" is kept (APP.md section 11), also while the picker covers the menu. */
+    /**
+     * The place of "Continue" is kept (APP.md section 11), also while the picker covers the menu, and
+     * the line under "Daily challenge" says nothing until the store has answered.
+     */
     @Test
     fun nothingMovesWhenContinueArrivesUnderThePicker() {
         createStore()
@@ -293,15 +296,17 @@ class ModesTest {
         showApp()
         val menu = boundsOf("Stackfall", "Play", "High scores", "Settings")
         openPicker()
-        val picker = boundsOf("Choose a mode", "Marathon", "Zen", "Back")
+        val picker = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Zen", "Back")
         assertEquals("Continue before the store has answered", 0, count("Continue"))
+        assertEquals("a daily line before the store has answered", 0, count("Not played yet"))
 
         store.readGate.complete(Unit)
         awaitContinue()
+        await("the daily line") { count("Not played yet") == 1 }
         composeRule.waitForIdle()
 
         assertEquals("the menu moved", menu, boundsOf("Stackfall", "Play", "High scores", "Settings"))
-        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Zen", "Back"))
+        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Zen", "Back"))
         composeRule.onNodeWithText("Back").performClick()
         await("the picker closed") { pickers() == 0 }
         assertEquals("the menu moved", menu, boundsOf("Stackfall", "Play", "High scores", "Settings"))
@@ -319,7 +324,7 @@ class ModesTest {
         val menu = boundsOf("Stackfall", "Continue", "Play", "High scores", "Settings")
         openPicker()
         passTime()
-        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")
+        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Not played yet", "Zen", "Back")
 
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
 

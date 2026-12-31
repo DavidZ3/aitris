@@ -19,14 +19,19 @@ import kotlinx.coroutines.sync.withLock
  * @property savedGames the game that can be continued.
  * @property sprintTimes the Sprint best times.
  * @property stats the lifetime statistics, which count every finished game and every abandoned Zen game with a placed piece.
+ * @property dailyScores the best score of each day.
  * @property now the time of a record, in milliseconds since the epoch.
+ * @property today the current epoch day. It only chooses the words about a daily game: the day that
+ *   is recorded is the seed of that game.
  */
 class StoredGameRecords(
     private val highScores: HighScoreStore,
     private val savedGames: SavedGameStore,
     private val sprintTimes: SprintTimeStore,
     private val stats: StatsStore,
+    private val dailyScores: DailyScoreStore,
     private val now: () -> Long = System::currentTimeMillis,
+    private val today: () -> Long = { epochDay() },
 ) : GameRecords {
 
     private val mutex = Mutex()
@@ -44,6 +49,7 @@ class StoredGameRecords(
                     GameMode.SPRINT -> submitTime(final, reason)
                     // A Zen game never ends by itself (#50), so it has no result here.
                     GameMode.ZEN -> GameOverSummary.None
+                    GameMode.DAILY -> submitDaily(config.seed, final)
                 }
             }
             unlessIoFails(Unit) { stats.record(config.mode, final) }
@@ -64,7 +70,7 @@ class StoredGameRecords(
 
     /**
      * A Zen game never ends by itself, so it counts when it is abandoned, unless no piece was placed
-     * in it. A Marathon or Sprint game that is abandoned does not count.
+     * in it. A Marathon, Sprint or daily game that is abandoned does not count.
      */
     private suspend fun countAbandoned() {
         val saved = savedGames.load() ?: return
@@ -86,6 +92,11 @@ class StoredGameRecords(
 
     private suspend fun submitScore(final: GameSnapshot): GameOverSummary =
         GameOverSummary.Score(highScores.submit(HighScore(final.score, final.level, final.lines, now())))
+
+    private suspend fun submitDaily(day: Long, final: GameSnapshot): GameOverSummary {
+        val result = dailyScores.submit(DailyScore(day, final.score, final.lines, final.level))
+        return GameOverSummary.Daily(result.best, result.isNewBest, isToday = day == today())
+    }
 
     /** The result of [write], or [failed] when its store cannot be written. */
     private inline fun <T> unlessIoFails(failed: T, write: () -> T): T =

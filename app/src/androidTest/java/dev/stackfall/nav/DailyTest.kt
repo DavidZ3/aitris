@@ -14,20 +14,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.stackfall.RecordingFeedback
 import dev.stackfall.awaitFullScreen
 import dev.stackfall.awaitSystemBars
 import dev.stackfall.chooseMode
 import dev.stackfall.data.AppGraph
 import dev.stackfall.data.DailyScore
-import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.Game
 import dev.stackfall.engine.GameConfig
-import dev.stackfall.engine.GameEvent
 import dev.stackfall.engine.GameMode
 import dev.stackfall.engine.GameSnapshot
 import dev.stackfall.engine.GameStatus
 import dev.stackfall.engine.Input
-import dev.stackfall.feedback.GameFeedback
 import dev.stackfall.game.HUD_TIME_TAG
 import dev.stackfall.game.GameViewModel
 import dev.stackfall.isPlayfieldShown
@@ -75,13 +73,6 @@ class DailyTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private object SilentFeedback : GameFeedback {
-        override fun apply(settings: GameSettings) = Unit
-        override fun onEvent(event: GameEvent) = Unit
-        override fun update(status: GameStatus, resumed: Boolean) = Unit
-        override fun release() = Unit
-    }
-
     private val job = Job()
     private lateinit var file: File
     private lateinit var graph: AppGraph
@@ -99,7 +90,7 @@ class DailyTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             navController = rememberNavController()
-            StackfallNavHost(navController, graph, createFeedback = { _: View -> SilentFeedback })
+            StackfallNavHost(navController, graph, createFeedback = { _: View -> RecordingFeedback() })
         }
         composeRule.waitForIdle()
     }

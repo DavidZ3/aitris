@@ -13,6 +13,8 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.stackfall.FeedbackCall
+import dev.stackfall.RecordingFeedback
 import dev.stackfall.data.GameSettings
 import dev.stackfall.engine.GameConfig
 import dev.stackfall.engine.GameEvent
@@ -54,6 +56,10 @@ class GameScreenFeedbackTest {
     private var settings by mutableStateOf(FIRST_SETTINGS)
     private val testScope = CoroutineScope(Dispatchers.Unconfined)
 
+    /** How many events [feedback] and [replacement] had at [recordFromHere]. */
+    private var eventsBefore = 0
+    private var replacementEventsBefore = 0
+
     @Before
     fun showScreen() {
         composeRule.mainClock.autoAdvance = false
@@ -86,10 +92,10 @@ class GameScreenFeedbackTest {
         play(Input.HardDrop)
 
         val calls = onMain { feedback.calls.toList() }
-        assertEquals(Call.Apply(FIRST_SETTINGS), calls.first())
-        assertEquals(1, calls.count { it is Call.Apply })
-        assertTrue("no update: $calls", calls.any { it is Call.Update })
-        assertTrue("no event: $calls", calls.any { it is Call.Event })
+        assertEquals(FeedbackCall.Apply(FIRST_SETTINGS), calls.first())
+        assertEquals(1, calls.count { it is FeedbackCall.Apply })
+        assertTrue("no update: $calls", calls.any { it is FeedbackCall.Update })
+        assertTrue("no event: $calls", calls.any { it is FeedbackCall.Event })
     }
 
     @Test
@@ -103,7 +109,7 @@ class GameScreenFeedbackTest {
         onMain { settings = FIRST_SETTINGS.copy() }
         advanceFrames()
 
-        assertEquals(listOf(FIRST_SETTINGS), applied(feedback))
+        assertEquals(listOf(FIRST_SETTINGS), onMain { feedback.applied })
     }
 
     @Test
@@ -112,11 +118,11 @@ class GameScreenFeedbackTest {
 
         onMain { settings = changed }
         advanceFrames()
-        assertEquals(listOf(FIRST_SETTINGS, changed), applied(feedback))
+        assertEquals(listOf(FIRST_SETTINGS, changed), onMain { feedback.applied })
 
         onMain { settings = FIRST_SETTINGS }
         advanceFrames()
-        assertEquals(listOf(FIRST_SETTINGS, changed, FIRST_SETTINGS), applied(feedback))
+        assertEquals(listOf(FIRST_SETTINGS, changed, FIRST_SETTINGS), onMain { feedback.applied })
         assertEquals(1, onMain { created })
     }
 
@@ -127,10 +133,10 @@ class GameScreenFeedbackTest {
         play(Input.HardDrop)
 
         val calls = onMain { replacement.calls.toList() }
-        assertEquals(Call.Apply(FIRST_SETTINGS), calls.first())
-        assertEquals(listOf(FIRST_SETTINGS), applied(replacement))
-        assertTrue("no update: $calls", calls.any { it is Call.Update })
-        assertTrue("no event: $calls", calls.any { it is Call.Event })
+        assertEquals(FeedbackCall.Apply(FIRST_SETTINGS), calls.first())
+        assertEquals(listOf(FIRST_SETTINGS), onMain { replacement.applied })
+        assertTrue("no update: $calls", calls.any { it is FeedbackCall.Update })
+        assertTrue("no event: $calls", calls.any { it is FeedbackCall.Event })
     }
 
     @Test
@@ -144,7 +150,7 @@ class GameScreenFeedbackTest {
         val kinds = onMain { emitted.map { it.javaClass.simpleName } }
         val drop = listOf("HardDropped", "PieceLocked", "Spawned")
         assertEquals(listOf("Moved") + drop + drop + listOf("Rotated", "Held", "Spawned"), kinds)
-        assertEquals(onMain { emitted.toList() }, onMain { feedback.events.toList() })
+        assertEquals(onMain { emitted.toList() }, onMain { feedback.events.drop(eventsBefore) })
     }
 
     @Test
@@ -165,7 +171,7 @@ class GameScreenFeedbackTest {
 
         assertEquals(1, onMain { emitted.count { it is GameEvent.LinesCleared } })
         assertEquals(1, onMain { emitted.count { it is GameEvent.GameOver } })
-        assertEquals(onMain { emitted.toList() }, onMain { feedback.events.toList() })
+        assertEquals(onMain { emitted.toList() }, onMain { feedback.events.drop(eventsBefore) })
     }
 
     @Test
@@ -178,14 +184,10 @@ class GameScreenFeedbackTest {
         assertEquals(0, onMain { replacement.releases })
         assertEquals(GameStatus.PLAYING to true, onMain { replacement.updates.last() })
 
-        onMain {
-            feedback.events.clear()
-            replacement.events.clear()
-        }
         val emitted = recordFromHere()
         play(Input.HardDrop)
-        assertEquals(onMain { emitted.toList() }, onMain { replacement.events.toList() })
-        assertEquals(emptyList<GameEvent>(), onMain { feedback.events.toList() })
+        assertEquals(onMain { emitted.toList() }, onMain { replacement.events.drop(replacementEventsBefore) })
+        assertEquals(emptyList<GameEvent>(), onMain { feedback.events.drop(eventsBefore) })
 
         onMain { shown = false }
         advanceFrames()
@@ -236,11 +238,12 @@ class GameScreenFeedbackTest {
         assertEquals(1, onMain { created })
     }
 
-    /** Records what the view model emits from now on, and forgets what [feedback] saw before. */
+    /** Records what the view model emits from now on, and marks what each feedback saw before. */
     private fun recordFromHere(): List<GameEvent> {
         val emitted = mutableListOf<GameEvent>()
         onMain {
-            feedback.events.clear()
+            eventsBefore = feedback.events.size
+            replacementEventsBefore = replacement.events.size
             testScope.launch { viewModel.events.collect { emitted += it } }
         }
         return emitted
@@ -258,9 +261,6 @@ class GameScreenFeedbackTest {
 
     private fun lastUpdate(): Pair<GameStatus, Boolean> = onMain { feedback.updates.last() }
 
-    private fun applied(recording: RecordingFeedback): List<GameSettings> =
-        onMain { recording.calls.filterIsInstance<Call.Apply>().map { it.settings } }
-
     private fun moveTo(state: Lifecycle.State) {
         onMain { owner.registry.currentState = state }
     }
@@ -275,38 +275,6 @@ class GameScreenFeedbackTest {
         var result: Result<T>? = null
         instrumentation.runOnMainSync { result = runCatching(block) }
         return result!!.getOrThrow()
-    }
-
-    /** One call to the feedback, so that a test can check the order of the calls. */
-    private sealed interface Call {
-        data class Apply(val settings: GameSettings) : Call
-        data object Update : Call
-        data object Event : Call
-    }
-
-    private class RecordingFeedback : GameFeedback {
-        val calls = mutableListOf<Call>()
-        val events = mutableListOf<GameEvent>()
-        val updates = mutableListOf<Pair<GameStatus, Boolean>>()
-        var releases = 0
-
-        override fun apply(settings: GameSettings) {
-            calls += Call.Apply(settings)
-        }
-
-        override fun onEvent(event: GameEvent) {
-            calls += Call.Event
-            events += event
-        }
-
-        override fun update(status: GameStatus, resumed: Boolean) {
-            calls += Call.Update
-            updates += status to resumed
-        }
-
-        override fun release() {
-            releases++
-        }
     }
 
     private class TestOwner : LifecycleOwner {

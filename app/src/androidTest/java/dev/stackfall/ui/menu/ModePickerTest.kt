@@ -181,6 +181,9 @@ class ModePickerTest {
 
     private fun lineBounds(): Rect = composeRule.onNodeWithTag(DAILY_BEST_TAG).fetchSemanticsNode().boundsInRoot
 
+    /** Its own height: an empty line has no width, and so no bounds on screen. */
+    private fun lineHeight(): Int = composeRule.onNodeWithTag(DAILY_BEST_TAG).fetchSemanticsNode().size.height
+
     private fun items(): List<Rect> =
         listOf("Choose a mode", "Marathon", "Zen", "Daily challenge", "Back").map { bounds(it) }
 
@@ -188,7 +191,7 @@ class ModePickerTest {
     @Test
     fun theLineUnderDailyIsEmptyButAsHighAsItsTextAndNothingMovesWhenTheTextArrives() {
         show()
-        val empty = lineBounds()
+        val empty = lineHeight()
         val before = items()
         composeRule.onNodeWithText("Not played yet").assertDoesNotExist()
 
@@ -198,8 +201,8 @@ class ModePickerTest {
 
         composeRule.onNodeWithText("Not played yet").assertIsDisplayed()
         assertEquals("moved", before, items())
-        assertTrue("no height while empty: $empty", empty.height > 0f)
-        assertEquals("height", empty.height, lineBounds().height, 0f)
+        assertTrue("no height while empty: $empty", empty > 0)
+        assertEquals("height", empty, lineHeight())
     }
 
     @Test

@@ -636,7 +636,8 @@ decimals with a point, rounded half up, and `-` for null. Neither follows the ph
 `ScoresScreen(onBack, store, sprintTimes, daily)` shows the high score table. When `sprintTimes` (not
 yet given by the app) or `daily` is given, a `PrimaryTabRow` under the title has the tabs "Marathon",
 "Sprint" and "Daily", each only with its store. It opens on Marathon, the choice survives recreation,
-and only the chosen tab is composed. A Sprint row is place, time (`timeText`) and local date; an empty
+and only the chosen tab is composed. A tab label stays on one line: it shrinks when the font is too large
+for its tab. A Sprint row is place, time (`timeText`) and local date; an empty
 table says "No times yet". A Daily row is the date and the score, newest day first; the date is
 `LocalDate.ofEpochDay(epochDay)` (`2026-12-29`), with no time zone involved; an empty table says
 "No daily games yet". Until a store has emitted, neither its rows nor its empty text are shown.

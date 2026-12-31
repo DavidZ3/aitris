@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.PrimaryTabRow
@@ -61,6 +62,9 @@ internal const val SCORE_ROW_TAG = "score_row"
 private val RANK_WIDTH = 24.sp
 private val LEVEL_MIN_WIDTH = 30.sp
 private val LINES_MIN_WIDTH = 62.sp
+
+/** A tab label shrinks from its usual size rather than wrap: three tabs are narrow with large fonts. */
+private val TAB_LABEL_SIZE = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
 
 /** One tab of the screen: its label, and the table it shows while it is chosen. */
 private class ScoreTab(val title: String, val content: @Composable () -> Unit)
@@ -134,7 +138,7 @@ private fun ScoreTabRow(tabs: List<ScoreTab>, chosen: Int, onChoose: (Int) -> Un
             Tab(
                 selected = index == chosen,
                 onClick = { onChoose(index) },
-                text = { Text(tab.title) },
+                text = { Text(tab.title, maxLines = 1, autoSize = TAB_LABEL_SIZE) },
                 selectedContentColor = DuskPalette.accent,
                 unselectedContentColor = DuskPalette.textMuted,
             )

@@ -201,7 +201,7 @@ setup released "operations"
 publish $B
 ops=$(cat "$FAKE/calls")
 total=$(wc -l < "$FAKE/calls")
-setup tag-only "operations without a release"
+setup empty "operations without a release"
 publish $B
 ops="$ops $(cat "$FAKE/calls")"
 ops=$(tr ' ' '\n' <<< "$ops" | sort -u)
@@ -210,7 +210,7 @@ for wanted in list read-tag compare create upload announce rename-to-stackfall-p
   grep -qx "$wanted" <<< "$ops" || { echo "FAIL: the test never saw '$wanted'"; failures=$((failures + 1)); }
 done
 
-for start in released tag-only; do
+for start in released empty tag-only; do
   for op in $ops; do
     for late in "" 1; do
       # One failure: a retry solves it.
@@ -222,9 +222,13 @@ for start in released tag-only; do
       setup $start "$start, $op always fails${late:+ after the change}"
       status=0
       publish $B FAIL_OP="$op" FAIL_LATE="$late" || status=$?
-      if grep -qx "$op" "$FAKE/calls"; then
-        # Removing the old file is not worth a red run once the new one is up.
-        if [ "$status" = 0 ] && [ "$op" != delete ]; then not_ok "green although $op failed"; fi
+      # Removing the old file is not worth a red run once the new one is up. A call that did its work
+      # and still reported an error may be found done by the next attempt: green, if all is in place.
+      if grep -qx "$op" "$FAKE/calls" && [ "$op" != delete ]; then
+        if [ "$status" = 0 ]; then
+          [ -n "$late" ] || not_ok "green although $op failed"
+          check_published $B
+        fi
       fi
       if [ $start = released ]; then
         check_download

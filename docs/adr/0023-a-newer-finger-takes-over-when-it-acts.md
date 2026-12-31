@@ -71,6 +71,12 @@ The inputs of the second gesture were whole in every row but the first column. O
   lifted after the other thumb has already moved or dropped the piece slams it down where it was not aimed.
 - **A tap ends the older fingers too.** One rule less, but a tap to turn the piece would stop the slide of the
   other thumb (in 94% of the long drags).
+- **After a hard drop of another finger, a finger that was down may hard drop the next piece.** Rule 2 of ADR 0022 is
+  there for a finger that is late for the old piece, and a thumb that flicks after the other one's hard drop is not.
+  In the simulation both pieces then drop in 79, 21 and 18% of the pairs of flicks in turns (overlap of 20 to 60,
+  60 to 100 and 100 to 150 ms) instead of 0. But one flick made with two fingers looks the same when they land
+  40 ms or more apart: it drops two pieces in 8% of the cases at 40 to 60 ms and in 38% at 60 to 80 ms, instead of 0.
+  An accidental slam cannot be taken back, a flick can be repeated.
 
 ## Consequences
 
@@ -78,7 +84,9 @@ The inputs of the second gesture were whole in every row but the first column. O
   steps or drops stays a slow drop. A missed hard drop costs a swipe, a wrong one a piece.
 - A finger that stays down after another one took over has to be lifted before it counts again.
 - A second finger can now do what a first one could: a palm that touches for less than 250 ms turns the piece,
-  and one that slides moves it, unless Android takes the palm back. Before, this needed an empty screen.
+  and one that slides moves it. Before, this needed an empty screen. If Android takes the palm back, that comes only
+  when it goes up: it prevents the turn, the hard drop and the rest of a slow drop. Steps that a sliding palm has
+  already made stay, and so does the end of a swipe of the thumb that they ended.
 - Two flicks that overlap: the first hard drops, the second was down at that lock, so it slow drops the next
   piece but does not hard drop it (ADR 0022, rule 2).
 - 40 ms (`FingerGestures.TOGETHER_MS`) is a guess, to be tuned on the phone.

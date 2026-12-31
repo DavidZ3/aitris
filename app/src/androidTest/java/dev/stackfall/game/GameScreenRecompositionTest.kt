@@ -104,7 +104,7 @@ class GameScreenRecompositionTest {
         assertAtMost(MAX_RUNS, PLAYFIELD)
     }
 
-    /** The time changes in every frame of a Sprint, and only its number follows it. */
+    /** The time changes ten times a second in a Sprint, and only its number follows it. */
     @Test
     fun aRunningSprintRecomposesTheTimeAndNothingAroundIt() {
         val sprint = openSprint()
@@ -114,7 +114,7 @@ class GameScreenRecompositionTest {
         fall()
 
         assertFell(before, state())
-        assertTrue("the time ran ${runs.of(TIME)} times", runs.of(TIME) >= MIN_TIME_RUNS)
+        assertTrue("the time ran ${runs.of(TIME)} times", runs.of(TIME) in TIME_RUNS)
         assertAtMost(MAX_RUNS, SCREEN)
         assertAtMost(MAX_RUNS, TOP_BAR)
         assertAtMost(MAX_RUNS, HUD)
@@ -298,8 +298,8 @@ class GameScreenRecompositionTest {
         const val HUD = "dev.stackfall.game.Hud"
         const val TIME = "dev.stackfall.game.TimeNumber"
 
-        /** The time changes in nearly every one of the [FRAMES] frames. */
-        const val MIN_TIME_RUNS = 30
+        /** [FRAMES] frames are about a second: at most ten new tenths, and one for the boundary. */
+        val TIME_RUNS = 5..11
         const val OVERLAY_TAG = "gameOverOverlay"
 
         /** At this level a row takes about 355 ms, so the piece falls within [FRAMES] frames. */

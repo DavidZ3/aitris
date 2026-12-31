@@ -287,11 +287,15 @@ too. A new game, "Restart" and "Play again" have no countdown.
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).
 
+The HUD, in every mode, is drawn at a font scale of at most 1: a larger system font does not enlarge it,
+because the bar has no room, and a smaller one still shrinks it.
+
 In a Sprint "TIME" stands in place of "LEVEL". The value is `hudTimeText(elapsedMs)` (`ui/TimeText.kt`):
-like `timeText` below ten minutes, then `m:ss`, because the bar has no room for more. `Hud` shows the
+`m:ss.t` below ten minutes, then `m:ss`, cut off and not rounded. Tenths, so that the time is drawn
+again at most ten times a second (battery); the result and the score table keep hundredths. `Hud` shows the
 time when it gets `timeMs: (() -> Long)?`, and `TopBar` passes that only when `TopBarState.mode` is
 `SPRINT`. The number (testTag `"hudTime"`) is a composable of its own with its own graphics layer: a new
-time neither recomposes nor draws the top bar, the screen or the well. It asks for no frames and changes
+time neither recomposes nor draws the top bar or the screen. It asks for no frames and changes
 only with the engine's time, so it stands still while paused, during the countdown and after the game.
 
 ## 7. Button controls

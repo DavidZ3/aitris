@@ -149,6 +149,10 @@ class SprintTest {
         }
         assertEquals(GameMode.SPRINT, snapshot(Routes.GAME).mode)
         assertSprintHud()
+        pause()
+        val restarted = snapshot(Routes.GAME).elapsedMs
+        assertTrue("restarted at $restarted, was $paused", restarted < paused - 500)
+        assertEquals("the time after Restart", hudTimeText(restarted), shownTime())
     }
 
     @Test

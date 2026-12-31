@@ -30,6 +30,11 @@ activities into the shipped manifest.
 - **R8 as well.** Smaller and faster, but it can strip serializers, which shows only at run time (#96).
   It can follow if a measurement asks for it.
 
+Measured on the emulator with a loaded host, debug against release of the same commit, process CPU
+time (four windows each, the values that repeated): a falling piece for 10 s, 1060 to 1180 ms against
+650 to 790 ms; twelve sideways swipes in 8 s, 2190 to 2230 ms against 1520 to 1580 ms. Frame counts
+were the same. This says nothing about the phone or its battery, which are not measured yet.
+
 ## Consequences
 
 - The instrumented tests do not run against the published variant. It has the same code and no

@@ -19,7 +19,7 @@ activities into the shipped manifest.
   over a debug APK (and a debug APK over it) and keeps the saved data.
 - No R8 and no resource shrinking. Code, class names and resource names are not obfuscated (AGP only
   shortens resource file paths inside the APK), so serialization and saved data behave as in the debug build.
-- CI builds both types. It publishes the release APK as `stackfall.apk` in the `latest` prerelease and
+- CI builds both types. It publishes the release APK as `stackfall.apk` in the latest release and
   fails when `tools/check_phone_apk.sh` finds it debuggable or signed with another certificate.
 - The `debug` build type stays what the instrumented tests and agents run.
 - The guard that keeps device tasks off the owner's phone covers the release tasks. CI checks every device

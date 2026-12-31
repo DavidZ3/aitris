@@ -13,8 +13,9 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
 
 - CI (`.github/workflows/ci.yml`) builds `assembleDebug` on every push to `main`, uploads
   `app-debug.apk` as the `stackfall-debug-apk` artifact (30 days), and a separate `release` job (the
-  only one with `contents: write`) replaces the rolling `latest` prerelease with the APK as
-  `stackfall.apk`.
+  only one with `contents: write`) publishes the APK as `stackfall.apk` in a release of its own
+  (tag `build-<run number>`), marked as the latest release. (Changed by #237: it used to replace one rolling
+  `latest` prerelease, which left no download at all when GitHub failed between the delete and the create.)
 - Debug builds are signed with `app/debug.keystore`, committed to the repo (standard debug
   passwords in `app/build.gradle.kts`, re-included by `!app/debug.keystore` in `.gitignore`), so
   every CI and local build has the same certificate and installs over the previous one.
@@ -40,12 +41,12 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
   with it, and Android installs that APK as an update over the owner's sideloaded app (same package,
   same certificate), with access to its saved data. While the repository is public, that is anyone.
   The attacker still has to get the owner to install their APK; what mitigates it is that the owner
-  installs only from the `latest` prerelease on this repository, which only the CI `release` job
+  installs only from the releases of this repository, which only the CI `release` job
   writes. What would remove it: a private repository (narrows it to collaborators), or a key kept
   outside the repository and held as a CI secret (removes it; local builds would then need the key
   or an uninstall to switch). Accepted for a personal game with no account or payment data.
 - The shipped build was a debug build. [0021](0021-phone-build-is-a-non-debuggable-release-apk.md)
   replaces it with a non-debuggable release APK signed with the same key (#226); the key and the
-  `latest` prerelease stay as described here.
+  releases stay as described here.
 - `versionCode` stays 1, so the phone cannot show which commit is installed; #143 proposes a build SHA
   and a run-number version code.

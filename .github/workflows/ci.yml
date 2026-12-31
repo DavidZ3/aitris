@@ -100,8 +100,8 @@ jobs:
           name: stackfall-apk
           path: apk
 
-      # Never removes the old download before the new one is up (#237).
-      - name: Replace the rolling 'latest' prerelease
+      # A new release per build: nothing is removed before the new download is public (#237).
+      - name: Publish the APK as the latest release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

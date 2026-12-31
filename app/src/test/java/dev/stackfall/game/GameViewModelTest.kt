@@ -25,6 +25,7 @@ import dev.stackfall.engine.Rotation
 import dev.stackfall.engine.SavedGame
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -846,6 +847,161 @@ class GameViewModelTest {
         assertEquals(3, previous.size)
         assertSame(built[0], previous[1])
         assertSame(built[1], previous[2])
+    }
+
+    /** [GameViewModel.runFrameLoop] on a frame clock that the test controls. */
+    private class Loop(private val scope: TestScope, private val vm: GameViewModel) {
+        private val clock = BroadcastFrameClock()
+
+        init {
+            scope.backgroundScope.launch(clock) { vm.runFrameLoop() }
+            scope.runCurrent()
+        }
+
+        /** True when the loop waits for the next display frame. */
+        val asksForFrames: Boolean
+            get() {
+                scope.runCurrent()
+                return clock.hasAwaiters
+            }
+
+        fun frame(millis: Long) {
+            scope.runCurrent()
+            clock.sendFrame(millis * 1_000_000)
+            scope.runCurrent()
+        }
+    }
+
+    /** Starts a game on a running loop and plays 100 ms of it, ending with the frame at 100 ms. */
+    private fun TestScope.playingLoop(vm: GameViewModel): Loop {
+        vm.start()
+        val loop = Loop(this, vm)
+        loop.frame(0)
+        loop.frame(100)
+        assertEquals(100L, vm.state.value.elapsedMs)
+        return loop
+    }
+
+    /** Drops one piece per frame until the loop has played the game to its end. */
+    private fun Loop.dropUntilGameOver(vm: GameViewModel) {
+        var millis = 200L
+        repeat(200) {
+            if (vm.state.value.status == GameStatus.GAME_OVER) return
+            vm.onInput(Input.HardDrop)
+            frame(millis)
+            millis += 16
+        }
+        assertEquals(GameStatus.GAME_OVER, vm.state.value.status)
+    }
+
+    /**
+     * A loop that starts again long after it stopped: the first frame only sets the clock, so the
+     * pause neither moves the piece nor adds to `elapsedMs`, and time runs on from there.
+     */
+    private fun assertRunsAgainWithoutTheStoppedTime(vm: GameViewModel, loop: Loop) {
+        assertTrue(loop.asksForFrames)
+        val before = vm.state.value
+        loop.frame(60_000)
+        assertEquals(before, vm.state.value)
+        assertTrue(loop.asksForFrames)
+        loop.frame(60_050)
+        assertEquals(before.elapsedMs + 50, vm.state.value.elapsedMs)
+        loop.frame(60_150)
+        assertEquals(before.elapsedMs + 150, vm.state.value.elapsedMs)
+    }
+
+    @Test
+    fun everyFrameAfterTheFirstAddsItsTime() = runTest {
+        val vm = newViewModel()
+        // Ends with the first ticked frame. A loop that starts over after it would lose the next one.
+        val loop = playingLoop(vm)
+
+        loop.frame(200)
+        assertEquals(200L, vm.state.value.elapsedMs)
+        loop.frame(300)
+        assertEquals(300L, vm.state.value.elapsedMs)
+    }
+
+    @Test
+    fun noFrameIsRequestedBeforeTheGameStarts() = runTest {
+        val vm = newViewModel()
+        val loop = Loop(this, vm)
+        assertFalse(loop.asksForFrames)
+
+        vm.start()
+        assertTrue(loop.asksForFrames)
+    }
+
+    @Test
+    fun aPauseWithdrawsTheFrameRequest() = runTest {
+        val vm = newViewModel()
+        val loop = playingLoop(vm)
+        assertTrue(loop.asksForFrames)
+
+        vm.pause()
+
+        assertFalse(loop.asksForFrames)
+    }
+
+    @Test
+    fun noFrameIsRequestedAfterGameOver() = runTest {
+        val vm = newViewModel()
+        val loop = playingLoop(vm)
+
+        loop.dropUntilGameOver(vm)
+
+        assertFalse(loop.asksForFrames)
+    }
+
+    @Test
+    fun resumeAsksForFramesAgainAndThePauseDoesNotCount() = runTest {
+        val vm = newViewModel()
+        val loop = playingLoop(vm)
+        vm.pause()
+        assertFalse(loop.asksForFrames)
+
+        vm.resume()
+
+        assertRunsAgainWithoutTheStoppedTime(vm, loop)
+    }
+
+    @Test
+    fun restartFromThePauseAsksForFramesAgain() = runTest {
+        val vm = newViewModel()
+        val loop = playingLoop(vm)
+        vm.pause()
+        assertFalse(loop.asksForFrames)
+
+        vm.restart()
+
+        assertRunsAgainWithoutTheStoppedTime(vm, loop)
+    }
+
+    @Test
+    fun playAgainAsksForFramesAgain() = runTest {
+        val vm = newViewModel()
+        val loop = playingLoop(vm)
+        loop.dropUntilGameOver(vm)
+        assertFalse(loop.asksForFrames)
+
+        vm.restart()
+
+        assertRunsAgainWithoutTheStoppedTime(vm, loop)
+    }
+
+    @Test
+    fun anInputForTheFirstFrameAfterAResumeIsNotHeldBack() = runTest {
+        val vm = newViewModel()
+        val loop = playingLoop(vm)
+        vm.pause()
+        loop.asksForFrames
+        vm.resume()
+        vm.onInput(Input.HardDrop)
+
+        loop.frame(60_000)
+
+        assertEquals(38L, vm.state.value.score)
+        assertEquals(100L, vm.state.value.elapsedMs)
     }
 
     /** The game of [newViewModel] after one hard drop in a 16 ms frame, built beside it. */

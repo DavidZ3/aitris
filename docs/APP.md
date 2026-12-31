@@ -138,7 +138,11 @@ screen leaves composition the loop is cancelled and simulated time stops.
 - The well is drawn by one composable, `Playfield`, using a single `Canvas`.
 - **Read game state only inside the draw lambda** so new frames redraw without
   recomposing: `Playfield(snapshot: () -> GameSnapshot, ...)`, and in the caller
-  `val snapshot by viewModel.state.collectAsStateWithLifecycle()` then pass `{ snapshot }`.
+  `val snapshot = viewModel.state.collectAsStateWithLifecycle()` (no `by`) then pass `{ snapshot.value }`.
+- **Rule for every screen:** a value that changes every frame is read while drawing or in the
+  smallest composable that shows it. A screen reads what it needs from the snapshot through
+  `derivedStateOf` (the status, and `TopBarState` for the top bar), so a falling piece does not
+  recompose it.
 - Geometry: `cell = size.width / 10f`. The Canvas has aspect ratio 1:2 (10 x 20 cells).
   Board row `y` (0..19) is drawn at screen row `19 - y`, so its top edge is
   `(19 - y) * cell`. Cells with `y >= 20` are never drawn.

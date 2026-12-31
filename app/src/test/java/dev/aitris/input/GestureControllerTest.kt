@@ -15,8 +15,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.tan
 import kotlin.random.Random
 
@@ -509,7 +507,7 @@ class GestureControllerTest {
      * A drag of 2 to 5 columns that drifts down by up to 20 degrees, dips 10 to 20 dp at the turn
      * and comes back 1 to 3 columns, climbing part of the dip again.
      */
-    private fun dipAtTurn(random: Random, sampleMs: Int): List<Point> {
+    private fun dipAtTurn(random: Random, sampleMs: Int): List<TouchPoint> {
         val cell = 102f
         val side = if (random.nextBoolean()) 1f else -1f
         val out = (0.4f + random.nextInt(1, 5) * 0.75f + random.between(0f, 0.7f)) * cell
@@ -523,23 +521,10 @@ class GestureControllerTest {
         val backMs = random.nextInt(150, 400)
         val dipStart = outMs - (random.between(0f, 0.4f) * dipMs).toInt()
         val backStart = dipStart + dipMs - (random.between(0f, 0.4f) * dipMs).toInt()
-        val end = backStart + backMs
-        fun minJerk(s: Float): Float = s.coerceIn(0f, 1f).let { it * it * it * (10f - 15f * it + 6f * it * it) }
-        val points = mutableListOf(Point(START_X, START_Y, 0))
-        var t = random.nextInt(0, sampleMs) + 1
-        while (t <= end) {
-            val a = minJerk(t.toFloat() / outMs)
-            val b = minJerk((t - dipStart).toFloat() / dipMs)
-            val c = minJerk((t - backStart).toFloat() / backMs)
-            val jitter = JITTER_PX[points.size % JITTER_PX.size]
-            val x = START_X + side * (out * a + sideDuringDip * b - back * c) + jitter
-            val y = START_Y + drift * a + dip * b - climb * c - jitter
-            points += Point(x, y, t.toLong())
-            t += sampleMs
-        }
-        val lastX = START_X + side * (out + sideDuringDip - back)
-        points += Point(lastX, START_Y + drift + dip - climb, (end + 1).toLong())
-        return points
+        val turn = TouchTraces.DipAtTurn(
+            side, out, drift, dip, back, sideDuringDip, climb, outMs, dipMs, backMs, dipStart, backStart,
+        )
+        return turn.points(START_X, START_Y, sampleMs, phase = random.nextInt(0, sampleMs))
     }
 
     // A step taken while heading steeply down forbids the hard drop. Density 2: the heading is
@@ -745,7 +730,7 @@ class GestureControllerTest {
         rest: Boolean,
         maxSlantDeg: Float = 0f,
         riseDeg: Float = 0f,
-    ): List<Point> {
+    ): List<TouchPoint> {
         val cell = 102f
         val side = if (random.nextBoolean()) 1f else -1f
         val dx = (0.4f + (cells - 1) * 0.75f + random.between(0.2f, 0.55f)) * cell
@@ -757,24 +742,9 @@ class GestureControllerTest {
         val flickMs = random.nextInt(80, 180)
         val overlapMs = if (rest) -random.nextInt(60, 180) else random.nextInt(0, minOf(slideMs, flickMs) / 2)
         val silent = random.nextBoolean()
-        val end = slideMs - overlapMs + flickMs
         val phase = random.nextInt(0, sampleMs)
-        fun minJerk(s: Float): Float = s.coerceIn(0f, 1f).let { it * it * it * (10f - 15f * it + 6f * it * it) }
-        val points = mutableListOf(Point(START_X, START_Y, 0))
-        var t = phase + 1
-        while (t <= end) {
-            val resting = t > slideMs && t <= slideMs - overlapMs
-            if (!(resting && silent)) {
-                val jitter = JITTER_PX[points.size % JITTER_PX.size]
-                val down = minJerk((t - slideMs + overlapMs).toFloat() / flickMs)
-                val x = START_X + side * (dx * minJerk(t.toFloat() / slideMs) + drift * down) + jitter
-                val y = START_Y - rise * minJerk(t.toFloat() / slideMs) + dy * down - jitter
-                points += Point(x, y, t.toLong())
-            }
-            t += sampleMs
-        }
-        points += Point(START_X + side * (dx + drift), START_Y - rise + dy, (end + 1).toLong())
-        return points
+        val movement = TouchTraces.SlideThenFlick(side, dx, drift, dy, rise, slideMs, flickMs, overlapMs, silent)
+        return movement.points(START_X, START_Y, sampleMs, phase)
     }
 
     @Test
@@ -1193,8 +1163,7 @@ class GestureControllerTest {
         return (1..steps).flatMap { onMove(200f, fromY + (toY - fromY) * it / steps, fromMs + (toMs - fromMs) * it / steps) }
     }
 
-    // Realistic traces: minimum-jerk swipes (how a thumb accelerates and brakes), a point every
-    // 8 ms with up to 2 px of jitter, density 3. The same on every run.
+    // Realistic traces from TouchTraces, at its density. The same on every run.
 
     @Test
     fun realisticSwipesHardDrop() {
@@ -1454,71 +1423,13 @@ class GestureControllerTest {
 
     private fun Random.between(from: Float, until: Float): Float = from + nextFloat() * (until - from)
 
-    /**
-     * A minimum-jerk swipe of path length [dp] whose heading turns evenly from [fromDeg] to [toDeg]
-     * above (or, with [up] false, below) the horizontal. 90 degrees is straight up or down.
-     */
-    private fun arc(dp: Float, ms: Int, fromDeg: Float, toDeg: Float, side: Float, up: Boolean): List<Point> {
-        val points = mutableListOf(Point(START_X, START_Y, 0))
-        var x = START_X
-        var y = START_Y
-        var done = 0f
-        var elapsed = 0
-        while (elapsed < ms) {
-            elapsed = minOf(elapsed + SAMPLE_MS, ms)
-            val s = elapsed.toFloat() / ms
-            val progress = s * s * s * (10f - 15f * s + 6f * s * s)
-            val heading = Math.toRadians((fromDeg + (toDeg - fromDeg) * (done + progress) / 2f).toDouble())
-            val step = (progress - done) * dp * TRACE_DENSITY
-            x += side * step * cos(heading).toFloat()
-            y += (if (up) -1f else 1f) * step * sin(heading).toFloat()
-            done = progress
-            val jitter = JITTER_PX[points.size % JITTER_PX.size]
-            points += Point(x + jitter, y - jitter, elapsed.toLong())
-        }
-        return points
-    }
+    private fun arc(dp: Float, ms: Int, fromDeg: Float, toDeg: Float, side: Float, up: Boolean) =
+        TouchTraces.arc(dp, ms, fromDeg, toDeg, side, up, START_X, START_Y)
 
-    private data class Point(val x: Float, val y: Float, val timeMs: Long)
-
-    private class TraceBuilder {
-        val points = mutableListOf(Point(START_X, START_Y, 0))
-        private var timeMs = 0L
-        private var dp = 0f
-
-        /** The finger rests and the screen reports nothing. */
-        fun silentRest(ms: Int) {
-            timeMs += ms
-        }
-
-        /** The finger stays down where it is, still reporting jittery points. */
-        fun hold(ms: Int) = follow(ms) { 0f }
-
-        /**
-         * A minimum-jerk swipe of [dp] further down. With [cutAt] below 1 the finger lifts after
-         * that fraction of the planned movement, while it is still moving.
-         */
-        fun swipe(dp: Float, ms: Int, cutAt: Float = 1f) = follow(ms) { dp * minJerk(it * cutAt) / minJerk(cutAt) }
-
-        private fun follow(ms: Int, offsetDp: (Float) -> Float) {
-            var elapsed = 0
-            while (elapsed < ms) {
-                elapsed = minOf(elapsed + SAMPLE_MS, ms)
-                val jitter = JITTER_PX[points.size % JITTER_PX.size]
-                val y = START_Y + TRACE_DENSITY * (dp + offsetDp(elapsed.toFloat() / ms)) + jitter
-                points += Point(START_X - jitter, y, timeMs + elapsed)
-            }
-            timeMs += ms
-            dp += offsetDp(1f)
-        }
-
-        private fun minJerk(s: Float): Float = s * s * s * (10f - 15f * s + 6f * s * s)
-    }
-
-    private fun trace(build: TraceBuilder.() -> Unit): List<Point> = TraceBuilder().apply(build).points
+    private fun trace(build: TouchTraces.Path.() -> Unit) = TouchTraces.path(START_X, START_Y, build = build)
 
     /** Feeds [points] to a new controller: the first is the down, the last is the lift. */
-    private fun play(points: List<Point>): List<Input> {
+    private fun play(points: List<TouchPoint>): List<Input> {
         val c = GestureController(widthPx = 1080f, cellWidthPx = 102f, density = TRACE_DENSITY)
         var out = c.onDown(points.first().x, points.first().y, points.first().timeMs)
         for (p in points.subList(1, points.size - 1)) out = out + c.onMove(p.x, p.y, p.timeMs)
@@ -1582,10 +1493,8 @@ class GestureControllerTest {
         val LEFT = listOf<Input>(MoveLeftPressed, MoveLeftReleased)
         const val START_X = 200f
         const val START_Y = 300f
-        const val SAMPLE_MS = 8
-        const val TRACE_DENSITY = 3f
+        const val TRACE_DENSITY = TouchTraces.DENSITY
         const val SEED = 174
         const val RANDOM_SWIPES = 2000
-        val JITTER_PX = floatArrayOf(0f, 1f, -1f, 2f, -2f, 1f, 0f, -1f)
     }
 }

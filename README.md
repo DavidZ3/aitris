@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DavidZ3/aitris/releases/latest/download/aitris.apk"><img src="docs/images/download.svg" width="260" alt="Download for Android"></a>
+  <a href="https://github.com/DavidZ3/aitris/releases/latest/download/aitris.apk"><img src="docs/images/download.svg" width="280" alt="Download for Android"></a>
 </p>
 
 <p align="center">
@@ -19,12 +19,10 @@
 
 ## Four ways to play
 
-| | |
-|---|---|
-| **Marathon** | Clear lines, pick up speed, survive. |
-| **Sprint** | 40 lines, as fast as you can. |
-| **Cheese** | Dig through 100 rows of junk, against the clock. |
-| **Zen** | No rush, no game over. |
+- **Marathon:** Clear lines, pick up speed, survive.
+- **Sprint:** 40 lines, as fast as you can.
+- **Cheese:** Dig through 100 rows of junk, against the clock.
+- **Zen:** No rush, no game over.
 
 Feeling brave? Start Marathon at any level up to 20.
 
@@ -33,7 +31,7 @@ Feeling brave? Start Marathon at any level up to 20.
 - **It follows your finger.** Swipe, tap and flick anywhere below the top bar.
 - **You can plan ahead.** See the next five pieces and where yours will land, and keep one for later.
 - **It waits for you.** Close the app mid-game and carry on later.
-- **It leaves you alone.** No account, no tracking, and it sips battery.
+- **It leaves you alone.** No account, no tracking, and it only draws when something moves, to save battery.
 
 ## Controls
 

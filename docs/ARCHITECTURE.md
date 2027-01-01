@@ -391,14 +391,20 @@ Notes:
   because the board moves when they go: `awaitFullScreen` in `SystemBars.kt`. `RecordingFeedback` is the one fake of
   `GameFeedback` (#208). Two branches can still merge without a conflict and not compile, so build the tests after
   each merge.
-- **A full run takes about 11 minutes on both emulators** (`tools/full_run.sh`, AGENTS.md section 4; 495 tests,
-  1 January 2027: 646, 646 and 647 s in a row) and about 17 minutes on one (1015 s with Gradle, same day). The script builds once
-  and starts one shard of the installed APKs on each emulator with `am instrument`, because two Gradle runs in
-  one build directory get in each other's way. The gain is less than half: the two emulators use about 12 of
-  the 16 processor threads, and each is slower than one alone. On one emulator (`a81ed2c`, 878 s inside 488
-  tests) 82 tests that go through the whole app take 322 s, 105 on the game screen 216 s, 74 on gestures 108 s,
+- **A full run takes about 7.5 minutes on both emulators** (`tools/full_run.sh`, AGENTS.md section 4; 495 tests,
+  1 January 2027). The script builds once and starts one shard of the installed APKs on each emulator with
+  `am instrument --no-window-animation`, because two Gradle runs in one build directory get in each other's
+  way. Measured at `a16b0fd` on a quiet PC: 439 s with the option (one run) and 678 s without it. While other
+  agents were building, a second pair gave 903 s on two emulators without the option and 828 s on only one with
+  it; these two compare only with each other. The option sets the window, transition and animator scales of the
+  device to 0. Compose under a test rule takes no `MotionDurationScale` from them, so no test is less strict:
+  mistakes planted in Restart during the fade, the line flash and the countdown failed the same tests with and
+  without it. One emulator with Gradle and animations took 1015 s. With animations the split gained less than
+  half: the two emulators use about 12 of the 16 processor threads, and each is slower than one alone. On one
+  emulator (`a81ed2c`, 878 s inside 488 tests) 82 tests that go through the whole app take 322 s, 105 on
+  the game screen 216 s, 74 on gestures 108 s,
   86 on the other screens 123 s, 61 on parts of the game screen 81 s, the other 80 28 s. 415 tests open an
-  activity, and the shortest of them take about 1 s, so about half of the time is opening. Some rules have
+  activity, and the shortest of them take about 1 s, so about half of the time was opening. Some rules have
   their cases both in JVM tests and here. #248 proposes to merge some of these; that is not decided.
 - `GameViewModel.advanceFrame` is `internal` so tests drive frames with exact nanosecond times
   instead of a real clock.

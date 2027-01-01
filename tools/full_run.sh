@@ -5,6 +5,8 @@
 # which a skipped test is not.
 # Gradle only builds the two APKs. Each half is an `am instrument` of one shard of them, because two
 # Gradle runs in one build directory get in each other's way.
+# The halves run with --no-window-animation, which sets the three animation scales of the emulator to
+# 0: activities open and close at once. Compose under a test rule does not read them (#248).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 out=build/full_run
@@ -33,6 +35,11 @@ cleanup() {
         kill "${pids[@]}" 2>/dev/null
         for serial in "${serials[@]}"; do adbs "$serial" shell am force-stop dev.stackfall; done
     fi
+    # "am instrument" sets the animation scales back only if it lives to the end of the run: a killed
+    # adb kills it, and the emulator stays without animations for whoever takes it next.
+    for serial in "${serials[@]}"; do
+        adbs "$serial" shell 'for s in window_animation transition_animation animator_duration; do settings put global ${s}_scale 1; done'
+    done
     # By owner, not by what acquire printed: Ctrl+C can hit between the lock and that line.
     for name in "$owner-a" "$owner-b"; do
         for slot in {1..9}; do bash tools/emulator_slot.sh release "$slot" "$name" 2>/dev/null; done
@@ -86,7 +93,7 @@ one_run() {  # $1 = run number
             shard=""
             [ ${#serials[@]} = 1 ] || shard="-e numShards ${#serials[@]} -e shardIndex $k"
             # shellcheck disable=SC2086  # both are lists of words
-            EXEC=exec LIMIT="${FULLRUN_TIMEOUT:-2400}" adbs "${serials[k]}" shell am instrument -w -r $args $shard "$runner" \
+            EXEC=exec LIMIT="${FULLRUN_TIMEOUT:-2400}" adbs "${serials[k]}" shell am instrument -w -r --no-window-animation $args $shard "$runner" \
                 > "$res-$k.txt" 2>&1 &
             pids+=($!)
         done

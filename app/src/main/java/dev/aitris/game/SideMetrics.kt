@@ -25,7 +25,7 @@ internal const val HEADER_CONTENT = 56f
 internal const val PAUSE_CELL_WIDTH = 68f
 internal const val PAUSE_EDGE = 3f
 
-/** How far the gesture area stays from the sides and the bottom of the screen, as with the top bar. */
+/** How far the gesture area stays from the sides of the screen, as with the top bar. At the bottom it is [BELOW_BOARD]. */
 internal const val AREA_PADDING = 8f
 
 internal const val BOARD_EDGE = 9f

@@ -13,12 +13,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,12 +32,15 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.aitris.data.GameSettings
 import dev.aitris.data.NextPieces
+import dev.aitris.engine.ActivePiece
 import dev.aitris.engine.Board
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameStatus
+import dev.aitris.engine.Input
 import dev.aitris.engine.PieceType
+import dev.aitris.engine.Rotation
 import dev.aitris.ui.theme.DuskPalette
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -304,6 +310,137 @@ class SideLayoutTest {
         for (row in 0 until 22) {
             val pixel = image[(cell * 0.5f).toInt(), (cell * (row + 0.6f)).toInt()]
             assertEquals("row $row from the top", DuskPalette.pieces.getValue(PieceType.J).blue, pixel.blue, 0.02f)
+        }
+    }
+
+    @Test
+    fun theScreenReaderHearsWhetherTheHeldPieceCanBeTaken() {
+        show()
+        assertEquals("Hold: empty", holdDescription())
+        val first = viewModel.state.value.active!!.type
+
+        play(Input.Hold)
+        assertEquals("Hold: $first, not available", holdDescription())
+
+        // The next lock makes hold available again.
+        play(Input.HardDrop)
+        assertEquals("Hold: $first", holdDescription())
+    }
+
+    private fun holdDescription(): String =
+        composeRule.onNodeWithTag(HOLD).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+
+    private fun play(input: Input) {
+        composeRule.runOnUiThread { viewModel.onInput(input) }
+        advance()
+    }
+
+    /** An upright I whose highest block is in row 21, the highest row of the taller well. */
+    @Test
+    fun anUprightPieceAtTheTopOfTheTallWellIsDrawn() {
+        val game = Game(GameConfig(seed = 7L))
+        game.start()
+        val upright = ActivePiece(PieceType.I, Rotation.RIGHT, x = 3, y = 0)
+        val lifted = upright.moved(0, 21 - upright.cells().maxOf { it.y })
+        viewModel = GameViewModel(initialGame = game.save().copy(active = lifted))
+        show()
+        composeRule.runOnUiThread { viewModel.resume() }
+        advance()
+        // Gravity may have moved it down by now.
+        val cells = viewModel.state.value.active!!.cells()
+
+        assertEquals(PieceType.I, viewModel.state.value.active!!.type)
+        assertTrue("not over the line: $cells", cells.count { it.y >= Board.VISIBLE_HEIGHT } >= 1)
+        for (cell in cells) assertWell(cell.x, cell.y, PieceType.I)
+    }
+
+    /** A CHEESE stack below the line, which the junk that comes in after a lock lifts over it. */
+    @Test
+    fun cheeseJunkLiftsTheStackOverTheLine() {
+        val game = Game(GameConfig(seed = 7L, mode = GameMode.CHEESE))
+        game.start()
+        // The 9 junk rows that come in lift a stack of 13 rows to row 21.
+        val rows = List(Board.HEIGHT) { if (it >= Board.HEIGHT - 13) "J........." else ".........." }
+        viewModel = GameViewModel(initialGame = game.save().copy(boardText = rows.joinToString("\n")))
+        show()
+        composeRule.runOnUiThread { viewModel.resume() }
+        advance()
+        assertEquals(0, junkRows())
+
+        play(Input.HardDrop)
+
+        assertEquals(9, junkRows())
+        assertWell(0, 20, PieceType.J)
+        assertWell(0, 21, PieceType.J)
+    }
+
+    @Test
+    fun thePauseOverlayCoversTheTallerWell() {
+        showTallStack()
+        composeRule.onNodeWithTag(PAUSE).performClick()
+        advance()
+
+        assertEquals(GameStatus.PAUSED, viewModel.state.value.status)
+        assertStackDimmed()
+    }
+
+    @Test
+    fun theGameOverOverlayCoversTheTallerWell() {
+        showTallStack()
+        var drops = 0
+        while (viewModel.state.value.status != GameStatus.GAME_OVER) {
+            assertTrue("no game over after $drops drops", drops++ < 100)
+            play(Input.HardDrop)
+        }
+        var frames = 0
+        while (composeRule.onAllNodesWithTag("gameOverOverlay").fetchSemanticsNodes().isEmpty()) {
+            assertTrue("no game over screen after $frames frames", frames++ < 120)
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        assertStackDimmed()
+    }
+
+    /** The rows with one hole, which only the junk rows are here. */
+    private fun junkRows() =
+        viewModel.state.value.board.toText(rows = Board.HEIGHT).lines().count { line -> line.count { it != '.' } == 9 }
+
+    /** A running Marathon game with column 0 filled in all 22 rows of the taller well. */
+    private fun showTallStack() {
+        val game = Game(GameConfig(seed = 7L))
+        game.start()
+        val rows = List(22) { "J........." }.joinToString("\n")
+        val saved = game.save().copy(boardText = Board.fromText(rows).toText(rows = Board.HEIGHT))
+        viewModel = GameViewModel(initialGame = saved)
+        show()
+        composeRule.runOnUiThread { viewModel.resume() }
+        advance()
+        for (row in 0 until 22) assertWell(0, row, PieceType.J)
+    }
+
+    /** What the screen shows in the middle of the cell, [row] counted from the floor of a 22-row well. */
+    private fun wellPixel(column: Int, row: Int): Color {
+        val image = composeRule.onNodeWithTag(PLAYFIELD).captureToImage().toPixelMap()
+        val cell = image.width / 10f
+        assertEquals("rows of the well", 22f, image.height / cell, 0.1f)
+        return image[(cell * (column + 0.5f)).toInt(), (cell * (21 - row + 0.6f)).toInt()]
+    }
+
+    private fun assertWell(column: Int, row: Int, type: PieceType) {
+        val expected = DuskPalette.pieces.getValue(type)
+        val pixel = wellPixel(column, row)
+        val message = "column $column row $row: $pixel"
+        assertEquals(message, expected.red, pixel.red, 0.02f)
+        assertEquals(message, expected.green, pixel.green, 0.02f)
+        assertEquals(message, expected.blue, pixel.blue, 0.02f)
+    }
+
+    /** The two rows above the line and the floor row, each under the 0.85 of the overlay. */
+    private fun assertStackDimmed() {
+        val full = DuskPalette.pieces.getValue(PieceType.J).blue
+        val dimmed = DuskPalette.background.blue * 0.85f + full * 0.15f
+        for (row in listOf(0, 20, 21)) {
+            assertEquals("row $row", dimmed, wellPixel(0, row).blue, 0.03f)
         }
     }
 

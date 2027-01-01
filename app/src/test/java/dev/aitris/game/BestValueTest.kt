@@ -10,6 +10,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -61,6 +62,19 @@ class BestValueTest {
         stored = 50_000L
         viewModel.restart()
 
+        assertEquals(50_000L, viewModel.best.value)
+    }
+
+    @Test
+    fun aLateAnswerForAnEarlierGameIsDropped() {
+        val first = CompletableDeferred<Long?>()
+        var calls = 0
+        val viewModel = viewModel { if (calls++ == 0) first.await() else 50_000L }
+        viewModel.restart()
+
+        first.complete(92_700L)
+
+        assertEquals(2, calls)
         assertEquals(50_000L, viewModel.best.value)
     }
 

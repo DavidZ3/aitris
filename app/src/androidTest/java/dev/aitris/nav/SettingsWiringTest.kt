@@ -1,5 +1,9 @@
 package dev.aitris.nav
 
+import dev.aitris.game.BEST_TAG
+import dev.aitris.data.HighScore
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assert
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
@@ -146,6 +150,17 @@ class SettingsWiringTest {
         val samples = ghostSamples()
 
         samples.forEach { assertNear(samples.outline, it) }
+    }
+
+    /** The stored score reaches a game opened from the menu, through the nav host and the graph. */
+    @Test
+    fun aStoredBestScoreIsShownBesideTheBoard() {
+        runBlocking { graph.highScores.submit(HighScore(24_310L, 4, 31, 1L)) }
+        play()
+
+        await("the best score") { composeRule.onAllNodesWithTag(BEST_TAG).fetchSemanticsNodes().isNotEmpty() }
+
+        composeRule.onNodeWithTag(BEST_TAG).assert(hasText("24310"))
     }
 
     @Test

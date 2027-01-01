@@ -722,7 +722,7 @@ the randomizer and queue).
   | `elapsedMs` | 0 or more |
   | each counter of `stats` | 0 or more (not checked against `lines`: an older save has lines and no counters) |
   | `lastKickIndex` | 0 to 4 (the kick tests of section 9) |
-  | `junk` | set in a CHEESE game, null in every other |
+  | `junk` | set in a CHEESE game, null in every other, whose board also has no junk cell |
   | `junk.cleared` | 0 to `config.cheeseGoal - 1`, and together with the junk rows on the board at most `config.cheeseGoal` |
 
   Board text that does not parse, an empty `preview` and a `bagRemaining` of more than seven
@@ -918,7 +918,9 @@ junk rows while there are rows to come. Golden values, the first 14 holes in the
 **Coordinates.** `PieceLocked.cells` and `LinesCleared.rows` are heights on the board on which the piece locked,
 before the clear and before the rise, as in every mode. `JunkAdded(rows)` then says that everything on the board
 moved up by `rows`. `Spawned` and the snapshot are after the rise. The order in one lock is `PieceLocked`, `TSpin`,
-`LinesCleared`, `FullClear`, `JunkAdded`, `Spawned` (or `GameOver(BLOCK_OUT)`).
+`LinesCleared`, `FullClear`, `JunkAdded`, `Spawned` (or `GameOver(BLOCK_OUT)`). One `tick` can hold several locks, and
+so several `JunkAdded`: each moves only the heights of the events before it. `restore` and `resume` emit none, only `start()`
+and a lock do.
 
 **Full clear.** In play only the lock that reaches the goal can be one, because before that at least one junk row is left
 on the board. It gets its bonus and then ends the game.

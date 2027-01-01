@@ -6,7 +6,8 @@ package dev.aitris.feedback
 interface Speaker {
     /**
      * Starts to say [callout], on top of the sound effect, and cuts off what is still being said. Returns how long it
-     * lasts in milliseconds, or 0 when nothing started (no words for it, or not loaded yet).
+     * lasts in milliseconds. When it has no words for [callout], or has not loaded them yet, it changes nothing and
+     * returns 0.
      */
     fun say(callout: Callout): Long
 

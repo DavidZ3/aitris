@@ -5,6 +5,7 @@ import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameOverReason
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.ui.linesText
+import dev.aitris.ui.piecesText
 import dev.aitris.ui.timeText
 
 /** The texts of the game over overlay, top to bottom. [note] is null when there is nothing to add. */
@@ -16,9 +17,23 @@ internal data class GameOverText(val title: String, val result: String, val deta
  */
 internal fun gameOverText(snapshot: GameSnapshot, summary: GameOverSummary): GameOverText =
     when (snapshot.mode) {
-        // A Zen game never ends, and CHEESE gets its own texts with the app part of #257.
-        GameMode.MARATHON, GameMode.ZEN, GameMode.CHEESE -> marathonText(snapshot, summary)
-        GameMode.SPRINT -> sprintText(snapshot, summary)
+        // A Zen game never ends.
+        GameMode.MARATHON, GameMode.ZEN -> marathonText(snapshot, summary)
+        GameMode.SPRINT -> goalText(
+            snapshot,
+            summary,
+            title = "Sprint complete",
+            detail = linesText(snapshot.lines),
+            missed = linesText(snapshot.lines),
+        )
+        GameMode.CHEESE -> goalText(
+            snapshot,
+            summary,
+            title = "Cheese complete",
+            detail = piecesText(snapshot.stats.pieces),
+            // Not the lines: rows of pieces do not count toward the goal.
+            missed = "${snapshot.linesLeft} left",
+        )
     }
 
 private fun marathonText(snapshot: GameSnapshot, summary: GameOverSummary) = GameOverText(
@@ -37,14 +52,21 @@ private fun placeText(place: Int, first: String, ofWhat: String): String = when 
     else -> "${place}th $ofWhat"
 }
 
-private fun sprintText(snapshot: GameSnapshot, summary: GameOverSummary): GameOverText =
+/** A game against the clock: [title], the time and [detail] at the goal, [missed] after a top-out. */
+private fun goalText(
+    snapshot: GameSnapshot,
+    summary: GameOverSummary,
+    title: String,
+    detail: String,
+    missed: String,
+): GameOverText =
     if (snapshot.gameOverReason == GameOverReason.GOAL_REACHED) {
         GameOverText(
-            title = "Sprint complete",
+            title = title,
             result = timeText(snapshot.elapsedMs),
-            detail = linesText(snapshot.lines),
-            note = (summary as? GameOverSummary.SprintPlace)?.place?.let { placeText(it, "New best time!", "best time") },
+            detail = detail,
+            note = (summary as? GameOverSummary.TimePlace)?.place?.let { placeText(it, "New best time!", "best time") },
         )
     } else {
-        GameOverText(title = "Game over", result = linesText(snapshot.lines), detail = "Goal not reached", note = null)
+        GameOverText(title = "Game over", result = missed, detail = "Goal not reached", note = null)
     }

@@ -14,6 +14,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.aitris.advanceFramesUntil
+import dev.aitris.closeAppStore
 import dev.aitris.data.AppGraph
 import dev.aitris.data.appGraph
 import dev.aitris.engine.GameStatus
@@ -27,8 +28,8 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -76,7 +77,7 @@ class GameRecordsWiringTest {
 
     @After
     fun closeStore() {
-        storeScope.cancel()
+        composeRule.closeAppStore(graph, storeScope.coroutineContext.job)
         file.delete()
     }
 

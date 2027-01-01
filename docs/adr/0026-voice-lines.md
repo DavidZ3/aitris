@@ -25,7 +25,7 @@ was back to back.
 
 1. **Full clear**, whatever cleared the rows.
 2. **T-spin**, mini or full, with the number of rows: none, one, two, three.
-3. **Four rows.**
+3. **Four rows.** The line for it is "Tetris": that is the owner's word, and this is a personal build. The code keeps its own word, `QUAD`.
 
 A T clears at most three rows, so 2 and 3 never meet. **Back to back** never comes alone and never hides the name of the clear. It is a flag on
 it, and a voice that has no words for it ignores the flag. A full clear does not carry it, because "back to back full clear" would mean two
@@ -42,7 +42,7 @@ nothing. All events of a lock come in the same tick, so there is no timer.
 
 ```kotlin
 interface Speaker {
-    fun say(callout: Callout): Long   // its length in ms, 0 when nothing started; cuts off what is still being said
+    fun say(callout: Callout): Long   // its length in ms; cuts off what is still being said. 0: no words, nothing changed
     fun silence()                     // at once
     fun release()
 }
@@ -55,7 +55,8 @@ nothing per frame (ADR 0016).
 - **A new callout cuts off the one before.** A fast player clears twice within a second, and the voice should speak of what just happened.
   There is no queue. A lock without a callout cuts off nothing.
 - **Silence** follows the rules of the effects: nothing is said while paused or not resumed, and what is being said is cut off by a pause, a new
-  game, leaving the game, and turning the Sound setting off. A callout from before a pause is not made up for afterwards.
+  game, leaving the game, and turning the Sound setting off. That last one only cuts: the voice has its own switch and is heard with Sound
+  off too. A callout from before a pause is not made up for afterwards.
 - **While the music waits for our own sound, nothing is said**, as for effects, and not later either.
 
 ### Voice and music
@@ -78,12 +79,14 @@ Expected, to be confirmed when there is something to hear:
 
 - **Player:** a `SoundPool` of its own with one stream. One stream gives "the new one cuts off the old one" for free, and the moves and rotations
   of a fast player cannot push the voice out, as they could in the pool of the effects (four streams, the oldest goes first).
-- **Files:** mono, 16 bit, 44.1 kHz, in the APK, at most about 1.5 s. Longer ones are mostly cut off by the next callout. `SoundPool` takes about 1 MB
-  of decoded sound per file, which is 11 s. Ten files of a second are 0.9 MB in memory. A test compares the length `say` returns with the
+- **Files:** mono, 16 bit, 44.1 kHz, in the APK, at most about 1.5 s. A longer one still talks when the game
+  has moved on. `SoundPool` keeps at most about 1 MB of decoded sound of one file, which is 11 s. Ten files of a second are 0.9 MB in memory. A test compares the length `say` returns with the
   file, as for the effects. Where the recordings come from needs a decision like ADR 0011.
-- **The voice is its own choice,** not part of a sound set: a setting `voice` beside Sound and Music. A sound set has beeps in another style, a voice has a
+- **The voice is its own choice,** not part of a sound set (this is decided): a setting `voice` beside Sound and Music. A sound set has beeps in another style, a voice has a
   speaker and a language, and someone may want the one without the other. Whether there is a choice of voices, and the default, is open.
-- **Loading only when it is on.** Without the setting there is no `Speaker`, or one that has loaded nothing.
+- **Where the switch goes in.** `Speaker` gets a `var enabled: Boolean`, as `SoundPlayer` has, and `DeviceFeedback.apply` one line that sets it
+  from the setting. That line belongs to the switch and not here, because there is no setting yet that it could read. Turned on for the first time, the speaker
+  loads its files, so nothing is loaded while the voice is off. Turned off, it is cut off, as Sound is.
 - **Volume:** the music is not turned down for the voice unless it cannot be understood. That can only be heard.
 - **The rule itself** is a first version made without hearing it. If minis without rows turn out to be too much, a voice can leave them out
   (`say` returns 0).
@@ -104,7 +107,8 @@ Expected, to be confirmed when there is something to hear:
 
 ## Consequences
 
-- A voice is one class that implements `Speaker`, its files, and a setting. `GameEvent`, `CalloutPicker` and the screens do not change. A `when` over `Feat`
+- A voice is one class that implements `Speaker`, its files, and a setting with `enabled` and its line in `apply`. `GameEvent`, `CalloutPicker`, the
+  rest of `DeviceFeedback` and every screen but Settings do not change. A `when` over `Feat`
   without `else` makes the compiler ask for every line.
 - `CalloutPicker` and the branch in `DeviceFeedback` run only in tests until then.
 - A full clear with four rows has the effect of four rows; there is no effect of its own for it, and no haptic.

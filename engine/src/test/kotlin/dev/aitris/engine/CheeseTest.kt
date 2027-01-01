@@ -296,20 +296,16 @@ class CheeseTest {
         assertEquals(1, result.snapshot.linesLeft)
     }
 
-    /** A flat I about to fill junk row 20, above the visible area. Real junk is never so high. */
-    private fun aboutToLockOutOnJunk(cleared: Int): Game {
-        val rows = listOf("XXX....XXX", "XXX.X.XXXX") + List(19) { ".........." }
+    /** A flat I about to fill junk row 20, above the visible area, over the row [below]. Real junk is never so high. */
+    private fun aboutToLockOutOnJunk(cleared: Int, below: String): Game {
+        val rows = listOf("XXX....XXX", below) + List(19) { ".........." }
         return cheeseGame(rows, cleared, ActivePiece(PieceType.I, Rotation.SPAWN, 3, 18))
     }
 
     @Test
     fun theGoalWinsOverALockOut() {
-        // Two junk rows are on the board, so the goal is out of reach of one row unless only one is left.
-        val saved = aboutToLockOutOnJunk(cleared = 98).save()
-        val rows = listOf("XXX....XXX", "###.#.####") + List(19) { ".........." }
-        val lines = List(Board.HEIGHT - rows.size) { ".........." } + rows
-        val game = Game.restore(saved.copy(boardText = lines.joinToString("\n"), junk = saved.junk!!.copy(cleared = 99)))
-        game.resume()
+        // The row below is not junk, as only one junk row is left.
+        val game = aboutToLockOutOnJunk(cleared = 99, below = "###.#.####")
 
         val events = game.tick(0, listOf(Input.HardDrop)).events
 
@@ -320,7 +316,7 @@ class CheeseTest {
 
     @Test
     fun aLockOutShortOfTheGoalCountsNothingAndBringsNoJunk() {
-        val game = aboutToLockOutOnJunk(cleared = 0)
+        val game = aboutToLockOutOnJunk(cleared = 0, below = "XXX.X.XXXX")
 
         val events = game.tick(0, listOf(Input.HardDrop)).events
 

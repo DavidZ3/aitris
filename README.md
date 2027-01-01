@@ -19,6 +19,7 @@
 
 - **Marathon:** the classic. The pieces fall faster as you clear lines, and you play until the stack reaches the top.
 - **Sprint 40:** clear 40 lines as fast as you can, against the clock.
+- **Cheese 100:** dig through 100 rows of junk that push up from below, each with a single hole, against the clock.
 - **Zen:** no speeding up and no game over. If the stack gets too high, the board empties and you carry on.
 
 <p align="center">

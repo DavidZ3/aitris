@@ -18,13 +18,15 @@ import kotlinx.coroutines.sync.withLock
  * @property highScores the Marathon high score table.
  * @property savedGames the game that can be continued.
  * @property sprintTimes the Sprint best times.
+ * @property cheeseTimes the Cheese best times.
  * @property stats the lifetime statistics, which count every finished game and every abandoned Zen game with a placed piece.
  * @property now the time of a record, in milliseconds since the epoch.
  */
 class StoredGameRecords(
     private val highScores: HighScoreStore,
     private val savedGames: SavedGameStore,
-    private val sprintTimes: SprintTimeStore,
+    private val sprintTimes: BestTimeStore<SprintResult>,
+    private val cheeseTimes: BestTimeStore<CheeseResult>,
     private val stats: StatsStore,
     private val now: () -> Long = System::currentTimeMillis,
 ) : GameRecords {
@@ -41,11 +43,14 @@ class StoredGameRecords(
             val summary = unlessIoFails(GameOverSummary.None) {
                 when (config.mode) {
                     GameMode.MARATHON -> submitScore(final)
-                    GameMode.SPRINT -> submitTime(final, reason)
+                    GameMode.SPRINT -> submitTime(sprintTimes, reason) {
+                        SprintResult(final.elapsedMs, now())
+                    }
+                    GameMode.CHEESE -> submitTime(cheeseTimes, reason) {
+                        CheeseResult(final.elapsedMs, final.stats.pieces, now())
+                    }
                     // A Zen game never ends by itself (#50), so it has no result here.
                     GameMode.ZEN -> GameOverSummary.None
-                    // Not offered yet: its own table comes with the app part of #257.
-                    GameMode.CHEESE -> GameOverSummary.None
                 }
             }
             unlessIoFails(Unit) { stats.record(config.mode, final) }
@@ -66,7 +71,7 @@ class StoredGameRecords(
 
     /**
      * A Zen game never ends by itself, so it counts when it is abandoned, unless no piece was placed
-     * in it. A Marathon or Sprint game that is abandoned does not count.
+     * in it. Any other game that is abandoned does not count.
      */
     private suspend fun countAbandoned() {
         val saved = savedGames.load() ?: return
@@ -78,10 +83,14 @@ class StoredGameRecords(
     /** Runs [read] once every record call made before this one has taken effect. */
     suspend fun <T> afterRecords(read: suspend () -> T): T = mutex.withLock { read() }
 
-    /** Only a Sprint that reached its goal has a time. */
-    private suspend fun submitTime(final: GameSnapshot, reason: GameOverReason): GameOverSummary =
+    /** Only a game that reached its goal has a time. */
+    private suspend fun <T : TimedResult> submitTime(
+        store: BestTimeStore<T>,
+        reason: GameOverReason,
+        result: () -> T,
+    ): GameOverSummary =
         if (reason == GameOverReason.GOAL_REACHED) {
-            GameOverSummary.SprintPlace(sprintTimes.submit(SprintResult(final.elapsedMs, now())))
+            GameOverSummary.TimePlace(store.submit(result()))
         } else {
             GameOverSummary.None
         }

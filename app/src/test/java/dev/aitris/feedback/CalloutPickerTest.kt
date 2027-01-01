@@ -85,6 +85,12 @@ class CalloutPickerTest {
         )
     }
 
+    /** A Zen clear after which the next piece has no room: the board is emptied before that piece comes. */
+    @Test
+    fun anEmptiedZenBoardDoesNotHideTheCallout() {
+        assertEquals(listOf(Callout(Feat.QUAD)), said(locked, lines(4), GameEvent.BoardReset, spawned))
+    }
+
     @Test
     fun theCalloutWaitsForTheEndOfTheLock() {
         assertEquals(emptyList(), said(locked, tSpin(TSpinKind.FULL, 2), lines(2), GameEvent.FullClear))

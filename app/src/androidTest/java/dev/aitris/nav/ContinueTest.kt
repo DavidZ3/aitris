@@ -37,6 +37,7 @@ import dev.aitris.RecordingFeedback
 import dev.aitris.awaitFullScreen
 import dev.aitris.awaitSystemBars
 import dev.aitris.chooseMode
+import dev.aitris.closeAppStore
 import dev.aitris.data.AppGraph
 import dev.aitris.data.SavedGameRepository
 import dev.aitris.engine.Game
@@ -54,7 +55,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -168,9 +168,10 @@ class ContinueTest {
 
     @After
     fun closeStore() {
-        store.readGate.complete(Unit)
-        store.writeGate.complete(Unit)
-        runBlocking { withTimeout(TIMEOUT_MS) { job.cancelAndJoin() } }
+        composeRule.closeAppStore(graph, job, models.viewModelStore) {
+            store.readGate.complete(Unit)
+            store.writeGate.complete(Unit)
+        }
         file.delete()
     }
 

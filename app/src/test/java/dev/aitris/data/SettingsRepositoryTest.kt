@@ -2,6 +2,7 @@ package dev.aitris.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.aitris.input.SwipeSensitivity
@@ -74,6 +75,17 @@ class SettingsRepositoryTest {
         val store = newStore()
         SettingsRepository(store).setSwipeSensitivity(SwipeSensitivity.HIGH)
         assertEquals("HIGH", store.data.first()[stringPreferencesKey("swipe_sensitivity")])
+    }
+
+    @Test
+    fun theStartLevelIsStoredAsAnIntUnderItsKeyAndComesBack() = runTest {
+        val store = newStore()
+        val repository = SettingsRepository(store)
+        for (level in listOf(20, 7, 1)) {
+            repository.setStartLevel(level)
+            assertEquals(level, store.data.first()[intPreferencesKey("start_level")])
+            assertEquals(GameSettings(startLevel = level), repository.settings.first())
+        }
     }
 
     @Test

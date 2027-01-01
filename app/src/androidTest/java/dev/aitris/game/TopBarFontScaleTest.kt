@@ -20,7 +20,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import dev.aitris.engine.GameMode
 import dev.aitris.engine.PieceType
 import dev.aitris.ui.theme.DuskPalette
 import org.junit.Assert.assertEquals
@@ -45,25 +44,31 @@ class TopBarFontScaleTest {
     private class Bar(val state: TopBarState, val elapsedMs: Long, val texts: List<String>)
 
     private val marathon = Bar(
-        state(score = 9_999_999, level = 20, lines = 999, mode = GameMode.MARATHON),
+        state(score = 9_999_999, level = 20, lines = 999),
         elapsedMs = 0,
         texts = listOf("HOLD", "SCORE", "9999999", "LEVEL", "20", "LINES", "999", "NEXT", "II"),
     )
 
     private val sprint = Bar(
-        state(score = 99_999, level = 1, lines = 0, mode = GameMode.SPRINT, linesLeft = 40),
+        state(score = 99_999, level = 1, lines = 0, linesLeft = 40),
         elapsedMs = 59_999_999,
         texts = listOf("HOLD", "SCORE", "99999", "TIME", "999:59", "LEFT", "40", "NEXT", "II"),
     )
 
-    private fun state(score: Long, level: Int, lines: Int, mode: GameMode, linesLeft: Int? = null) = TopBarState(
+    /** One more digit than a Sprint has left. */
+    private val cheese = Bar(
+        state(score = 99_999, level = 1, lines = 0, linesLeft = 100),
+        elapsedMs = 59_999_999,
+        texts = listOf("HOLD", "SCORE", "99999", "TIME", "999:59", "LEFT", "100", "NEXT", "II"),
+    )
+
+    private fun state(score: Long, level: Int, lines: Int, linesLeft: Int? = null) = TopBarState(
         hold = PieceType.I,
         holdAvailable = true,
         next = listOf(PieceType.O, PieceType.T, PieceType.S),
         score = score,
         level = level,
         lines = lines,
-        mode = mode,
         linesLeft = linesLeft,
     )
 
@@ -126,6 +131,9 @@ class TopBarFontScaleTest {
 
     @Test
     fun everyTextOfASprintBarFitsAtEveryFontScale() = assertEveryTextFits(sprint)
+
+    @Test
+    fun everyTextOfACheeseBarFitsAtEveryFontScale() = assertEveryTextFits(cheese)
 
     private fun assertNothingGrows(bar: Bar) {
         show(bar)

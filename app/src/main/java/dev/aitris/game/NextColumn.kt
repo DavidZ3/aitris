@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.aitris.engine.GameSnapshot
 import dev.aitris.engine.PieceType
 import dev.aitris.engine.Rotation
 import dev.aitris.ui.theme.Palette
@@ -22,6 +23,9 @@ import kotlin.math.min
 
 /** How many next pieces the column beside the board shows. */
 internal const val NEXT_COLUMN_PIECES = 5
+
+/** The part of this snapshot that stands beside the board: the next pieces, soonest first. */
+internal fun GameSnapshot.toNextList(): List<PieceType> = next.take(NEXT_COLUMN_PIECES)
 
 /** Test tag of the column of next pieces beside the board. */
 internal const val NEXT_COLUMN_TAG = "nextColumn"

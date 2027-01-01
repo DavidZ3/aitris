@@ -201,34 +201,69 @@ class SettingsWiringTest {
     }
 
     @Test
-    fun byDefaultTheGameShowsTheNextPiecesRightOfTheBoard() {
+    fun byDefaultTheNextGameHasTheNextPiecesBesideTheBoard() {
         play()
 
-        assertTrue("the column is not at the right", columnLeft() > wellLeft())
-        assertEquals(0, composeRule.onAllNodesWithTag("next0").fetchSemanticsNodes().size)
+        assertPlace(NextPieces.RIGHT)
     }
 
     @Test
-    fun leftChosenOnTheSettingsScreenPutsTheNextPiecesLeftOfTheBoard() {
+    fun leftChosenOnTheSettingsScreenReachesTheNextGame() {
         choose("Left", NextPieces.LEFT)
         play()
 
-        assertTrue("the column is not at the left", columnLeft() < wellLeft())
+        assertPlace(NextPieces.LEFT)
     }
 
     @Test
-    fun topChosenOnTheSettingsScreenPutsTheNextPiecesInTheTopBar() {
+    fun topChosenOnTheSettingsScreenReachesTheNextGame() {
         choose("Top", NextPieces.TOP)
         play()
 
-        assertEquals(0, composeRule.onAllNodesWithTag(NEXT_COLUMN_TAG).fetchSemanticsNodes().size)
-        assertEquals(1, composeRule.onAllNodesWithTag("next2").fetchSemanticsNodes().size)
+        assertPlace(NextPieces.TOP)
     }
 
-    private fun columnLeft(): Float =
-        composeRule.onNodeWithTag(NEXT_COLUMN_TAG).fetchSemanticsNode().positionInRoot.x
+    @Test
+    fun aContinuedGameFollowsThePlaceChosenSinceItWasLeft() {
+        play()
+        quitToMenu()
+        choose("Top", NextPieces.TOP)
+        continueGame()
+        assertPlace(NextPieces.TOP)
 
-    private fun wellLeft(): Float = composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().positionInRoot.x
+        quitToMenu()
+        choose("Left", NextPieces.LEFT)
+        continueGame()
+        assertPlace(NextPieces.LEFT)
+    }
+
+    /** The last game got [place], and shows the next pieces in the top bar for Top and beside the board else. */
+    private fun assertPlace(place: NextPieces) {
+        assertEquals(place, applied().last().last().nextPieces)
+        val inBar = if (place == NextPieces.TOP) 1 else 0
+        assertEquals(inBar, composeRule.onAllNodesWithTag("next2").fetchSemanticsNodes().size)
+        assertEquals(1 - inBar, composeRule.onAllNodesWithTag(NEXT_COLUMN_TAG).fetchSemanticsNodes().size)
+    }
+
+    private fun quitToMenu() {
+        composeRule.onNodeWithContentDescription("Pause").performClick()
+        await("the pause overlay") {
+            composeRule.onAllNodesWithText("Quit to menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Quit to menu").performClick()
+        awaitRoute(Routes.MENU)
+        composeRule.awaitSystemBars(composeRule.activity, visible = true)
+        composeRule.mainClock.advanceTimeByFrame()
+    }
+
+    private fun continueGame() {
+        await("Continue") { composeRule.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("Continue").performClick()
+        awaitRoute(Routes.GAME_CONTINUE)
+        await("the playfield") { composeRule.isPlayfieldShown() }
+        composeRule.awaitSystemBars(composeRule.activity, visible = false)
+        composeRule.mainClock.advanceTimeByFrame()
+    }
 
     /** From the menu: taps [label] on the Settings screen and returns to the menu. */
     private fun choose(label: String, place: NextPieces) {

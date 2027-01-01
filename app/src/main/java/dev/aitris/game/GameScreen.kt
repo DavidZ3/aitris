@@ -71,7 +71,7 @@ fun GameScreen(
     val status by remember(snapshot) { derivedStateOf { snapshot.value.status } }
     val nextInBar = settings.nextPieces == NextPieces.TOP
     val topBar = remember(snapshot, nextInBar) { derivedStateOf { snapshot.value.toTopBarState(nextInBar) } }
-    val nextColumn = remember(snapshot) { derivedStateOf { snapshot.value.next.take(NEXT_COLUMN_PIECES) } }
+    val nextColumn = remember(snapshot) { derivedStateOf { snapshot.value.toNextList() } }
     val summary by viewModel.gameOverSummary.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }

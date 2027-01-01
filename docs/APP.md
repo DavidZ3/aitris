@@ -22,10 +22,10 @@ keep the project's old name, because the installed app and the player's data han
 | `dev.aitris` | `MainActivity` |
 | `dev.aitris.ui` | `TimeText.kt` (`timeText`, section 6), `CountText.kt` (`linesText`, `piecesText`) |
 | `dev.aitris.ui.theme` | `Theme.kt` (`AiTrisTheme`, `LocalPalette`), `Palette.kt` (all colors, section 5) |
-| `dev.aitris.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `NextColumn`, `WellWithNext`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
+| `dev.aitris.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
 | `dev.aitris.input` | `GestureController` and `FingerGestures` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.aitris.feedback` | `Haptics`, `SoundEffects`, `Music` |
-| `dev.aitris.data` | `DataStore.kt`, `GameSettings`, `NextPieces`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `BestTimeStore`, `BestTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
+| `dev.aitris.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `BestTimeStore`, `BestTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
 | `dev.aitris.nav` | `AiTrisNavHost`, `Routes` |
 | `dev.aitris.ui.menu`, `.ui.scores`, `.ui.stats`, `.ui.settings` | One screen each (`MenuScreen`, `ScoresScreen`, `StatsScreen`, `SettingsScreen`); `ui.menu` also holds `ModePicker` |
 
@@ -256,10 +256,6 @@ fill of a button and the label of a text button, `buttonText` the label of a fil
 
 ## 6. Game screen layout (portrait)
 
-The setting "Next pieces" (#276, `enum class NextPieces { LEFT, RIGHT, TOP }` in `data`) says where the
-next pieces are shown. The default is `RIGHT`. The tree below is `TOP`; "Next pieces beside the board"
-says what `LEFT` and `RIGHT` change.
-
 ```
 Column(fillMaxSize, background = palette.background, padding 8.dp, verticalArrangement = spacedBy(8.dp))
  ├─ Row(fillMaxWidth, height 60.dp, spacedBy 8.dp, verticalAlignment = Alignment.Bottom)   the top bar, testTag "topBar"
@@ -286,24 +282,7 @@ the bars. The app has only a dark theme, so
 The outer Column also applies `Modifier.safeDrawingPadding()` so nothing sits under the display cutout.
 The board gets all the space below the top bar: the full height, or the full width when the
 screen is too narrow for a 1:2 rectangle of that height (`aspectRatio` falls back to the width
-constraint). With `TOP` that is about 390 dp wide on a Pixel 8 and about 350 dp on a 384 x 832 dp screen,
-and 3 of the 5 next pieces are shown.
-
-**Next pieces beside the board** (`LEFT`, `RIGHT`). The top bar has no NEXT column (HOLD, the HUD and the
-pause button), and the gesture area holds `WellWithNext` (`game/WellWithNext.kt`): the well and a column
-48 dp wide, 4 dp apart, centered together, left or right of the well as the setting says. The column reaches
-4 dp into the padding at the edge of the screen. The well gets all
-the room the column leaves; on a 384 x 832 dp screen it is about 320 dp wide (a cell of 32 dp instead of
-35 dp). The column (`NextColumn`, testTag `"nextColumn"`) starts level with the top of the well and shows
-the next 5 pieces, soonest on top, in a panel of the well's colors (`wellBackground`, a 1 dp `wellBorder`).
-Each piece is sized by its own width, so that the I, four blocks wide, does not set the size of the
-others: the first has blocks of 14 dp (the I 10.5 dp, 42 dp wide) in a frame of its own (`textMuted`),
-56 dp high; each of the other four has blocks of 12 dp (the I 10 dp) and 42 dp of height.
-To a screen reader it is one node, "Next pieces: T, I, O, S, Z".
-It is composed when the next pieces change and has a graphics layer of its own, so a falling piece and the
-running time draw nothing in it again (section 4). The countdown stays centered on the well. The gesture
-area and the left third of a tap are as with `TOP`; swipe steps are multiples of the cell (section 8), so
-beside a column a step takes about 9 % less finger travel on that screen.
+constraint). On a Pixel 8 that is about 390 dp wide, and on a 384 x 832 dp screen about 350 dp. Only 3 of the 5 next pieces are shown.
 
 The gesture area is the Box that wraps the Playfield, so the whole area under the top bar takes
 swipes and taps, not only the well itself (section 8 says how `widthPx` and `cellPx` are measured).
@@ -381,8 +360,7 @@ narrower than 382 dp), the three are laid out 318 dp wide and drawn scaled down 
 previews alike (about 0.81 on a 320 dp screen, 0.93 on a 360 dp one). The pause button is not scaled
 and keeps its 48 dp touch target. The bar stays 60 dp high, so the board does not change, and what is
 scaled sits on its bottom edge. 318 dp is HOLD (44), NEXT (112), two gaps (16) and 146 dp for the
-HUD, whose longest values (Cheese with 999999 points, 999:59 and 100 left) need 144 dp. Without NEXT
-(the pieces beside the board) it is 198 dp, which every screen has.
+HUD, whose longest values (Cheese with 999999 points, 999:59 and 100 left) need 144 dp.
 
 In a game with a goal (`linesLeft` is not null) "TIME" stands in place of "LEVEL". The value is `hudTimeText(elapsedMs)` (`ui/TimeText.kt`):
 `m:ss.t` below ten minutes, then `m:ss`, cut off and not rounded. Tenths, so that the time is drawn
@@ -669,7 +647,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `ghost` | Boolean | true | SettingsRepository |
 | `swipe_sensitivity` | String (name of a `SwipeSensitivity`, section 8) | `NORMAL` | SettingsRepository |
 | `start_level` | Int, 1 to 20 (`START_LEVELS`); anything else reads as 1 | 1 | SettingsRepository |
-| `next_pieces` | String (name of a `NextPieces`, section 6) | `RIGHT` | SettingsRepository |
+| `next_pieces` | String (name of a `NextPieces`: the setting "Next pieces", Left, Right or Top) | `RIGHT` | SettingsRepository |
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 | `sprint_times` | String (JSON list of `SprintResult`) | `[]` | BestTimesRepository |

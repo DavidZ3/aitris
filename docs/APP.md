@@ -168,9 +168,14 @@ only for a `TimePlace` with a place (section 6).
 (`start()` is a no-op unless the game is READY, so a re-run of the effect does not restart it). When the
 screen leaves composition the loop is cancelled and simulated time stops.
 
+- `goal` is the lines or junk rows that end the game, null in Marathon and Zen. `best` is the best score
+  or time kept for the mode, read through the `loadBest` parameter once for each game as it opens (the
+  side layouts show both, section 6). `AppGraph.loadBest` answers after the records made before.
+
 ## 4. Rendering rules
 
-- The well is drawn by one composable, `Playfield`, using a single `Canvas`.
+- The well is drawn by one composable, `Playfield`, using a single `Canvas`. It shows the bottom `rows`
+  rows of the board: 20, or 22 in the side layouts (section 6); row `y` is drawn `rows - 1 - y` rows down.
 - **Read game state only inside the draw lambda** so that a change redraws without
   recomposing: `Playfield(snapshot: () -> GameSnapshot, ...)`, and in the caller
   `val snapshot = viewModel.state.collectAsStateWithLifecycle()` (no `by`) then pass `{ snapshot.value }`.
@@ -256,6 +261,9 @@ fill of a button and the label of a text button, `buttonText` the label of a fil
 
 ## 6. Game screen layout (portrait)
 
+The layout with the next pieces in the top bar (setting "Next pieces": Top) comes first; the default
+layout with them beside the board is described under "Next pieces beside the board" below.
+
 ```
 Column(fillMaxSize, background = palette.background, padding 8.dp, verticalArrangement = spacedBy(8.dp))
  ├─ Row(fillMaxWidth, height 60.dp, spacedBy 8.dp, verticalAlignment = Alignment.Bottom)   the top bar, testTag "topBar"
@@ -282,7 +290,7 @@ the bars. The app has only a dark theme, so
 The outer Column also applies `Modifier.safeDrawingPadding()` so nothing sits under the display cutout.
 The board gets all the space below the top bar: the full height, or the full width when the
 screen is too narrow for a 1:2 rectangle of that height (`aspectRatio` falls back to the width
-constraint). On a Pixel 8 that is about 390 dp wide, and on a 384 x 832 dp screen about 350 dp. Only 3 of the 5 next pieces are shown.
+constraint). On a Pixel 8 that is about 390 dp wide, and on a 384 x 832 dp screen about 350 dp. The top bar shows 3 of the 5 next pieces.
 
 The gesture area is the Box that wraps the Playfield, so the whole area under the top bar takes
 swipes and taps, not only the well itself (section 8 says how `widthPx` and `cellPx` are measured).
@@ -369,6 +377,56 @@ time when it gets `timeMs: (() -> Long)?`, and `TopBar` passes that only when `T
 is not null, so the bar does not know the mode. The number (testTag `"hudTime"`) is a composable of its own with its own graphics layer: a new
 time neither recomposes nor draws the top bar or the screen. It asks for no frames and changes
 only with the engine's time, so it stands still while paused, during the countdown and after the game.
+
+### Next pieces beside the board
+
+The setting "Next pieces" (`NextPieces`: `LEFT`, `RIGHT` the default, `TOP`) chooses the layout. `TOP`
+is the screen described above, with the top bar and 20 rows. `RIGHT` puts the column of hold and next
+right of the board, `LEFT` mirrors board and column (`game/SideLayout.kt`). Everything below in this
+section (full screen, overlays, countdown, keeping the screen on, when the board takes touches) holds
+for all three; where it says "top bar", the side layouts have the header.
+
+The design is drawn for a screen 384 dp wide (`game/SideMetrics.kt`). On another width every measure
+is scaled by `width / 384`. `sideFit` then chooses:
+
+- **Header band** from the top of the screen to 104 dp, or lower where the top inset plus 56 dp of
+  content needs it. Its content is centered between the inset and the line that ends the band.
+- **Board** 300 dp wide, 8 dp under the band, 9 dp from the side. It shows 22 rows (the 20 visible
+  ones and rows 20 and 21 of the buffer) when they fit under the header at that width, else 20 rows,
+  and only when 20 do not fit is the whole design made smaller.
+- **Column** 60 dp wide, 7 dp from the other side, level with the top and the bottom of the board.
+- **Low band** from 4 dp under the board to the bottom, with a faint skyline of blocks. Both bands are
+  drawn once per screen.
+
+The header holds the main number large (36 sp): the score, or in a mode with a goal the running time.
+Beside it, small (20 sp), the best score or best time kept for the mode; nothing when there is none
+(Zen keeps none). It is read once as a game opens, also after "Restart" and "Play again", and never
+while playing (`GameViewModel.best`, `AppGraph.loadBest`). The pause button stands over the column,
+at least 48 dp high.
+
+Both numbers of the header share one baseline, and every label stands a fixed distance over the top of
+its number's digits, measured from the digits and not from the line box (`game/LabelOverNumber.kt`):
+9 dp in the header and the last panel, 6 dp in the ring.
+
+The column, from the top:
+
+| Part | Shows |
+|---|---|
+| HOLD | the held piece, dimmed after it was used; testTag `"holdPreview"` |
+| NEXT | all five next pieces, soonest on top, the first larger and outlined; testTag `"nextColumn"` |
+| Ring | Marathon: the level, filled by `lines % 10` tenths. Sprint and Cheese: lines or junk rows left, filled up to the goal. Zen: the level, not filled |
+| Last panel | Marathon and Zen: the lines. Sprint and Cheese: the score |
+
+Blocks are 17.5 dp for the held and the first next piece and 14.5 dp for the others; the I is made
+smaller to fit. A screen reader hears hold and next once each. Each part reads only the state it
+shows and has a graphics layer of its own, so a falling piece recomposes nothing and draws only the
+well, and the running time recomposes only its own number.
+
+The rows above row 20 lie on a darker ground over a line. The well draws in them what the engine has
+there: locked blocks, the falling piece, the ghost and the line flash. The rules do not change. The
+gesture area is everything under the header band, the column included. Swipe steps follow the cell
+width as before (30 dp at full size, about 35 dp in the top layout on the same screen), so a column
+takes a slightly shorter swipe.
 
 ## 7. Button controls
 
@@ -647,6 +705,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `ghost` | Boolean | true | SettingsRepository |
 | `swipe_sensitivity` | String (name of a `SwipeSensitivity`, section 8) | `NORMAL` | SettingsRepository |
 | `start_level` | Int, 1 to 20 (`START_LEVELS`); anything else reads as 1 | 1 | SettingsRepository |
+| `next_pieces` | String (name of a `NextPieces`: the setting "Next pieces", Left, Right or Top) | `RIGHT` | SettingsRepository |
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 | `sprint_times` | String (JSON list of `SprintResult`) | `[]` | BestTimesRepository |

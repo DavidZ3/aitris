@@ -43,11 +43,18 @@ import dev.aitris.PLAYFIELD_TAG
 import dev.aitris.advanceFramesUntil
 import dev.aitris.awaitFullScreen
 import dev.aitris.awaitSystemBars
+import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
+import dev.aitris.data.SettingsRepository
+import dev.aitris.data.dataStore
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameStatus
 import dev.aitris.engine.Input
 import dev.aitris.startGameFromMenu
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -88,9 +95,10 @@ class GameScreenLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
+    /** These tests are about the top bar with the next pieces in it, which is the setting Top. */
     @Before
     fun startGame() {
-        composeRule.mainClock.autoAdvance = false
+        storePlace(NextPieces.TOP)
         composeRule.startGameFromMenu()
         composeRule.awaitSystemBars(composeRule.activity, visible = false)
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
@@ -185,7 +193,19 @@ class GameScreenLayoutTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, info.screenOrientation)
     }
 
+    @After
+    fun restoreTheDefault() {
+        storePlace(GameSettings().nextPieces)
+    }
+
+    private fun storePlace(place: NextPieces) {
+        runBlocking {
+            withTimeout(STORE_TIMEOUT_MS) { SettingsRepository(composeRule.activity.dataStore).setNextPieces(place) }
+        }
+    }
+
     private companion object {
+        const val STORE_TIMEOUT_MS = 10_000L
         const val PADDING_DP = 8f
         const val PAUSE_DP = 40f
         const val SETTLE_MS = 100L
@@ -284,6 +304,22 @@ class GameScreenSizeTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun topBarStaysBelowADisplayCutout() {
+        val top = topBarTopUnderACutout(NextPieces.TOP)
+
+        assertEquals(CUTOUT_PX + 8f * density, top, 1f)
+    }
+
+    /** With the pieces beside the board the header starts right under the cutout. */
+    @Test
+    fun theSideHeaderStaysBelowADisplayCutout() {
+        val top = topBarTopUnderACutout(NextPieces.RIGHT)
+
+        assertEquals(CUTOUT_PX.toFloat(), top, 1f)
+    }
+
+    /** Where "topBar" begins on a screen with a cutout, in pixels from the top. Sets [density]. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun topBarTopUnderACutout(place: NextPieces): Float {
         val cutout = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, CUTOUT_PX, 0, 0))
             .build()
@@ -294,7 +330,7 @@ class GameScreenSizeTest {
             CompositionLocalProvider(LocalContext provides context) {
                 DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(cutout)) {
                     Box(Modifier.fillMaxSize().testTag("screen")) {
-                        GameScreen(onQuit = {})
+                        GameScreen(onQuit = {}, settings = GameSettings(nextPieces = place))
                     }
                 }
             }
@@ -302,9 +338,7 @@ class GameScreenSizeTest {
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
         density = composeRule.density.density
 
-        val top = composeRule.rectOf(TOP_BAR_TAG).top - composeRule.rectOf("screen").top
-
-        assertEquals(CUTOUT_PX + 8f * density, top, 1f)
+        return composeRule.rectOf(TOP_BAR_TAG).top - composeRule.rectOf("screen").top
     }
 
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.Q)
@@ -369,7 +403,12 @@ class GameScreenSizeTest {
                     .consumeWindowInsets(WindowInsets.safeDrawing)
                     .testTag("screen"),
             ) {
-                if (viewModel == null) GameScreen(onQuit = {}) else GameScreen(onQuit = {}, viewModel = viewModel)
+                val settings = GameSettings(nextPieces = NextPieces.TOP)
+                if (viewModel == null) {
+                    GameScreen(onQuit = {}, settings = settings)
+                } else {
+                    GameScreen(onQuit = {}, viewModel = viewModel, settings = settings)
+                }
             }
         }
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)

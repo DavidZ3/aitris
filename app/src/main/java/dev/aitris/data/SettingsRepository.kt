@@ -19,6 +19,7 @@ private val MUSIC_KEY = booleanPreferencesKey("music")
 private val GHOST_KEY = booleanPreferencesKey("ghost")
 private val SWIPE_SENSITIVITY_KEY = stringPreferencesKey("swipe_sensitivity")
 private val START_LEVEL_KEY = intPreferencesKey("start_level")
+private val NEXT_PIECES_KEY = stringPreferencesKey("next_pieces")
 
 /** Reads and writes [GameSettings] in a Preferences DataStore. */
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -53,6 +54,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[SWIPE_SENSITIVITY_KEY] = value.name }
     }
 
+    suspend fun setNextPieces(value: NextPieces) {
+        dataStore.edit { it[NEXT_PIECES_KEY] = value.name }
+    }
+
     suspend fun setStartLevel(value: Int) {
         dataStore.edit { it[START_LEVEL_KEY] = value }
     }
@@ -72,6 +77,7 @@ internal fun Preferences.toGameSettings(): GameSettings {
         ghost = booleanOr(GHOST_KEY, defaults.ghost),
         swipeSensitivity = swipeSensitivityOr(defaults.swipeSensitivity),
         startLevel = startLevelOr(defaults.startLevel),
+        nextPieces = nextPiecesOr(defaults.nextPieces),
     )
 }
 
@@ -87,4 +93,10 @@ private fun Preferences.startLevelOr(default: Int): Int =
 private fun Preferences.swipeSensitivityOr(default: SwipeSensitivity): SwipeSensitivity {
     val stored = asMap()[SWIPE_SENSITIVITY_KEY]
     return SwipeSensitivity.entries.firstOrNull { it.name == stored } ?: default
+}
+
+/** The stored place of the next pieces if it is the name of one, otherwise [default]. */
+private fun Preferences.nextPiecesOr(default: NextPieces): NextPieces {
+    val stored = asMap()[NEXT_PIECES_KEY]
+    return NextPieces.entries.firstOrNull { it.name == stored } ?: default
 }

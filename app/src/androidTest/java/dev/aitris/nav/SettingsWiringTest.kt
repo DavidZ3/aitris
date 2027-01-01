@@ -2,8 +2,8 @@ package dev.aitris.nav
 
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
@@ -31,6 +31,7 @@ import dev.aitris.PLAYFIELD_TAG
 import dev.aitris.RecordingFeedback
 import dev.aitris.awaitSystemBars
 import dev.aitris.chooseMode
+import dev.aitris.closeAppStore
 import dev.aitris.data.AppGraph
 import dev.aitris.data.GameSettings
 import dev.aitris.data.SettingsRepository
@@ -48,7 +49,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
@@ -131,7 +131,7 @@ class SettingsWiringTest {
 
     @After
     fun closeStore() {
-        runBlocking { withTimeout(TIMEOUT_MS) { job.cancelAndJoin() } }
+        composeRule.closeAppStore(graph, job) { store.readGate.complete(Unit) }
         file.delete()
     }
 

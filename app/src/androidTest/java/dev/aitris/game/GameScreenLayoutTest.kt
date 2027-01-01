@@ -304,6 +304,22 @@ class GameScreenSizeTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun topBarStaysBelowADisplayCutout() {
+        val top = topBarTopUnderACutout(NextPieces.TOP)
+
+        assertEquals(CUTOUT_PX + 8f * density, top, 1f)
+    }
+
+    /** With the pieces beside the board the header starts right under the cutout. */
+    @Test
+    fun theSideHeaderStaysBelowADisplayCutout() {
+        val top = topBarTopUnderACutout(NextPieces.RIGHT)
+
+        assertEquals(CUTOUT_PX.toFloat(), top, 1f)
+    }
+
+    /** Where "topBar" begins on a screen with a cutout, in pixels from the top. Sets [density]. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun topBarTopUnderACutout(place: NextPieces): Float {
         val cutout = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, CUTOUT_PX, 0, 0))
             .build()
@@ -314,7 +330,7 @@ class GameScreenSizeTest {
             CompositionLocalProvider(LocalContext provides context) {
                 DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(cutout)) {
                     Box(Modifier.fillMaxSize().testTag("screen")) {
-                        GameScreen(onQuit = {})
+                        GameScreen(onQuit = {}, settings = GameSettings(nextPieces = place))
                     }
                 }
             }
@@ -322,9 +338,7 @@ class GameScreenSizeTest {
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)
         density = composeRule.density.density
 
-        val top = composeRule.rectOf(TOP_BAR_TAG).top - composeRule.rectOf("screen").top
-
-        assertEquals(CUTOUT_PX + 8f * density, top, 1f)
+        return composeRule.rectOf(TOP_BAR_TAG).top - composeRule.rectOf("screen").top
     }
 
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.Q)

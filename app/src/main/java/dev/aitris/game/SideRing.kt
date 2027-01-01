@@ -38,9 +38,9 @@ internal fun ringState(mode: GameMode, level: Int, lines: Int, linesLeft: Int?, 
     else -> RingState("LEVEL", level, (lines % LINES_PER_LEVEL) / LINES_PER_LEVEL.toFloat())
 }
 
-/** A number in a ring that fills with the progress. It is drawn again only when [state] changes. */
+/** A number in a ring that fills with the progress. It is drawn again only when [state] changes; [onDraw] tells a test. */
 @Composable
-internal fun ProgressRing(state: RingState, palette: Palette, scale: SideScale) {
+internal fun ProgressRing(state: RingState, palette: Palette, scale: SideScale, onDraw: () -> Unit = {}) {
     Box(
         Modifier
             .size(scale.dp(RING_SIZE))
@@ -50,6 +50,7 @@ internal fun ProgressRing(state: RingState, palette: Palette, scale: SideScale) 
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            onDraw()
             val stroke = size.width * RING_STROKE / RING_SIZE
             val arc = Size(size.width - stroke, size.height - stroke)
             drawCircle(palette.wellBackground, radius = arc.width / 2)

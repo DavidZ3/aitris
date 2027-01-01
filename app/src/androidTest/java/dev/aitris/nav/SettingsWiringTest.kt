@@ -48,6 +48,7 @@ import dev.aitris.ui.theme.DuskPalette
 import java.io.File
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -436,9 +437,11 @@ class SettingsWiringTest {
 
         val bitmap = composeRule.onNodeWithTag(PLAYFIELD_TAG).captureToImage().asAndroidBitmap()
         val cell = bitmap.width / Board.WIDTH.toFloat()
+        // The board shows 20 rows, or 22 with the pieces beside it.
+        val rows = (bitmap.height / cell).roundToInt()
         val pixels = cells.map {
             val x = (it.x + GHOST_INSET) * cell
-            val y = (Board.VISIBLE_HEIGHT - 1 - it.y + 0.5f) * cell
+            val y = (rows - 1 - it.y + 0.5f) * cell
             val argb = bitmap.getPixel(x.toInt(), y.toInt())
             Color(AndroidColor.red(argb), AndroidColor.green(argb), AndroidColor.blue(argb))
         }

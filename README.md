@@ -35,7 +35,7 @@ In Marathon and Zen you choose the level you start at, from 1 to 20.
 And besides that:
 
 - **Made for your thumb.** There are no buttons on the board. Swipe and tap anywhere below the top bar, and set the swipe sensitivity: low, normal or high.
-- **See what is coming.** The next three pieces, a piece to keep for later, and an outline where the falling piece will land.
+- **See what is coming.** The next five pieces beside the board (left or right, or three in a top bar), a piece to keep for later, and an outline where the falling piece will land.
 - **Stop any time.** A paused game waits for you in the menu, also after you close the app.
 - **Your numbers.** High scores, best Sprint and Cheese times, and statistics over the games you finish.
 - **Sound, music and vibration,** each with its own switch. If you are listening to something else, the game's music stays quiet.

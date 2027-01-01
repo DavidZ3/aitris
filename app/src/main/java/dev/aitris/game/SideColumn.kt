@@ -71,9 +71,9 @@ private const val LABEL_TOP = 6f
 /** How bright the labels are against the text color. */
 private const val LABEL_ALPHA = 0.85f
 
-/** The panel "HOLD" with the held piece. To a screen reader it is one node. */
+/** The panel "HOLD" with the held piece. To a screen reader it is one node. [onDraw] tells a test of each draw. */
 @Composable
-internal fun HoldPanel(hold: SideHold, palette: Palette, scale: SideScale) {
+internal fun HoldPanel(hold: SideHold, palette: Palette, scale: SideScale, onDraw: () -> Unit = {}) {
     val type = hold.type
     val description = when {
         type == null -> "Hold: empty"
@@ -91,6 +91,7 @@ internal fun HoldPanel(hold: SideHold, palette: Palette, scale: SideScale) {
                 contentDescription = description
             },
     ) {
+        onDraw()
         holdBlocks(type, hold.available, size.width, palette).forEach {
             drawBlock(it.origin.x, it.origin.y, it.cellSize, it.color)
         }

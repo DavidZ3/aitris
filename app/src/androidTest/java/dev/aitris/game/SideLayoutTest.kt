@@ -29,9 +29,12 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.aitris.data.GameSettings
 import dev.aitris.data.NextPieces
+import dev.aitris.engine.Board
+import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameStatus
+import dev.aitris.engine.PieceType
 import dev.aitris.ui.theme.DuskPalette
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -281,6 +284,24 @@ class SideLayoutTest {
 
         assertEquals(GameStatus.PLAYING, viewModel.state.value.status)
         assertTrue("nothing is held", viewModel.state.value.hold != null)
+    }
+
+    /** A saved stack that reaches into rows 20 and 21: the side layout draws it, above the line. */
+    @Test
+    fun aStackOverTheTopIsDrawnInTheTwoRowsAbove() {
+        val game = Game(GameConfig(seed = 7L))
+        game.start()
+        val rows = List(22) { "J........." }.joinToString("\n")
+        val saved = game.save().copy(boardText = Board.fromText(rows).toText(rows = Board.HEIGHT))
+        viewModel = GameViewModel(initialGame = saved)
+        show()
+
+        val image = composeRule.onNodeWithTag(PLAYFIELD).captureToImage().toPixelMap()
+        val cell = image.width / 10f
+        for (row in 0 until 22) {
+            val pixel = image[(cell * 0.5f).toInt(), (cell * (row + 0.6f)).toInt()]
+            assertEquals("row $row from the top", DuskPalette.pieces.getValue(PieceType.J).blue, pixel.blue, 0.02f)
+        }
     }
 
     private fun newViewModel(mode: GameMode) = GameViewModel(configFactory = { GameConfig(seed = 7L, mode = mode) })

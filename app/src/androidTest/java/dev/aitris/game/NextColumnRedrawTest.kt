@@ -1,6 +1,7 @@
 package dev.aitris.game
 
 import android.view.Choreographer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,8 +24,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The column is not drawn again when the well beside it is (APP.md section 4). Every draw reads the
- * pieces, so a list that counts its reads counts the draws.
+ * Nothing beside or behind the well is drawn again when it is (APP.md section 4). Every draw of the
+ * next pieces reads them, so a list that counts its reads counts those draws; the other parts tell.
  */
 @RunWith(AndroidJUnit4::class)
 class NextColumnRedrawTest {
@@ -39,6 +40,15 @@ class NextColumnRedrawTest {
     @Volatile
     private var reads = 0
 
+    @Volatile
+    private var holdDraws = 0
+
+    @Volatile
+    private var ringDraws = 0
+
+    @Volatile
+    private var backgroundDraws = 0
+
     private val next = object : AbstractList<PieceType>() {
         override val size = 5
 
@@ -49,7 +59,7 @@ class NextColumnRedrawTest {
     }
 
     @Test
-    fun aMovingPieceDrawsTheWellAndNotTheColumn() {
+    fun aMovingPieceDrawsTheWellAndNothingElse() {
         composeRule.setContent {
             val snapshot by viewModel.state.collectAsState()
             Column {
@@ -64,6 +74,14 @@ class NextColumnRedrawTest {
                     flashAgeMs = { 0f },
                 )
                 NextColumn(next, DuskPalette, Modifier.width(60.dp))
+                val scale = SideScale(1f)
+                Box(Modifier.width(60.dp)) {
+                    HoldPanel(SideHold(PieceType.T, available = true), DuskPalette, scale) { holdDraws++ }
+                }
+                ProgressRing(RingState("LEVEL", 3, 0.5f), DuskPalette, scale) { ringDraws++ }
+                Box(Modifier.size(100.dp)) {
+                    SideBackground(SideFit(0.2f, 20, 20f), DuskPalette) { backgroundDraws++ }
+                }
             }
         }
         composeRule.runOnUiThread {
@@ -73,6 +91,8 @@ class NextColumnRedrawTest {
         settle()
         assertTrue("the column was never drawn", reads > 0)
         val readsBefore = reads
+        val others = listOf(holdDraws, ringDraws, backgroundDraws)
+        assertTrue("a part was never drawn: $others", others.all { it > 0 })
 
         repeat(MOVES) {
             val drawsBefore = wellDraws
@@ -86,6 +106,7 @@ class NextColumnRedrawTest {
         }
 
         assertEquals("the column was drawn again", readsBefore, reads)
+        assertEquals("hold, ring or background was drawn again", others, listOf(holdDraws, ringDraws, backgroundDraws))
     }
 
     /** Waits until a change made before the call has been drawn: two display frames after idle. */

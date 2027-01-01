@@ -23,11 +23,12 @@ private const val SKYLINE_CORNER = 4f
 /**
  * The header band and the low band under the board, each closed by a line, with a faint skyline of
  * blocks at the bottom. Nothing in it changes with
- * the game: it is drawn once for a screen.
+ * the game: it is drawn once for a screen, and [onDraw] tells a test of each draw.
  */
 @Composable
-internal fun SideBackground(fit: SideFit, palette: Palette) {
+internal fun SideBackground(fit: SideFit, palette: Palette, onDraw: () -> Unit = {}) {
     Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        onDraw()
         val bleed = BLEED.dp.toPx()
         val header = fit.headerBottom.dp.toPx()
         val board = BOARD_BELOW_HEADER + fit.rows * BOARD_CELL + BELOW_BOARD

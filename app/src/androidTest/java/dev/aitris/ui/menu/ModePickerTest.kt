@@ -871,7 +871,7 @@ class ModePickerTest {
         showAt(5)
         val plus = centreOf(raise())
         composeRule.onRoot().performTouchInput { down(0, plus) }
-        pass(450L)
+        pass(420L)
 
         tapWithASecondFinger(lower())
         assertSteps(5, listOf(5))

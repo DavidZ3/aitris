@@ -274,8 +274,12 @@ private fun rememberLevelSteps(level: Int?, onLevel: (Int) -> Unit, onSave: (Int
 private suspend fun PointerInputScope.repeatWhileHeld(steps: LevelSteps, by: Int) {
     awaitEachGesture {
         val down = awaitFirstDown(pass = PointerEventPass.Initial)
-        // A press on a disabled button stays without effect, also when the button is enabled during it.
-        if (!steps.canStep(by)) return@awaitEachGesture
+        // A press on a disabled button stays without effect, also when the button is enabled during it:
+        // it does not repeat, and its lift is consumed so that it does not click either.
+        if (!steps.canStep(by)) {
+            awaitEndOfPress(down.id) { true }
+            return@awaitEachGesture
+        }
         val interruptions = steps.interruptions
         var repeated = false
         // After a repeat, or after the app was away, the lift must not count as a tap.

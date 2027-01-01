@@ -338,6 +338,28 @@ class SprintTest {
     }
 
     @Test
+    fun aSprintThatHasNotStartedShowsTheGoal() {
+        val game = Game(GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 40))
+
+        assertEquals(GameStatus.READY, game.status)
+        assertEquals(40, game.snapshot().linesLeft)
+    }
+
+    @Test
+    fun aSprintThatTopsOutShortOfTheGoalKeepsTheLinesLeft() {
+        val game = sprint(goal = 40, board = Board.fromText(rowsOpenOnTheRight(1).joinToString("\n")))
+        game.tick(0, quadKeys)
+        // Hard drops in the spawn columns fill no row, so the stack tops out.
+        repeat(40) { game.tick(0, listOf(Input.HardDrop)) }
+
+        val snapshot = game.snapshot()
+        assertEquals(GameStatus.GAME_OVER, snapshot.status)
+        assertTrue(snapshot.gameOverReason != GameOverReason.GOAL_REACHED, "${snapshot.gameOverReason}")
+        assertEquals(1, snapshot.lines)
+        assertEquals(39, snapshot.linesLeft)
+    }
+
+    @Test
     fun aDefaultConfigIsAMarathonWithAGoalOfForty() {
         val config = GameConfig(seed = 1)
 

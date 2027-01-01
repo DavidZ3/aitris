@@ -232,7 +232,7 @@ fun GameScreen(
                     elapsedMs = { snapshot.value.elapsedMs },
                 ),
                 onPause = pause,
-                gestures = gestures,
+                modifier = gestures,
                 well = well,
             )
         }

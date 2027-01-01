@@ -52,7 +52,7 @@ internal class SideGame(
  * The game screen with the pieces beside the board: a header band, under it the well and the column of
  * hold, next, the progress ring and one more number, left of the well when [columnOnTheLeft], and a
  * low band at the bottom. It is the design of APP.md section 6 as [sideFit] lays it on this screen.
- * Everything under the header is the gesture area, down to the bottom of the screen; [gestures] goes
+ * Everything under the header is the gesture area, down to the bottom of the screen; [modifier] goes
  * on it. [well] is put in the well's place with the number of rows it shows.
  */
 @Composable
@@ -61,7 +61,7 @@ internal fun SideLayout(
     palette: Palette,
     game: SideGame,
     onPause: () -> Unit,
-    gestures: Modifier,
+    modifier: Modifier,
     well: @Composable BoxScope.(rows: Int) -> Unit,
 ) {
     WithoutLargerFonts {
@@ -91,7 +91,7 @@ internal fun SideLayout(
                             end = scale.dp(AREA_PADDING),
                             bottom = scale.dp(BELOW_BOARD),
                         )
-                        .then(gestures),
+                        .then(modifier),
                 ) {
                     Board(columnOnTheLeft, fit.rows, scale) { well(fit.rows) }
                     SideColumn(columnOnTheLeft, fit.rows, palette, scale, game)

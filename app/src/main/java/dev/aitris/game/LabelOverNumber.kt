@@ -22,8 +22,8 @@ internal const val HEADER_LABEL_GAP = 9f
 internal const val PANEL_LABEL_GAP = 9f
 internal const val RING_LABEL_GAP = 6f
 
-private const val MEDIUM_WEIGHT = 500
-private const val NORMAL_WEIGHT = 400
+private const val MEDIUM_FAMILY = "sans-serif-medium"
+private const val NORMAL_FAMILY = "sans-serif"
 
 /**
  * A muted [label] over a number of [size] sp of the design, [gap] dp of the design between the label
@@ -46,9 +46,9 @@ internal fun LabelOverNumber(
 ) {
     val density = LocalDensity.current
     val textSize = with(density) { scale.sp(size).toPx() }
-    val digits = remember(textSize) { capHeight("0", textSize, MEDIUM_WEIGHT) }
+    val digits = remember(textSize) { capHeight("0", textSize, MEDIUM_FAMILY) }
     val labelTextSize = with(density) { scale.sp(labelSize).toPx() }
-    val capitals = remember(labelTextSize) { capHeight("E", labelTextSize, NORMAL_WEIGHT) }
+    val capitals = remember(labelTextSize) { capHeight("E", labelTextSize, NORMAL_FAMILY) }
     val between = with(density) { scale.dp(gap).toPx() }
     Layout(contents = listOf({ SmallLabel(label, palette, scale, labelSize) }, number), modifier = modifier) {
             (labels, numbers), constraints ->
@@ -97,11 +97,11 @@ private fun SmallLabel(text: String, palette: Palette, scale: SideScale, size: F
     )
 }
 
-/** How far [glyph] reaches above its baseline, in pixels, at [textSize] pixels of [weight]. */
-private fun capHeight(glyph: String, textSize: Float, weight: Int): Int {
+/** How far [glyph] reaches above its baseline, in pixels, at [textSize] pixels of the system font [family]. */
+private fun capHeight(glyph: String, textSize: Float, family: String): Int {
     val paint = Paint()
     paint.textSize = textSize
-    paint.typeface = Typeface.create(Typeface.DEFAULT, weight, false)
+    paint.typeface = Typeface.create(family, Typeface.NORMAL)
     val bounds = Rect()
     paint.getTextBounds(glyph, 0, 1, bounds)
     return -bounds.top

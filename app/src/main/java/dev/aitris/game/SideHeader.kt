@@ -44,7 +44,7 @@ internal data class SideScore(val score: Long, val level: Int, val lines: Int, v
 internal fun GameSnapshot.toSideScore() = SideScore(score, level, lines, linesLeft)
 
 /**
- * The header of the side layout, at the bottom of its band: the main number large (the score, or the
+ * The header of the side layout, centered between the top inset and the end of its band: the main number large (the score, or the
  * running time of a game with a goal), the [best] one small beside it, and the pause button over the
  * column, left of the numbers when
  * [pauseOnTheLeft]. The time is passed on unread, so that only its own text follows it.
@@ -60,12 +60,11 @@ internal fun SideHeader(
     onPause: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.padding(horizontal = scale.dp(PAUSE_EDGE)), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.padding(horizontal = scale.dp(PAUSE_EDGE)), verticalAlignment = Alignment.CenterVertically) {
         if (pauseOnTheLeft) PauseCell(palette, scale, onPause)
         Row(
             Modifier
                 .weight(1f)
-                .height(scale.dp(HEADER_CONTENT))
                 .padding(start = scale.dp(if (pauseOnTheLeft) 4f else 7f), end = scale.dp(if (pauseOnTheLeft) 7f else 4f)),
         ) {
             MainNumber(score, palette, scale, elapsedMs, Modifier.alignByBaseline())

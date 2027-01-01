@@ -23,12 +23,14 @@ internal const val PANEL_LABEL_GAP = 9f
 internal const val RING_LABEL_GAP = 6f
 
 private const val MEDIUM_WEIGHT = 500
+private const val NORMAL_WEIGHT = 400
 
 /**
  * A muted [label] over a number of [size] sp of the design, [gap] dp of the design between the label
  * and the top of the digits. The distance is measured from the digits, not from the line box of the
  * number, whose empty room above them grows with the size. Its baseline is the number's, so that two
- * of different sizes can be set on one line.
+ * of different sizes can be set on one line. It is exactly as tall as what can be seen, from the top
+ * of the label's capitals to the bottom of the digits, so that centering it centers that.
  */
 @Composable
 internal fun LabelOverNumber(
@@ -44,19 +46,22 @@ internal fun LabelOverNumber(
 ) {
     val density = LocalDensity.current
     val textSize = with(density) { scale.sp(size).toPx() }
-    val digits = remember(textSize) { digitHeight(textSize) }
+    val digits = remember(textSize) { capHeight("0", textSize, MEDIUM_WEIGHT) }
+    val labelTextSize = with(density) { scale.sp(labelSize).toPx() }
+    val capitals = remember(labelTextSize) { capHeight("E", labelTextSize, NORMAL_WEIGHT) }
     val between = with(density) { scale.dp(gap).toPx() }
     Layout(contents = listOf({ SmallLabel(label, palette, scale, labelSize) }, number), modifier = modifier) {
             (labels, numbers), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val over = labels.single().measure(loose)
         val under = numbers.single().measure(loose)
-        // A capital's bottom is its baseline.
-        val baseline = (over[FirstBaseline] + between + digits).roundToInt()
+        val baseline = (capitals + between + digits).roundToInt()
+        // The empty room over the label's capitals lies above this layout.
+        val labelTop = capitals - over[FirstBaseline]
         val top = baseline - under[FirstBaseline]
         val width = max(over.width, under.width).coerceIn(constraints.minWidth, constraints.maxWidth)
-        layout(width, top + under.height, mapOf(FirstBaseline to baseline)) {
-            over.place(alignment.align(over.width, width, layoutDirection), 0)
+        layout(width, baseline, mapOf(FirstBaseline to baseline)) {
+            over.place(alignment.align(over.width, width, layoutDirection), labelTop)
             under.place(alignment.align(under.width, width, layoutDirection), top)
         }
     }
@@ -92,12 +97,12 @@ private fun SmallLabel(text: String, palette: Palette, scale: SideScale, size: F
     )
 }
 
-/** How far the digits of the numbers reach above their baseline, in pixels, at [textSize] pixels. */
-private fun digitHeight(textSize: Float): Int {
+/** How far [glyph] reaches above its baseline, in pixels, at [textSize] pixels of [weight]. */
+private fun capHeight(glyph: String, textSize: Float, weight: Int): Int {
     val paint = Paint()
     paint.textSize = textSize
-    paint.typeface = Typeface.create(Typeface.DEFAULT, MEDIUM_WEIGHT, false)
+    paint.typeface = Typeface.create(Typeface.DEFAULT, weight, false)
     val bounds = Rect()
-    paint.getTextBounds("0", 0, 1, bounds)
+    paint.getTextBounds(glyph, 0, 1, bounds)
     return -bounds.top
 }

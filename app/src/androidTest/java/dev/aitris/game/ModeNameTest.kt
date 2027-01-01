@@ -34,11 +34,14 @@ import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.aitris.data.GameSettings
 import dev.aitris.data.NextPieces
+import dev.aitris.engine.ActivePiece
 import dev.aitris.engine.Board
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.PieceType
+import dev.aitris.engine.Rotation
 import dev.aitris.ui.theme.DuskPalette
 import kotlin.math.abs
 import org.junit.After
@@ -114,7 +117,8 @@ class ModeNameTest {
         var right = -1
         var bottom = -1
         var count = 0
-        for (y in EDGE until image.height - EDGE) {
+        // The name lies in the top two rows; the edges of the line under them blend into its color.
+        for (y in EDGE until (image.width / 10f * 2).toInt() - EDGE) {
             for (x in EDGE until image.width - EDGE) {
                 if (colors.none { near(it, image[x, y]) }) continue
                 left = minOf(left, x)
@@ -193,13 +197,32 @@ class ModeNameTest {
         game.start()
         // Column 9 stays empty, so that no row is full; the name does not reach it.
         val rows = List(22) { "JJJJJJJJJ." }.joinToString("\n")
-        viewModel = GameViewModel(initialGame = game.save().copy(boardText = Board.fromText(rows).toText(Board.HEIGHT)))
+        val upright = ActivePiece(PieceType.I, Rotation.RIGHT, x = 7, y = 0)
+        val lastColumn = upright.moved(9 - upright.cells().first().x, -upright.cells().minOf { it.y })
+        val board = Board.fromText(rows).toText(Board.HEIGHT)
+        viewModel = GameViewModel(initialGame = game.save().copy(boardText = board, active = lastColumn))
         show()
         composeRule.runOnUiThread { viewModel.resume() }
         advance()
 
-        assertEquals(null, ink(well())?.toString())
+        // Blocks leave a thin gap to their cell; inside it nothing of the name is left.
+        val image = well()
+        val cell = image.width / 10f
+        var covered = 0
+        for (row in 0 until 2) {
+            for (column in 0 until 9) {
+                for (y in inside(row, cell)) {
+                    for (x in inside(column, cell)) {
+                        assertTrue("name at $x,$y", nameColors().none { near(it, image[x, y]) })
+                        covered++
+                    }
+                }
+            }
+        }
+        assertTrue(covered > 0)
     }
+
+    private fun inside(index: Int, cell: Float) = (cell * (index + 0.2f)).toInt()..(cell * (index + 0.8f)).toInt()
 
     @Test
     fun aContinuedGameShowsItsOwnModeAndAScreenReaderHearsItOnce() {

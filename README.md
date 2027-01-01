@@ -1,8 +1,7 @@
 <h1 align="center">AiTris</h1>
 
 <p align="center">
-  <b>The classic falling-block puzzle, built for swipes.</b><br>
-  No buttons on the board. No ads. No internet.
+  A falling-block puzzle game for Android, played with swipes and taps.
 </p>
 
 <p align="center">
@@ -17,21 +16,23 @@
   <img src="docs/images/cheese.png" width="30%" alt="Cheese: gray rows of junk with one hole each, and colored pieces on top">
 </p>
 
-## Four ways to play
+## Modes
 
-- **Marathon:** Clear lines, pick up speed, survive.
-- **Sprint:** 40 lines, as fast as you can.
-- **Cheese:** Dig through 100 rows of junk, against the clock.
-- **Zen:** No rush, no game over.
+- **Marathon:** the speed goes up every 10 lines. Start at any level from 1 to 20.
+- **Sprint:** clear 40 lines against the clock.
+- **Cheese:** dig through 100 rows of junk against the clock.
+- **Zen:** stays at the level you choose, with no game over.
 
-Feeling brave? Start Marathon at any level up to 20.
+## Features
 
-## Why you'll like it
-
-- **It follows your finger.** Swipe, tap and flick anywhere below the top bar.
-- **You can plan ahead.** See the next five pieces and where yours will land, and keep one for later.
-- **It waits for you.** Close the app mid-game and carry on later.
-- **It leaves you alone.** No account, no tracking, and it only draws when something moves, to save battery.
+- Swipe and tap controls with adjustable sensitivity
+- Hold, landing outline and the next five pieces
+- Next pieces on the left, on the right or at the top
+- T-spins, combos, back-to-back and full clear bonuses
+- High scores, best times and statistics
+- Saves your game when you leave
+- Music, sound effects and vibration, each with its own switch
+- No ads, no account, works offline
 
 ## Controls
 

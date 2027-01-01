@@ -15,7 +15,8 @@ current=""
 mkdir -p "$tmp/sdk/platform-tools" "$tmp/sdk/emulator"
 
 # State lives in files under $FAKE: "anr" (process of the focused ANR dialog), "need" (how many
-# dismissals it takes to close it).
+# dismissals it takes to close it), "cutout" (top inset of the display cutout, 132 if absent),
+# "repairable" (turning the overlay off and on brings the cutout back).
 cat > "$tmp/sdk/platform-tools/adb" <<'FAKE_ADB'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE/calls"
@@ -23,6 +24,9 @@ echo "$*" >> "$FAKE/calls"
 shift 2
 # "hang" holds the one adb command that never answers.
 [ -f "$FAKE/hang" ] && [ "$*" = "$(cat "$FAKE/hang")" ] && exec sleep 120
+waited() {  # $1 = file holding the time of an earlier step
+    [ $(($(date +%s) - $(cat "$1"))) -ge $((EMU_CUTOUT_WAIT_SECONDS - 1)) ]
+}
 dismiss() {
     local need=1
     [ -f "$FAKE/need" ] && need="$(cat "$FAKE/need")"
@@ -61,6 +65,40 @@ case "$*" in
         printf '<node resource-id="android:id/aerr_wait" class="x" bounds="[100,200][300,500]" />\n' ;;
     "shell input tap 200 350") dismiss ;;
     "shell input tap "*) ;;
+    "shell dumpsys window displays")
+        # A new inset shows only after the overlay had time to settle.
+        top=132
+        [ -f "$FAKE/cutout" ] && top="$(cat "$FAKE/cutout")"
+        [ -f "$FAKE/enabled_at" ] && [ -f "$FAKE/repairable" ] && waited "$FAKE/enabled_at" && top=132
+        [ -f "$FAKE/recheck_broken" ] && [ -f "$FAKE/enabled_at" ] && exit 124
+        [ -f "$FAKE/displays_garbled" ] && { echo "Can't find service: window"; exit 0; }
+        printf '  Display: mDisplayId=0\r\n'
+        printf '      mDisplayCutout=DisplayCutout{insets=Rect(0, %s - 0, 0) waterfall=Insets{}}\r\n' "$top"
+        # A timed out call may have printed a part of its output.
+        [ ! -f "$FAKE/displays_broken" ] ;;
+    "shell cmd overlay list")
+        printf 'android\r\n[x] com.android.internal.emulation.pixel_8a\r\n'
+        for part in internal systemui; do
+            on=x
+            [ -f "$FAKE/off_$part" ] && on=' '
+            [ -f "$FAKE/no_overlay" ] || printf '[%s] com.android.%s.emulation.pixel_8\r\n' "$on" "$part"
+        done
+        [ ! -f "$FAKE/overlay_list_broken" ] ;;
+    "shell cmd overlay disable --user 0 com.android."*.emulation.pixel_8)
+        part="${7#com.android.}"
+        touch "$FAKE/off_${part%%.*}"
+        date +%s > "$FAKE/disabled_at"
+        [ ! -f "$FAKE/disable_broken" ] ;;
+    "shell cmd overlay enable --user 0 com.android."*.emulation.pixel_8)
+        # "enable_failures": how many more calls end as a timeout does.
+        if [ -f "$FAKE/enable_failures" ]; then
+            left="$(cat "$FAKE/enable_failures")"
+            [ "$left" -gt 0 ] && { echo $((left - 1)) > "$FAKE/enable_failures"; exit 124; }
+        fi
+        part="${7#com.android.}"
+        rm -f "$FAKE/off_${part%%.*}"
+        # Enabled again too soon, the overlay does not take effect.
+        [ ! -f "$FAKE/disabled_at" ] || ! waited "$FAKE/disabled_at" || date +%s > "$FAKE/enabled_at" ;;
     *) echo "UNEXPECTED $*" >> "$FAKE/calls"; exit 1 ;;
 esac
 FAKE_ADB
@@ -80,7 +118,7 @@ setup() {  # $1 = test name
 # Runs the script against the fakes; sets $status, $out (stdout) and $err (stderr).
 run() {
     env ANDROID_SDK_ROOT="$tmp/sdk" LOCALAPPDATA="$tmp" ANDROID_AVD_HOME="$FAKE/avd" \
-        EMU_LOCK_BASE="$FAKE/locks" EMU_ANR_WAIT_SECONDS=0 \
+        EMU_LOCK_BASE="$FAKE/locks" EMU_ANR_WAIT_SECONDS=0 EMU_CUTOUT_WAIT_SECONDS="${EMU_CUTOUT_WAIT_SECONDS:-0}" \
         EMU_GIVE_UP_SECONDS="${EMU_GIVE_UP_SECONDS:-0}" EMU_BOOT_TIMEOUT_SECONDS="${EMU_BOOT_TIMEOUT_SECONDS:-30}" \
         bash "$script" "$@" > "$FAKE/out" 2> "$FAKE/err"
     status=$?
@@ -112,7 +150,7 @@ run acquire me
 equals "$status" 0 status
 equals "$(last_line)" "SLOT=1 SERIAL=emulator-5554" "last line"
 equals "$(count 'shell settings put global hide_error_dialogs 1')" 1 "settings calls"
-equals "$(count 'shell dumpsys window')" 1 "focus checks"
+equals "$(count 'shell dumpsys window$')" 1 "focus checks"
 equals "$(count force-stop)" 0 "force-stops"
 equals "$(count 'input tap')" 0 taps
 lacks "$err" WARNING
@@ -133,7 +171,7 @@ run acquire me
 equals "$status" 0 status
 equals "$(last_line)" "SLOT=1 SERIAL=emulator-5554" "last line"
 equals "$(count 'shell am force-stop com.google.android.apps.wellbeing')" 1 "force-stops"
-equals "$(count 'shell dumpsys window')" 2 "focus checks"
+equals "$(count 'shell dumpsys window$')" 2 "focus checks"
 equals "$(count 'input tap')" 0 taps
 lacks "$err" WARNING
 [ ! -f "$FAKE/anr" ] || fail "dialog still up"
@@ -169,7 +207,7 @@ touch "$FAKE/orphan"
 run acquire me
 equals "$(count force-stop)" 1 "force-stops"
 equals "$(count 'shell input tap 200 350')" 1 "taps on Wait"
-equals "$(count 'shell dumpsys window')" 3 "focus checks"
+equals "$(count 'shell dumpsys window$')" 3 "focus checks"
 lacks "$err" WARNING
 
 setup dialog_stays
@@ -180,7 +218,7 @@ equals "$status" 0 status
 equals "$(last_line)" "SLOT=1 SERIAL=emulator-5554" "last line"
 equals "$(count force-stop)" 1 "force-stops"
 equals "$(count 'input tap')" 2 "taps on Wait"
-equals "$(count 'shell dumpsys window')" 4 "focus checks"
+equals "$(count 'shell dumpsys window$')" 4 "focus checks"
 contains "$err" "WARNING: ANR dialog of 'com.example.app' is still on screen on emulator-5554"
 
 setup hostile_name
@@ -352,6 +390,132 @@ left="$(env ANDROID_SDK_ROOT="$tmp/sdk" LOCALAPPDATA="$tmp" EMU_LOCK_BASE="$FAKE
 adb_path="$tmp/sdk/platform-tools/adb"
 equals "$(echo $left)" "0 emulator-5554 1 $adb_path 0 emulator-5554 1 $adb_path" \
     "status, leftover functions and exported variables"
+
+overlay_calls() { sed -n 's/^.* shell cmd overlay \(disable\|enable\) --user 0 /\1 /p' "$FAKE/calls"; }
+one_cycle="disable com.android.internal.emulation.pixel_8
+disable com.android.systemui.emulation.pixel_8
+enable com.android.internal.emulation.pixel_8
+enable com.android.systemui.emulation.pixel_8"
+# The acquire succeeded and handed out slot 1.
+acquired() {
+    equals "$status" 0 status
+    equals "$(last_line)" "SLOT=1 SERIAL=emulator-5554" "last line"
+    pinned_to emulator-5554
+}
+
+setup cutout_fine
+run acquire me
+acquired
+equals "$(count 'shell dumpsys window displays$')" 1 "cutout checks"
+equals "$(count 'cmd overlay')" 0 "overlay calls"
+lacks "$err" cutout
+
+setup cutout_repaired
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable"
+EMU_CUTOUT_WAIT_SECONDS=2 run acquire me
+acquired
+equals "$(overlay_calls)" "$one_cycle" "overlay calls"
+equals "$(count 'shell dumpsys window displays$')" 2 "cutout checks"
+lacks "$err" WARNING
+# The ANR check comes after the overlay restart, which can provoke a dialog.
+[ "$(grep -n 'cmd overlay' "$FAKE/calls" | tail -n 1 | cut -d: -f1)" -lt "$(grep -n hide_error_dialogs "$FAKE/calls" | cut -d: -f1)" ] || fail "ANR check before the cutout repair"
+
+setup cutout_not_repaired
+echo 0 > "$FAKE/cutout"
+run acquire me
+acquired
+equals "$(overlay_calls)" "$one_cycle" "overlay calls"
+contains "$err" "WARNING: emulator-5554 still has no display cutout"
+
+setup cutout_disable_fails
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/disable_broken"
+run acquire me
+acquired
+equals "$(overlay_calls)" "$one_cycle" "overlay calls"
+
+setup cutout_no_overlay
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/no_overlay"
+run acquire me
+acquired
+equals "$(count 'cmd overlay list$')" 1 "overlay listings"
+equals "$(overlay_calls)" "" "overlay calls"
+lacks "$err" WARNING
+
+# A listed overlay that is off is what an unfinished repair leaves behind.
+setup cutout_interrupted_repair
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable" "$FAKE/off_internal" "$FAKE/off_systemui"
+run acquire me
+acquired
+equals "$(overlay_calls)" "$one_cycle" "overlay calls"
+[ ! -f "$FAKE/off_internal" ] && [ ! -f "$FAKE/off_systemui" ] || fail "overlay left off"
+lacks "$err" WARNING
+
+setup cutout_enable_fails_once
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable"
+echo 1 > "$FAKE/enable_failures"
+run acquire me
+acquired
+equals "$(count 'overlay enable .*com.android.internal')" 2 "enables of the internal overlay"
+equals "$(count 'overlay enable .*com.android.systemui')" 1 "enables of the systemui overlay"
+[ ! -f "$FAKE/off_internal" ] || fail "overlay left off"
+lacks "$err" WARNING
+
+setup cutout_enable_always_fails
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable"
+echo 99 > "$FAKE/enable_failures"
+run acquire me
+acquired
+equals "$(count 'overlay enable')" 4 "enables"
+for part in internal systemui; do
+    contains "$err" "WARNING: could not enable com.android.$part.emulation.pixel_8 on emulator-5554; run: \"$tmp/sdk/platform-tools/adb\" -s emulator-5554 shell cmd overlay enable --user 0 com.android.$part.emulation.pixel_8"
+done
+contains "$err" "WARNING: emulator-5554 still has no display cutout"
+[ -f "$FAKE/off_internal" ] && [ -f "$FAKE/off_systemui" ] || fail "the fake did not keep the overlays off"
+# The next acquire finishes the job.
+rm "$FAKE/enable_failures"
+run acquire me
+acquired
+[ ! -f "$FAKE/off_internal" ] && [ ! -f "$FAKE/off_systemui" ] || fail "overlay left off"
+lacks "$err" WARNING
+
+setup cutout_other_avd
+echo 0 > "$FAKE/cutout"
+EMU_AVD=Pixel_7_API_36 run acquire me
+acquired
+equals "$(count 'window displays')" 0 "cutout checks"
+equals "$(count 'cmd overlay')" 0 "overlay calls"
+
+setup cutout_slot_copy
+hold "" someone
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable"
+run acquire me
+equals "$(last_line)" "SLOT=2 SERIAL=emulator-5556" "last line"
+equals "$(overlay_calls)" "$one_cycle" "overlay calls"
+pinned_to emulator-5556
+
+for broken in displays_broken displays_garbled overlay_list_broken; do
+    setup "cutout_$broken"
+    echo 0 > "$FAKE/cutout"
+    touch "$FAKE/$broken"
+    run acquire me
+    acquired
+    equals "$(overlay_calls)" "" "overlay calls"
+    contains "$err" "WARNING: cannot check the display cutout of emulator-5554"
+done
+
+setup cutout_recheck_fails
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable" "$FAKE/recheck_broken"
+run acquire me
+acquired
+contains "$err" "WARNING: emulator-5554 still has no display cutout"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures failure(s)"

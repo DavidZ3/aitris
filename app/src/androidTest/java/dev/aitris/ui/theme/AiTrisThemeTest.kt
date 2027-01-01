@@ -198,7 +198,7 @@ class AiTrisThemeTest {
     @Test
     fun theModePickerFollowsThePalette() {
         composeRule.setContent {
-            AiTrisTheme(loud) { ModePicker(startLevel = 5, onStartLevel = {}, onMode = {}, onBack = {}) }
+            AiTrisTheme(loud) { ModePicker(startLevel = 5, onStartLevel = {}, onMode = {}, onBack = {}, onSaveLevel = {}) }
         }
 
         assertShows(
@@ -220,7 +220,7 @@ class AiTrisThemeTest {
         composeRule.setContent {
             AiTrisTheme(loud) {
                 disabled = ButtonDefaults.buttonColors().disabledContainerColor
-                ModePicker(startLevel = 1, onStartLevel = {}, onMode = {}, onBack = {})
+                ModePicker(startLevel = 1, onStartLevel = {}, onMode = {}, onBack = {}, onSaveLevel = {})
             }
         }
 

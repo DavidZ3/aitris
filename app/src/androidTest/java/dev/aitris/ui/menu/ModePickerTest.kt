@@ -47,10 +47,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.aitris.engine.GameMode
 import dev.aitris.ui.theme.DuskPalette
@@ -85,9 +90,16 @@ class ModePickerTest {
 
     private var level by mutableStateOf<Int?>(1)
     private val chosenLevels = mutableListOf<Int>()
+    private val savedLevels = mutableListOf<Int>()
+
+    /** The picker's lifecycle, so that a test can send the app to the background. */
+    private val owner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this)
+    }
 
     @Before
     fun holdTheClock() {
+        composeRule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
         composeRule.mainClock.autoAdvance = false
     }
 
@@ -97,6 +109,7 @@ class ModePickerTest {
             val configuration = LocalViewConfiguration.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density, fontScale),
+                LocalLifecycleOwner provides owner,
                 LocalViewConfiguration provides
                     if (doubleTapMs == null) configuration else configuration.withDoubleTapTimeout(doubleTapMs),
             ) {
@@ -111,6 +124,7 @@ class ModePickerTest {
                             },
                             onMode = { modes.add(it) },
                             onBack = { backs++ },
+                            onSaveLevel = { savedLevels.add(it) },
                         )
                     }
                 }
@@ -347,7 +361,7 @@ class ModePickerTest {
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
             Box(Modifier.size(384.dp, 700.dp).testTag("screen").background(Color.White)) {
-                ModePicker(startLevel = 1, onStartLevel = {}, onMode = {}, onBack = {})
+                ModePicker(startLevel = 1, onStartLevel = {}, onMode = {}, onBack = {}, onSaveLevel = {})
             }
         }
 
@@ -553,5 +567,356 @@ class ModePickerTest {
         lower().assertIsDisplayed().assertWidthIsAtLeast(48.dp)
         raise().assertIsDisplayed().assertWidthIsAtLeast(48.dp)
         assertLevelShown(20)
+    }
+
+    /** Lets exactly [millis] of the clock pass: not rounded up to whole frames. */
+    private fun pass(millis: Long) {
+        composeRule.mainClock.advanceTimeBy(millis, ignoreFrameDuration = true)
+        composeRule.waitForIdle()
+    }
+
+    private fun showAt(start: Int) {
+        level = start
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+    }
+
+    private fun press(button: SemanticsNodeInteraction) {
+        button.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+    }
+
+    /** Lifts the finger, wherever on the screen it is. */
+    private fun lift() {
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+    }
+
+    private fun assertSteps(shown: Int?, saved: List<Int>) {
+        assertEquals("level", shown, level)
+        assertEquals("saves", saved, savedLevels)
+    }
+
+    @Test
+    fun holdingPlusStepsAfter400MsAndThenEvery100Ms() {
+        showAt(1)
+
+        press(raise())
+        pass(399L)
+        assertSteps(1, emptyList())
+        pass(1L)
+        assertSteps(2, emptyList())
+        pass(99L)
+        assertSteps(2, emptyList())
+        pass(1L)
+        assertSteps(3, emptyList())
+        pass(1_699L)
+        assertSteps(19, emptyList())
+        pass(1L)
+        assertEquals("level after 2.2 s", 20, level)
+        pass(100L)
+
+        // At the limit the hold has ended, with the finger still down.
+        assertSteps(20, listOf(20))
+        pass(2_000L)
+        lift()
+        pass(1_000L)
+        assertSteps(20, listOf(20))
+        assertEquals((2..20).toList(), chosenLevels)
+        raise().assertIsNotEnabled()
+    }
+
+    @Test
+    fun holdingMinusStopsAtOne() {
+        showAt(20)
+
+        press(lower())
+        pass(2_300L)
+        assertSteps(1, listOf(1))
+        pass(2_000L)
+        lift()
+
+        assertSteps(1, listOf(1))
+        assertEquals((19 downTo 1).toList(), chosenLevels)
+        lower().assertIsNotEnabled()
+    }
+
+    @Test
+    fun aReleaseAfterRepeatsAddsNothingAndSavesOnce() {
+        showAt(5)
+
+        press(raise())
+        pass(650L)
+        assertSteps(8, emptyList())
+        lift()
+        pass(1_000L)
+
+        assertSteps(8, listOf(8))
+        assertEquals(listOf(6, 7, 8), chosenLevels)
+    }
+
+    @Test
+    fun aReleaseBefore400MsIsATap() {
+        showAt(5)
+
+        press(raise())
+        pass(399L)
+        lift()
+        pass(1_000L)
+
+        assertSteps(6, listOf(6))
+        assertEquals(listOf(6), chosenLevels)
+    }
+
+    @Test
+    fun aTapAfterAHoldStepsAndSavesAgain() {
+        showAt(5)
+        press(raise())
+        pass(450L)
+        lift()
+
+        press(raise())
+        pass(50L)
+        lift()
+        step(lower())
+
+        assertSteps(6, listOf(6, 7, 6))
+    }
+
+    @Test
+    fun aClickWithoutATouchStillStepsAfterAHold() {
+        showAt(5)
+        press(raise())
+        pass(450L)
+        lift()
+
+        raise().performSemanticsAction(SemanticsActions.OnClick)
+        pass(FRAMES_MS)
+
+        assertSteps(7, listOf(6, 7))
+    }
+
+    @Test
+    fun aFingerThatMovesWithinTheButtonKeepsRepeating() {
+        showAt(5)
+
+        press(raise())
+        pass(450L)
+        composeRule.onRoot().performTouchInput { moveBy(Offset(3f, 3f)) }
+        pass(100L)
+
+        assertSteps(7, emptyList())
+        lift()
+        assertSteps(7, listOf(7))
+    }
+
+    @Test
+    fun aFingerThatLeavesTheButtonEndsTheHold() {
+        showAt(5)
+
+        press(raise())
+        pass(500L)
+        composeRule.onRoot().performTouchInput { moveBy(Offset(0f, 200f)) }
+        pass(1_000L)
+        assertSteps(7, listOf(7))
+
+        // Coming back does not start it again.
+        composeRule.onRoot().performTouchInput { moveBy(Offset(0f, -200f)) }
+        pass(1_000L)
+        lift()
+        assertSteps(7, listOf(7))
+    }
+
+    @Test
+    fun aFingerThatLeavesBeforeTheFirstRepeatChangesNothing() {
+        showAt(5)
+
+        press(raise())
+        pass(200L)
+        composeRule.onRoot().performTouchInput { moveBy(Offset(0f, 200f)) }
+        pass(1_000L)
+        lift()
+
+        assertSteps(5, emptyList())
+    }
+
+    /** A drag that scrolls the picker, while the finger stays on the button that moves with it. */
+    private fun dragToScroll() {
+        val title = bounds("Choose a mode")
+        composeRule.onRoot().performTouchInput { moveBy(Offset(0f, -(viewConfiguration.touchSlop + 5f))) }
+        pass(FRAMES_MS)
+        assertTrue("the picker did not scroll", bounds("Choose a mode").bottom < title.bottom)
+    }
+
+    @Test
+    fun aPressThatBecomesAScrollNeitherStepsNorRepeats() {
+        level = 5
+        show(width = 360, height = 300)
+        advance(AFTER_DOUBLE_TAP_MS)
+
+        press(raise())
+        pass(100L)
+        dragToScroll()
+        pass(1_000L)
+        lift()
+
+        assertSteps(5, emptyList())
+    }
+
+    @Test
+    fun aRepeatThatBecomesAScrollEnds() {
+        level = 5
+        show(width = 360, height = 300)
+        advance(AFTER_DOUBLE_TAP_MS)
+
+        press(raise())
+        pass(500L)
+        dragToScroll()
+        pass(1_000L)
+        assertSteps(7, listOf(7))
+        lift()
+
+        assertSteps(7, listOf(7))
+    }
+
+    @Test
+    fun aPickerThatIsLeftDuringAHoldSavesAndStops() {
+        showAt(1)
+
+        press(raise())
+        pass(500L)
+        shown = false
+        pass(FRAMES_MS)
+        assertSteps(3, listOf(3))
+        pass(2_000L)
+
+        assertSteps(3, listOf(3))
+    }
+
+    @Test
+    fun goingToTheBackgroundEndsTheHoldAtOnce() {
+        showAt(1)
+
+        press(raise())
+        pass(500L)
+        composeRule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.STARTED }
+        composeRule.waitForIdle()
+        assertSteps(3, listOf(3))
+        pass(1_000L)
+        composeRule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        pass(1_000L)
+        lift()
+
+        assertSteps(3, listOf(3))
+    }
+
+    @Test
+    fun aHoldThatBeganTooEarlyNeitherStepsNorRepeats() {
+        level = 5
+        show()
+        advance(TOO_EARLY_MS)
+
+        press(raise())
+        pass(2_000L)
+        lift()
+
+        assertSteps(5, emptyList())
+        assertEquals(emptyList<Int>(), chosenLevels)
+    }
+
+    @Test
+    fun nothingRunsOnceTheFingerIsUp() {
+        showAt(5)
+        press(raise())
+        pass(450L)
+        lift()
+        pass(1_000L)
+
+        composeRule.runOnIdle {
+            assertFalse(Recomposer.runningRecomposers.value.any { it.hasPendingWork })
+        }
+        assertSteps(6, listOf(6))
+    }
+
+    private fun centreOf(button: SemanticsNodeInteraction): Offset = button.fetchSemanticsNode().boundsInRoot.center
+
+    /** A second finger taps [button] while the first stays where it is. */
+    private fun tapWithASecondFinger(button: SemanticsNodeInteraction) {
+        val at = centreOf(button)
+        composeRule.onRoot().performTouchInput {
+            down(1, at)
+            up(1)
+        }
+        pass(FRAMES_MS)
+    }
+
+    @Test
+    fun aPressOnADisabledButtonNeverRepeats() {
+        showAt(1)
+        val minus = centreOf(lower())
+        composeRule.onRoot().performTouchInput { down(0, minus) }
+        pass(100L)
+
+        tapWithASecondFinger(raise())
+        pass(2_000L)
+        assertSteps(2, listOf(2))
+        composeRule.onRoot().performTouchInput { up(0) }
+        pass(FRAMES_MS)
+
+        assertSteps(2, listOf(2))
+    }
+
+    @Test
+    fun aTapOfTheOtherButtonDuringAHoldAddsOneSaveOnly() {
+        showAt(5)
+        val plus = centreOf(raise())
+        composeRule.onRoot().performTouchInput { down(0, plus) }
+        pass(420L)
+
+        tapWithASecondFinger(lower())
+        assertSteps(5, listOf(5))
+        pass(150L)
+        composeRule.onRoot().performTouchInput { up(0) }
+        pass(1_000L)
+
+        assertSteps(7, listOf(5, 7))
+    }
+
+    /** The app leaves and is back before the next step of the hold is due. */
+    private fun pauseAndResume() {
+        composeRule.runOnUiThread {
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun aShortPauseBeforeTheFirstRepeatEndsTheHold() {
+        showAt(5)
+        press(raise())
+        pass(100L)
+
+        pauseAndResume()
+        pass(1_000L)
+        assertSteps(5, emptyList())
+        lift()
+        pass(FRAMES_MS)
+
+        assertSteps(5, emptyList())
+    }
+
+    @Test
+    fun aShortPauseBetweenTwoRepeatsEndsTheHold() {
+        showAt(1)
+        press(raise())
+        pass(450L)
+
+        pauseAndResume()
+        pass(1_000L)
+        lift()
+        pass(FRAMES_MS)
+
+        assertSteps(2, listOf(2))
     }
 }

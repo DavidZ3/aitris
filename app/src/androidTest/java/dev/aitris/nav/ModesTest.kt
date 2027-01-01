@@ -31,6 +31,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -90,6 +91,9 @@ private const val HELD_MS = 1_000L
 
 /** Longer than the double tap timeout. */
 private const val AFTER_DOUBLE_TAP_MS = 500L
+
+/** A hold with repeats at 400, 500 and 600 ms: three levels. */
+private const val HOLD_MS = 650L
 
 /** Longer than the result of a game keeps its buttons closed. */
 private const val RESULT_CLOSED_MS = 1_000L
@@ -661,6 +665,104 @@ class ModesTest {
         store.writeGate.complete(Unit)
     }
 
+    @Test
+    fun aHoldWritesTheLevelOnceWhenTheFingerLifts() {
+        launchApp()
+        openPicker()
+        awaitLevel(1)
+        val writes = store.writes
+
+        holdRaise(HOLD_MS)
+        awaitLevel(4)
+        assertEquals("writes while holding", writes, store.writes)
+        lift()
+        passTime()
+
+        assertEquals("writes", writes + 1, store.writes)
+        assertEquals(4, storedLevel())
+        // A new start of the app: nothing is left but what is stored.
+        recreate(processDies = true, forgetState = true)
+        awaitRoute(Routes.MENU)
+        openPicker()
+        awaitLevel(4)
+    }
+
+    @Test
+    fun aTapWritesTheLevelOnce() {
+        launchApp()
+        openPicker()
+        awaitLevel(1)
+        val writes = store.writes
+
+        raiseLevel(times = 1, from = 1)
+        passTime()
+
+        assertEquals("writes", writes + 1, store.writes)
+        assertEquals(2, storedLevel())
+    }
+
+    @Test
+    fun aHoldEndedByBackWritesTheLevelOnce() {
+        launchApp()
+        openPicker()
+        awaitLevel(1)
+        val writes = store.writes
+
+        holdRaise(HOLD_MS)
+        pressSystemBack()
+        await("the picker closed") { pickers() == 0 }
+        passTime()
+        lift()
+
+        assertEquals("writes", writes + 1, store.writes)
+        assertEquals(4, storedLevel())
+        openPicker()
+        awaitLevel(4)
+    }
+
+    @Test
+    fun aHoldEndedByTheBackgroundWritesTheLevelOnceAndStops() {
+        launchApp()
+        openPicker()
+        awaitLevel(1)
+        val writes = store.writes
+
+        holdRaise(HOLD_MS)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        await("the stored level") { storedLevel() == 4 }
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        passTime()
+        lift()
+        passTime()
+
+        awaitLevel(4)
+        assertEquals("writes", writes + 1, store.writes)
+        assertEquals(4, storedLevel())
+    }
+
+    /** Another finger chooses the mode: the game starts at the level shown, and it is stored. */
+    @Test
+    fun aModeChosenDuringAHoldStartsAtTheShownLevel() {
+        launchApp()
+        openPicker()
+        awaitLevel(1)
+        val plus = composeRule.onNodeWithContentDescription("Raise level").fetchSemanticsNode().boundsInRoot.center
+        val marathon = composeRule.onNodeWithText("Marathon").fetchSemanticsNode().boundsInRoot.center
+
+        composeRule.onRoot().performTouchInput { down(0, plus) }
+        composeRule.mainClock.advanceTimeBy(HOLD_MS)
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput {
+            down(1, marathon)
+            up(1)
+        }
+        awaitRoute(Routes.GAME)
+        awaitGame()
+
+        assertEquals(4, snapshot(Routes.GAME).level)
+        await("the stored level") { storedLevel() == 4 }
+    }
+
     /** "Continue" keeps the level of the saved game, and so does "Restart" after it. */
     @Test
     fun aContinuedGameKeepsItsLevelAlsoAfterRestart() {
@@ -699,6 +801,18 @@ class ModesTest {
 
         await("the new game") { snapshot(Routes.GAME).status == GameStatus.PLAYING }
         assertEquals(8, snapshot(Routes.GAME).level)
+    }
+
+    /** Puts a finger on "Raise level" and holds it for [millis] of the clock, rounded up to whole frames. */
+    private fun holdRaise(millis: Long) {
+        composeRule.onNodeWithContentDescription("Raise level").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(millis)
+        composeRule.waitForIdle()
+    }
+
+    private fun lift() {
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
     }
 
     private fun seedLevel(level: Int) {

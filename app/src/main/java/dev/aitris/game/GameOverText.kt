@@ -19,7 +19,6 @@ internal fun gameOverText(snapshot: GameSnapshot, summary: GameOverSummary): Gam
         // A Zen game never ends, and CHEESE gets its own texts with the app part of #257.
         GameMode.MARATHON, GameMode.ZEN, GameMode.CHEESE -> marathonText(snapshot, summary)
         GameMode.SPRINT -> sprintText(snapshot, summary)
-        GameMode.DAILY -> marathonText(snapshot, summary).copy(note = dailyNote(summary))
     }
 
 private fun marathonText(snapshot: GameSnapshot, summary: GameOverSummary) = GameOverText(
@@ -36,17 +35,6 @@ private fun placeText(place: Int, first: String, ofWhat: String): String = when 
     3 -> "3rd $ofWhat"
     // The tables have ten places, so no other ending occurs.
     else -> "${place}th $ofWhat"
-}
-
-/** Whether the score was the best of its day, or else what that best is. */
-private fun dailyNote(summary: GameOverSummary): String? {
-    val daily = summary as? GameOverSummary.Daily ?: return null
-    return when {
-        daily.isNewBest && daily.isToday -> "New best today!"
-        daily.isNewBest -> "New best for that day!"
-        daily.isToday -> "Best today: ${daily.best}"
-        else -> "Best that day: ${daily.best}"
-    }
 }
 
 private fun sprintText(snapshot: GameSnapshot, summary: GameOverSummary): GameOverText =

@@ -4,13 +4,13 @@ Status: Accepted
 
 References: APP.md sections 1, 3, 10 and 11; ADRs 0007 and 0009; #34, #142.
 
-See also: ADR 0018 for the order of the writes and which games count, ADR 0017 for the modes. All four modes, the
+See also: ADR 0018 for the order of the writes and which games count, ADR 0017 for the modes. All three modes, the
 saved game (#57) and the statistics (#53) go through this seam.
 
 ## Context
 
 Every mode and feature after #34 wants to write something when a game ends or is left: high scores,
-saved games, Sprint times, daily scores, statistics. The plan until #142 gave `GameViewModel` one
+saved games, Sprint times, statistics. The plan until #142 gave `GameViewModel` one
 nullable repository per feature, each with its own "do nothing when null" branch, and the rules for
 which mode writes what would have lived in the ViewModel. Each nav destination also built the
 repositories it needed.

@@ -15,16 +15,15 @@
   <a href="#for-developers"><b>For developers</b></a>
 </p>
 
-## Four ways to play
+## Three ways to play
 
 - **Marathon:** the classic. The pieces fall faster as you clear lines, and you play until the stack reaches the top.
 - **Sprint 40:** clear 40 lines as fast as you can, against the clock.
-- **Daily challenge:** everybody gets the same pieces in the same order for the day. Try as often as you like: your best score counts.
 - **Zen:** no speeding up and no game over. If the stack gets too high, the board empties and you carry on.
 
 <p align="center">
   <img src="docs/images/menu.png" width="144" alt="The menu with Continue, Play, High scores, Statistics and Settings">
-  <img src="docs/images/modes.png" width="144" alt="The mode picker with Marathon, Sprint 40, Daily challenge and Zen">
+  <img src="docs/images/modes.png" width="144" alt="The mode picker with Marathon, Sprint 40 and Zen">
   <img src="docs/images/sprint.png" width="144" alt="A Sprint in progress, with the running time at the top">
   <img src="docs/images/statistics.png" width="144" alt="The statistics screen with games played, lines, pieces and play time">
 </p>

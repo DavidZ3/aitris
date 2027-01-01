@@ -44,8 +44,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.aitris.data.DailyScore
-import dev.aitris.data.DailyScoreStore
 import dev.aitris.data.HighScore
 import dev.aitris.data.HighScoreRepository
 import dev.aitris.data.HighScoreStore
@@ -56,7 +54,6 @@ import dev.aitris.ui.linesText
 import dev.aitris.ui.theme.DuskPalette
 import dev.aitris.ui.timeText
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.max
 
@@ -68,7 +65,7 @@ private val RANK_WIDTH = 24.sp
 private val LEVEL_MIN_WIDTH = 30.sp
 private val LINES_MIN_WIDTH = 62.sp
 
-/** A tab label shrinks from its usual size rather than wrap: three tabs are narrow with large fonts. */
+/** A tab label shrinks from its usual size rather than wrap: tabs are narrow with large fonts. */
 private val TAB_LABEL_SIZE = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
 
 /** A cell shrinks in the same way when its row does not fit: a score, a time or a date never wraps. */
@@ -112,19 +109,13 @@ private val SPRINT_COLUMNS = listOf<TableColumn<SprintResult>>(
     TableColumn(ColumnWidth.OfText) { _, result -> localDate(result.epochMillis) },
 )
 
-/** The day and its best score. The day is a date without a time zone. */
-private val DAILY_COLUMNS = listOf<TableColumn<DailyScore>>(
-    TableColumn(ColumnWidth.OfText) { _, score -> LocalDate.ofEpochDay(score.epochDay).toString() },
-    TableColumn(ColumnWidth.Rest, TextAlign.End) { _, score -> score.score.toString() },
-)
-
 /** One tab of the screen: its label, and the table it shows while it is chosen. */
 private class ScoreTab(val title: String, val content: @Composable () -> Unit)
 
 /**
- * The high score table, in the order the store keeps it. With [sprintTimes] or [daily] there are
- * tabs: that table, then the best Sprint times, then the best score of each day, as far as their
- * stores are given. Until a store has emitted, neither its list nor its empty text is shown.
+ * The high score table, in the order the store keeps it. With [sprintTimes] there are tabs: that
+ * table, then the best Sprint times. Until a store has emitted, neither its list nor its empty text
+ * is shown.
  * [store] defaults to the repository over the app's DataStore; tests pass their own. See APP.md
  * section 10.
  */
@@ -133,14 +124,12 @@ fun ScoresScreen(
     onBack: () -> Unit,
     store: HighScoreStore? = null,
     sprintTimes: SprintTimeStore? = null,
-    daily: DailyScoreStore? = null,
 ) {
     val context = LocalContext.current
     val actualStore = store ?: remember { HighScoreRepository(context.applicationContext.dataStore) }
     val tabs = buildList {
         add(ScoreTab("Marathon") { MarathonTable(actualStore) })
         if (sprintTimes != null) add(ScoreTab("Sprint") { SprintTable(sprintTimes) })
-        if (daily != null) add(ScoreTab("Daily") { DailyTable(daily) })
     }
     var chosen by rememberSaveable { mutableIntStateOf(0) }
     // A kept choice can outlive its tab.
@@ -209,12 +198,6 @@ private fun MarathonTable(store: HighScoreStore) {
 private fun SprintTable(store: SprintTimeStore) {
     val times by store.times.collectAsStateWithLifecycle(initialValue = null as List<SprintResult>?)
     Table(times, emptyText = "No times yet", SPRINT_COLUMNS)
-}
-
-@Composable
-private fun DailyTable(store: DailyScoreStore) {
-    val scores by store.scores.collectAsStateWithLifecycle(initialValue = null as List<DailyScore>?)
-    Table(scores, emptyText = "No daily games yet", DAILY_COLUMNS)
 }
 
 /** Nothing while [entries] is null (not loaded yet), [emptyText] for none, else one row for each. */

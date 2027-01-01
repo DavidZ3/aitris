@@ -37,7 +37,6 @@ import dev.aitris.ui.theme.DuskPalette
  *
  * @param leaving true while another screen is opening over the menu. If the menu comes back before
  *   that has finished, the picker is closed.
- * @param dailyBest the line under "Daily challenge" in the picker, or null while it is not known.
  */
 @Composable
 fun MenuScreen(
@@ -48,7 +47,6 @@ fun MenuScreen(
     hasSavedGame: Boolean,
     onContinue: () -> Unit,
     leaving: Boolean = false,
-    dailyBest: () -> String? = { null },
 ) {
     // Not saveable: navigation would restore it, and the picker would be open again after a game.
     var picking by remember { mutableStateOf(false) }
@@ -61,7 +59,7 @@ fun MenuScreen(
     BackHandler(enabled = picking) { picking = false }
     Box(Modifier.fillMaxSize()) {
         MenuButtons(hasSavedGame, onContinue, onPlay = { picking = true }, onScores, onStats, onSettings)
-        if (picking) ModePicker(onMode = onPlay, onBack = { picking = false }, dailyBest = dailyBest)
+        if (picking) ModePicker(onMode = onPlay, onBack = { picking = false })
     }
 }
 

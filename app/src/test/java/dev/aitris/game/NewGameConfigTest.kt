@@ -59,6 +59,13 @@ class NewGameConfigTest {
         assertEquals(1, newGameConfig(GameMode.MARATHON, previous, 20) { 7L }.startLevel)
     }
 
+    @Test
+    fun aCheeseGameStartsAtLevelOneWhateverIsChosen() {
+        assertEquals(1, newGameConfig(GameMode.CHEESE, null, 20) { 7L }.startLevel)
+        val previous = GameConfig(seed = 1L, mode = GameMode.CHEESE)
+        assertEquals(1, newGameConfig(GameMode.MARATHON, previous, 20) { 7L }.startLevel)
+    }
+
     /** "Restart" and "Play again", also after "Continue" with another level than the chosen one. */
     @Test
     fun aReplacedGameKeepsItsStartLevel() {

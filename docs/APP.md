@@ -747,7 +747,7 @@ tap changes it by one, and the buttons are disabled at 1 and 20. It starts nothi
 does not count, as for every button of the picker. The host keeps the level in saveable state, filled from
 `start_level`, and stores each change at once, so a game chosen before the write has ended still starts
 with the level shown. `newGameConfig(mode, previous, startLevel)` gives it to a Marathon or Zen game;
-Sprint always starts at level 1. A game that replaces another ("Restart", "Play again") keeps that game's
+Sprint and Cheese always start at level 1. A game that replaces another ("Restart", "Play again") keeps that game's
 start level, and a continued game keeps its own.
 
 **Death of the process.** Android restores the back stack of a killed app, so a game destination can

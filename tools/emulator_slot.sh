@@ -22,6 +22,8 @@
 #       force-stops the named package (for `system` it taps Wait), then it taps Wait (a dialog
 #       can outlive its process). If the dialog stays, or the focus cannot be
 #       read, it prints a WARNING and hands the slot out anyway.
+#       Animations: it sets the three animation scales to 1, because a killed test run can leave them
+#       at 0. If that fails, it prints a WARNING and hands the slot out anyway.
 #       Every adb call is pinned with -s emulator-NNNN; any other serial is refused. The script
 #       never kills an emulator.
 #   bash tools/emulator_slot.sh release <slot> <owner>
@@ -220,7 +222,15 @@ _emu_check_cutout() {  # $1 = adb, $2 = serial, $3 = AVD of the slot
     echo "emulator_slot: WARNING: cannot check the display cutout of $2" >&2
 }
 
-# Boots the emulator of slot $1 if needed, checks its display cutout, then clears ANR dialogs.
+# A test run that was killed can leave the emulator without animations (tools/full_run.sh turns them
+# off while it runs). Sets all three scales back to 1. Never fails, like _emu_clear_anr.
+_emu_reset_animations() {  # $1 = adb, $2 = serial
+    _emu_adb "$1" "$2" shell 'rc=0; for s in window_animation transition_animation animator_duration; do settings put global ${s}_scale 1 || rc=1; done; exit $rc' >/dev/null 2>&1 \
+        || echo "emulator_slot: WARNING: could not set the animation scales of $2 back to 1" >&2
+}
+
+# Boots the emulator of slot $1 if needed, checks its display cutout, clears ANR dialogs and sets the
+# animation scales back.
 _emu_ensure_booted() {  # $1 = slot, $2 = adb, $3 = sdk, $4 = owner
     local serial="emulator-$(_emu_port "$1")"
     local listing tries=1 slots="${EMU_SLOTS:-2}" prefix=""
@@ -257,6 +267,7 @@ EOM
     fi
     _emu_check_cutout "$2" "$serial" "$(_emu_avd_for "$1")"
     _emu_clear_anr "$2" "$serial"
+    _emu_reset_animations "$2" "$serial"
 }
 
 _emu_acquire() {
@@ -349,7 +360,7 @@ _emu_main() {
 _emu_main "$@"
 _emu_rc=$?
 unset -f _emu_main _emu_acquire _emu_release _emu_ensure_booted _emu_wait_boot _emu_start \
-    _emu_adb _emu_anr_in_focus _emu_press_wait _emu_clear_anr _emu_cutout_top _emu_check_cutout \
+    _emu_adb _emu_anr_in_focus _emu_press_wait _emu_clear_anr _emu_reset_animations _emu_cutout_top _emu_check_cutout \
     _emu_ensure_avd _emu_avd_for _emu_owner_of _emu_port _emu_lock_dir
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     exit "$_emu_rc"

@@ -498,8 +498,9 @@ Design positions:
 - **A new rule for touches** goes into the layer whose question it answers, and its ADR names that layer. If it needs the
   answers of two layers, that is the sign to look at the shape again.
 - **The look and the sound come from data, and each screen asks one place** (ADR 0025): the colours from the palette of the
-  theme, everything heard from `GameFeedback`. A theme, a sound set and a track are three separate choices. New code does not
-  name `DuskPalette` or a literal colour outside `ui/theme`; the screens that still do are converted in #259.
+  theme, everything heard from `GameFeedback`. A theme, a sound set and a track are three separate choices. Once
+  step 1 of #259 is merged, new screens read `LocalPalette.current`. From the end of step 2 nothing outside `ui/theme` names
+  `DuskPalette` or a literal colour, and a test checks it.
 - **Modes stay conditions, not classes** (ADR 0017), until one changes gravity, the randomizer or scoring.
 - **`GameScreen` stays one composable.** Splitting it would move the order of its effects into the
   order of calls to other files, where it is harder to see.

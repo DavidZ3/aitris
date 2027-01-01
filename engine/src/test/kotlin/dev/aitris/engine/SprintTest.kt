@@ -64,6 +64,7 @@ class SprintTest {
                 backToBack = true,
                 stats = GameStats(pieces = 1, quads = 1),
                 gameOverReason = GameOverReason.GOAL_REACHED,
+                linesLeft = 0,
             ),
             result.snapshot,
         )
@@ -293,6 +294,47 @@ class SprintTest {
 
         assertEnded(restored, actual.events, GameOverReason.GOAL_REACHED)
         assertEquals(expected, actual)
+    }
+
+    @Test
+    fun theLinesLeftStartAtTheGoalAndCountDown() {
+        val single = Board.fromText(rowsOpenOnTheRight(1).joinToString("\n"))
+        val one = sprint(goal = 40, board = single)
+        assertEquals(40, one.snapshot().linesLeft)
+        assertEquals(39, one.tick(0, quadKeys).snapshot.linesLeft)
+
+        val four = sprint(goal = 40)
+        assertEquals(36, four.tick(0, quadKeys).snapshot.linesLeft)
+    }
+
+    @Test
+    fun theLinesLeftNeverGoBelowZero() {
+        for (goal in listOf(2, 4)) {
+            val snapshot = sprint(goal = goal).tick(0, quadKeys).snapshot
+
+            assertEquals(4, snapshot.lines)
+            assertEquals(0, snapshot.linesLeft, "goal $goal")
+        }
+    }
+
+    @Test
+    fun aModeWithoutAGoalHasNoLinesLeft() {
+        for (mode in GameMode.entries.filter { it != GameMode.SPRINT }) {
+            val game = Game(GameConfig(seed = 42, mode = mode), quadBoard)
+            assertNull(game.snapshot().linesLeft, "$mode before the start")
+            game.start()
+
+            assertNull(game.tick(0, quadKeys).snapshot.linesLeft, "$mode after a quad")
+        }
+    }
+
+    @Test
+    fun aRestoredSprintShowsTheLinesLeftAtOnce() {
+        val game = sprint(goal = 10)
+        game.tick(0, quadKeys)
+        game.pause()
+
+        assertEquals(6, Game.restore(game.save()).snapshot().linesLeft)
     }
 
     @Test

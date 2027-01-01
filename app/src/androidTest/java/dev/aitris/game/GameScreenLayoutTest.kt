@@ -264,8 +264,8 @@ class GameScreenSizeTest {
         assertEquals(0, composeRule.onAllNodesWithText("LEVEL").fetchSemanticsNodes().size)
         val bar = composeRule.rectOf(TOP_BAR_TAG)
         val button = composeRule.rectOf("pauseButton")
-        // A new game shows "0" twice: score and lines.
-        val texts = listOf("HOLD", "NEXT", "SCORE", "TIME", "LINES", "0").flatMap { text ->
+        // A new game shows "0" once, the score, and "40", the lines left.
+        val texts = listOf("HOLD", "NEXT", "SCORE", "TIME", "LEFT", "0", "40").flatMap { text ->
             val nodes = composeRule.onAllNodesWithText(text)
             List(nodes.fetchSemanticsNodes().size) { nodes[it].layoutRect() }
         } + composeRule.rectOf(HUD_TIME_TAG)

@@ -2,7 +2,6 @@ package dev.aitris.game
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composer
-import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +21,8 @@ import dev.aitris.PLAYFIELD_TAG
 import dev.aitris.RecordingFeedback
 import dev.aitris.advanceFramesUntil
 import dev.aitris.awaitFullScreen
+import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
@@ -37,8 +38,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * How often the game screen recomposes, and that what it shows still follows the game. The frame
- * clock is manual, so the game falls by exactly the frames a test advances.
+ * How often the game screen with the setting Top recomposes, and that what it shows still follows
+ * the game (the side layouts: SideRecompositionTest). The frame clock is manual, so the game falls by
+ * exactly the frames a test advances.
  */
 @OptIn(InternalComposeTracingApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -54,7 +56,12 @@ class GameScreenRecompositionTest {
         composeRule.mainClock.autoAdvance = false
         Composer.setTracer(runs)
         composeRule.setContent {
-            GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = { RecordingFeedback() })
+            GameScreen(
+                onQuit = {},
+                viewModel = viewModel,
+                settings = GameSettings(nextPieces = NextPieces.TOP),
+                createFeedback = { RecordingFeedback() },
+            )
         }
         // The bars hide after the window has focus, which resizes the screen.
         composeRule.awaitFullScreen(composeRule.activity)
@@ -66,8 +73,6 @@ class GameScreenRecompositionTest {
         assertTrue("GameScreen was never counted", runs.of(SCREEN) > 0)
         assertTrue("TopBar was never counted", runs.of(TOP_BAR) > 0)
         assertTrue("Playfield was never counted", runs.of(PLAYFIELD) > 0)
-        assertTrue("NextColumn was never counted", runs.of(COLUMN) > 0)
-        assertTrue("LiveNextColumn was never counted", runs.of(LIVE_COLUMN) > 0)
     }
 
     @After
@@ -86,7 +91,6 @@ class GameScreenRecompositionTest {
         assertAtMost(MAX_RUNS, SCREEN)
         assertAtMost(MAX_RUNS, TOP_BAR)
         assertAtMost(MAX_RUNS, PLAYFIELD)
-        assertColumnDidNotRun()
     }
 
     @Test
@@ -103,7 +107,6 @@ class GameScreenRecompositionTest {
         assertTrue("TopBar did not run", runs.of(TOP_BAR) > MAX_RUNS)
         assertAtMost(MAX_RUNS, SCREEN)
         assertAtMost(MAX_RUNS, PLAYFIELD)
-        assertColumnDidNotRun()
     }
 
     /** The time changes ten times a second in a Sprint, and only its number follows it. */
@@ -120,7 +123,6 @@ class GameScreenRecompositionTest {
         assertAtMost(MAX_RUNS, SCREEN)
         assertAtMost(MAX_RUNS, TOP_BAR)
         assertAtMost(MAX_RUNS, HUD)
-        assertColumnDidNotRun()
 
         composeRule.runOnUiThread { sprint.pause() }
         advance(SETTLE_MS)
@@ -140,25 +142,6 @@ class GameScreenRecompositionTest {
         fall()
 
         assertEquals("the time ran after the game", 0, runs.of(TIME))
-    }
-
-    /** The column follows the next pieces, which change when a piece comes. */
-    @Test
-    fun aNewPieceComposesTheColumnOnce() {
-        val before = state().next
-        runs.clear()
-
-        composeRule.runOnUiThread { viewModel.onInput(Input.HardDrop) }
-        advance(SETTLE_MS)
-
-        assertTrue("the next pieces did not change", state().next != before)
-        assertEquals(1, runs.of(COLUMN))
-        assertEquals(1, runs.of(LIVE_COLUMN))
-    }
-
-    private fun assertColumnDidNotRun() {
-        assertEquals("NextColumn ran", 0, runs.of(COLUMN))
-        assertEquals("LiveNextColumn ran", 0, runs.of(LIVE_COLUMN))
     }
 
     private fun openSprint(): GameViewModel {
@@ -271,45 +254,11 @@ class GameScreenRecompositionTest {
 
     private fun state(): GameSnapshot = composeRule.runOnUiThread { viewModel.state.value }
 
-    /**
-     * Counts how often the body of a composable runs. The Compose compiler reports every run that
-     * is not skipped, with the name of the function and its place in the source.
-     */
-    private class RunCounter : CompositionTracer {
-        private val counts = mutableMapOf<String, Int>()
-
-        @Synchronized
-        override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
-            val name = info.substringBefore(" (")
-            counts[name] = (counts[name] ?: 0) + 1
-        }
-
-        override fun traceEventEnd() = Unit
-
-        override fun isTraceInProgress(): Boolean = true
-
-        @Synchronized
-        fun of(name: String): Int = counts[name] ?: 0
-
-        @Synchronized
-        fun clear() = counts.clear()
-    }
-
-    private object NoTracer : CompositionTracer {
-        override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) = Unit
-
-        override fun traceEventEnd() = Unit
-
-        override fun isTraceInProgress(): Boolean = false
-    }
-
     private companion object {
         const val SCREEN = "dev.aitris.game.GameScreen"
         const val TOP_BAR = "dev.aitris.game.TopBar"
         const val PLAYFIELD = "dev.aitris.game.Playfield"
         const val HUD = "dev.aitris.game.Hud"
-        const val COLUMN = "dev.aitris.game.NextColumn"
-        const val LIVE_COLUMN = "dev.aitris.game.LiveNextColumn"
         const val TIME = "dev.aitris.game.TimeNumber"
 
         /** [FRAMES] frames are about a second: at most ten new tenths, and one for the boundary. */

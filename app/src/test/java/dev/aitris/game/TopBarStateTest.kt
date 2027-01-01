@@ -38,13 +38,6 @@ class TopBarStateTest {
     }
 
     @Test
-    fun holdsNoNextPiecesWhenTheyStandBesideTheBoard() {
-        val beside = snapshot.toTopBarState(showNext = false)
-
-        assertEquals(snapshot.toTopBarState().copy(next = emptyList()), beside)
-    }
-
-    @Test
     fun takesAnEmptyHoldAndAShortNextList() {
         val state = snapshot.copy(hold = null, holdAvailable = true, next = listOf(PieceType.L)).toTopBarState()
 

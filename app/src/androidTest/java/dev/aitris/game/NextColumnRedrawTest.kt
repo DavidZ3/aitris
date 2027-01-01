@@ -3,6 +3,7 @@ package dev.aitris.game
 import android.view.Choreographer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -62,7 +63,7 @@ class NextColumnRedrawTest {
                     },
                     flashAgeMs = { 0f },
                 )
-                NextColumn(next, DuskPalette, Modifier.size(48.dp, 240.dp))
+                NextColumn(next, DuskPalette, Modifier.width(79.dp))
             }
         }
         composeRule.runOnUiThread {

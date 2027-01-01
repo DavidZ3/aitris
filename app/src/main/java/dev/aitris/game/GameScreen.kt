@@ -69,9 +69,10 @@ fun GameScreen(
     // with it. The well reads it while drawing, the rest reads what is derived from it (APP.md section 4).
     val snapshot = viewModel.state.collectAsStateWithLifecycle()
     val status by remember(snapshot) { derivedStateOf { snapshot.value.status } }
-    val nextInBar = settings.nextPieces == NextPieces.TOP
-    val topBar = remember(snapshot, nextInBar) { derivedStateOf { snapshot.value.toTopBarState(nextInBar) } }
-    val nextColumn = remember(snapshot) { derivedStateOf { snapshot.value.toNextList() } }
+    val topBar = remember(snapshot) { derivedStateOf { snapshot.value.toTopBarState() } }
+    val sideScore = remember(snapshot) { derivedStateOf { snapshot.value.toSideScore() } }
+    val sideHold = remember(snapshot) { derivedStateOf { snapshot.value.toSideHold() } }
+    val sideNext = remember(snapshot) { derivedStateOf { snapshot.value.toNextList() } }
     val summary by viewModel.gameOverSummary.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
@@ -150,73 +151,80 @@ fun GameScreen(
     }
 
     val screenOn = if (status == GameStatus.PLAYING) Modifier.keepScreenOn() else Modifier
+    // Everything under the header, whichever layout: where the swipes and taps are read.
+    val gestures = Modifier
+        .testTag(GESTURE_AREA_TAG)
+        // Always there, so that every finger that goes down belongs to the area, also
+        // while the board is closed. Without it Compose forgets such a finger and can
+        // hand its next move to the gestures as a new touch.
+        .pointerInput(Unit) {}
+        .then(if (status == GameStatus.PLAYING) Modifier.systemGestureExclusion() else Modifier)
+        .then(
+            if (boardTakesTouches) {
+                Modifier.gameGestures(
+                    cellWidthPx = { cellPx },
+                    onInput = viewModel::onTouchInput,
+                    sensitivity = settings.swipeSensitivity,
+                    onTouchStart = viewModel::onTouchStart,
+                )
+            } else {
+                Modifier
+            },
+        )
+    val well: @Composable BoxScope.() -> Unit = {
+        Playfield(
+            snapshot = { snapshot.value },
+            palette = palette,
+            showGhost = settings.ghost,
+            flash = { lineFlash },
+            flashAgeMs = { flashAgeMs },
+            modifier = Modifier
+                .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
+                .onSizeChanged { cellPx = it.width / 10f },
+        )
+        countdown.number?.let { CountdownNumber(it, palette) }
+    }
     Box(Modifier.fillMaxSize().then(screenOn)) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(palette.background)
-                .safeDrawingPadding()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LiveTopBar(
-                state = topBar,
+        if (settings.nextPieces == NextPieces.TOP) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(palette.background)
+                    .safeDrawingPadding()
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LiveTopBar(
+                    state = topBar,
+                    palette = palette,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(TOP_BAR_HEIGHT)
+                        .testTag("topBar"),
+                    elapsedMs = { snapshot.value.elapsedMs },
+                    onPause = pause,
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .then(gestures),
+                    contentAlignment = Alignment.Center,
+                    content = well,
+                )
+            }
+        } else {
+            SideLayout(
+                columnOnTheLeft = settings.nextPieces == NextPieces.LEFT,
                 palette = palette,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(TOP_BAR_HEIGHT)
-                    .testTag("topBar"),
+                score = sideScore,
+                hold = sideHold,
+                next = sideNext,
                 elapsedMs = { snapshot.value.elapsedMs },
                 onPause = pause,
-                showNext = nextInBar,
+                gestures = gestures,
+                well = well,
             )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag(GESTURE_AREA_TAG)
-                    // Always there, so that every finger that goes down belongs to the area, also
-                    // while the board is closed. Without it Compose forgets such a finger and can
-                    // hand its next move to the gestures as a new touch.
-                    .pointerInput(Unit) {}
-                    .then(if (status == GameStatus.PLAYING) Modifier.systemGestureExclusion() else Modifier)
-                    .then(
-                        if (boardTakesTouches) {
-                            Modifier.gameGestures(
-                                cellWidthPx = { cellPx },
-                                onInput = viewModel::onTouchInput,
-                                sensitivity = settings.swipeSensitivity,
-                                onTouchStart = viewModel::onTouchStart,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                val well: @Composable BoxScope.() -> Unit = {
-                    Playfield(
-                        snapshot = { snapshot.value },
-                        palette = palette,
-                        showGhost = settings.ghost,
-                        flash = { lineFlash },
-                        flashAgeMs = { flashAgeMs },
-                        modifier = Modifier
-                            .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
-                            .onSizeChanged { cellPx = it.width / 10f },
-                    )
-                    countdown.number?.let { CountdownNumber(it, palette) }
-                }
-                if (nextInBar) {
-                    well()
-                } else {
-                    WellWithNext(
-                        onTheLeft = settings.nextPieces == NextPieces.LEFT,
-                        well = well,
-                        column = { LiveNextColumn(nextColumn, palette) },
-                    )
-                }
-            }
         }
 
         if (status == GameStatus.PAUSED && countdown.number == null) {
@@ -257,9 +265,8 @@ private fun LiveTopBar(
     modifier: Modifier,
     elapsedMs: () -> Long,
     onPause: () -> Unit,
-    showNext: Boolean,
 ) {
-    TopBar(state.value, palette, modifier, elapsedMs, onPause, showNext)
+    TopBar(state.value, palette, modifier, elapsedMs, onPause)
 }
 
 /**

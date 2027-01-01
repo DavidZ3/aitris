@@ -1,6 +1,6 @@
 package dev.aitris.game
 
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -72,13 +72,13 @@ class NextPiecesTest {
     fun aScreenReaderHearsTheNextPiecesOnce() {
         showGame(NextPieces.LEFT)
 
+        // The merged tree, as a screen reader gets it: the label inside the column is cleared from it.
         val naming = composeRule.onAllNodes(
             SemanticsMatcher("names the next pieces") { node ->
                 val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
                     node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
                 texts.any { it.contains("next", ignoreCase = true) }
             },
-            useUnmergedTree = true,
         ).fetchSemanticsNodes()
 
         assertEquals(1, naming.size)
@@ -87,7 +87,7 @@ class NextPiecesTest {
     @Test
     fun fivePiecesAreDrawnFromTheTopDownInTheOrderGiven() {
         val next = listOf(PieceType.Z, PieceType.I, PieceType.T, PieceType.O, PieceType.J, PieceType.S, PieceType.L)
-        composeRule.setContent { NextColumn(next, DuskPalette, Modifier.size(48.dp, 300.dp)) }
+        composeRule.setContent { NextColumn(next, DuskPalette, Modifier.width(79.dp)) }
 
         val image = composeRule.onNodeWithTag(NEXT_COLUMN_TAG).captureToImage().toPixelMap()
         val fromTheTop = mutableListOf<PieceType>()

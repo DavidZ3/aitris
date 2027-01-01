@@ -3,11 +3,12 @@ package dev.aitris.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
+import dev.aitris.input.SwipeSensitivity
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -52,7 +53,8 @@ class OldSavedGameTest {
             it[stringPreferencesKey("high_scores")] = """[{"score":4200,"level":4,"lines":31,"epochMillis":5}]"""
             it[stringPreferencesKey("sprint_times")] = """[{"elapsedMs":61230,"epochMillis":6}]"""
             it[stringPreferencesKey("lifetime_stats")] = """{"gamesPlayed":7,"totalScore":17445,"bestScore":12345}"""
-            it[intPreferencesKey("das_ms")] = 120
+            for (name in listOf("haptics", "sound", "music", "ghost")) it[booleanPreferencesKey(name)] = false
+            it[stringPreferencesKey("swipe_sensitivity")] = "HIGH"
         }
         return store
     }
@@ -78,6 +80,14 @@ class OldSavedGameTest {
         assertEquals(listOf(HighScore(4200, 4, 31, 5)), graph.highScores.scores.first())
         assertEquals(listOf(SprintResult(61_230, 6)), graph.sprintTimes.times.first())
         assertEquals(LifetimeStats(gamesPlayed = 7, totalScore = 17445, bestScore = 12345), graph.stats.stats.first())
+        val settings = GameSettings(
+            haptics = false,
+            sound = false,
+            music = false,
+            ghost = false,
+            swipeSensitivity = SwipeSensitivity.HIGH,
+        )
+        assertEquals(settings, graph.settings.settings.first())
     }
 
     /** "Play" from the menu abandons the saved game before the new one records anything. */

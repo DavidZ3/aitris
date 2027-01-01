@@ -451,6 +451,41 @@ class ScoresScreenTest {
         composeRule.onNodeWithText("1:01.23", useUnmergedTree = true).assertIsDisplayed()
     }
 
+    /** A saved choice can point past the tabs, as the choice of a removed tab does after an update. */
+    @Test
+    fun aKeptChoiceOfATabThatIsGoneShowsTheLastTab() {
+        var sprintTimes: SprintTimeStore? = FakeSprintTimes(threeTimes())
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent { ScoresScreen(onBack = {}, store = FakeStore(threeScores()), sprintTimes = sprintTimes) }
+        chooseTab("Sprint")
+
+        sprintTimes = null
+        tester.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("4200", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** Narrower than a phone: at 384 dp two labels fit without shrinking. */
+    @Test
+    fun theTabLabelsEachStayWholeOnOneLineAtDoubleFontScale() {
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                Box(Modifier.size(width = 260.dp, height = 700.dp)) {
+                    ScoresScreen(onBack = {}, store = FakeStore(), sprintTimes = FakeSprintTimes())
+                }
+            }
+        }
+
+        for (label in listOf("Marathon", "Sprint")) {
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+            val layout = layoutOf(cell(label))
+            assertEquals("lines of $label", 1, layout.lineCount)
+            assertEquals("$label is cut short", label.length, layout.getLineEnd(0))
+            assertTrue("$label is cut off", fits(layout))
+        }
+    }
+
     @Test
     fun tenRowsAndTheTabsFitAt384By700Dp() {
         composeRule.setContent {

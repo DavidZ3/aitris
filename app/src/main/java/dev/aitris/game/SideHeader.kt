@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -30,6 +31,8 @@ import dev.aitris.ui.theme.Palette
 
 internal const val MAIN_NUMBER_TAG = "mainNumber"
 private const val MAIN_SIZE = 36f
+internal const val BEST_TAG = "best"
+private const val BEST_SIZE = 20f
 
 /** The numbers of the side layout but for the running time: two equal values show the same. */
 internal data class SideScore(val score: Long, val level: Int, val lines: Int, val linesLeft: Int?) {
@@ -42,12 +45,14 @@ internal fun GameSnapshot.toSideScore() = SideScore(score, level, lines, linesLe
 
 /**
  * The header of the side layout, at the bottom of its band: the main number large (the score, or the
- * running time of a game with a goal) and the pause button over the column, left of the number when
+ * running time of a game with a goal), the [best] one small beside it, and the pause button over the
+ * column, left of the numbers when
  * [pauseOnTheLeft]. The time is passed on unread, so that only its own text follows it.
  */
 @Composable
 internal fun SideHeader(
     score: State<SideScore>,
+    best: State<Long?>,
     pauseOnTheLeft: Boolean,
     palette: Palette,
     scale: SideScale,
@@ -57,13 +62,15 @@ internal fun SideHeader(
 ) {
     Row(modifier.padding(horizontal = scale.dp(PAUSE_EDGE)), verticalAlignment = Alignment.Bottom) {
         if (pauseOnTheLeft) PauseCell(palette, scale, onPause)
-        Box(
+        Row(
             Modifier
                 .weight(1f)
                 .height(scale.dp(HEADER_CONTENT))
                 .padding(start = scale.dp(if (pauseOnTheLeft) 4f else 7f), end = scale.dp(if (pauseOnTheLeft) 7f else 4f)),
         ) {
-            MainNumber(score, palette, scale, elapsedMs)
+            MainNumber(score, palette, scale, elapsedMs, Modifier.alignByBaseline())
+            Spacer(Modifier.weight(1f))
+            BestNumber(best, score, palette, scale, Modifier.alignByBaseline())
         }
         if (!pauseOnTheLeft) PauseCell(palette, scale, onPause)
     }
@@ -93,6 +100,25 @@ private fun MainNumber(
         } else {
             SideNumberText(current.score.toString(), MAIN_SIZE, palette, scale, Modifier.graphicsLayer())
         }
+    }
+}
+
+/** The best score or time when the game opened; nothing while there is none. */
+@Composable
+private fun BestNumber(best: State<Long?>, score: State<SideScore>, palette: Palette, scale: SideScale, modifier: Modifier) {
+    val value = best.value ?: return
+    val timed by remember(score) { derivedStateOf { score.value.timed } }
+    LabelOverNumber(
+        "BEST",
+        BEST_SIZE,
+        HEADER_LABEL_GAP,
+        palette,
+        scale,
+        modifier.testTag(BEST_TAG).semantics(mergeDescendants = true) {},
+        alignment = Alignment.End,
+        labelSize = 11f,
+    ) {
+        SideNumberText(if (timed) hudTimeText(value) else value.toString(), BEST_SIZE, palette, scale)
     }
 }
 

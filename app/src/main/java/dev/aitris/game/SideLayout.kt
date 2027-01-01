@@ -45,6 +45,7 @@ internal class SideGame(
     val hold: State<SideHold>,
     val next: State<List<PieceType>>,
     val elapsedMs: () -> Long,
+    val best: State<Long?>,
 )
 
 /**
@@ -70,6 +71,7 @@ internal fun SideLayout(
             Column(Modifier.width(scale.dp(DESIGN_WIDTH)).fillMaxHeight()) {
                 SideHeader(
                     score = game.score,
+                    best = game.best,
                     pauseOnTheLeft = columnOnTheLeft,
                     palette = palette,
                     scale = scale,

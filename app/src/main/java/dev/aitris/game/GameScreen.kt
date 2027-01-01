@@ -74,6 +74,7 @@ fun GameScreen(
     val sideScore = remember(snapshot) { derivedStateOf { snapshot.value.toSideScore() } }
     val sideHold = remember(snapshot) { derivedStateOf { snapshot.value.toSideHold() } }
     val sideNext = remember(snapshot) { derivedStateOf { snapshot.value.toNextList() } }
+    val best = viewModel.best.collectAsStateWithLifecycle()
     val summary by viewModel.gameOverSummary.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
@@ -226,6 +227,7 @@ fun GameScreen(
                     score = sideScore,
                     hold = sideHold,
                     next = sideNext,
+                    best = best,
                     elapsedMs = { snapshot.value.elapsedMs },
                 ),
                 onPause = pause,

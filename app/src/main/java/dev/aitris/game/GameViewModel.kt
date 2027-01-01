@@ -15,6 +15,7 @@ import dev.aitris.engine.GameSnapshot
 import dev.aitris.engine.GameStatus
 import dev.aitris.engine.Input
 import dev.aitris.engine.SavedGame
+import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -37,11 +38,14 @@ import kotlinx.coroutines.withContext
  *   replaced, or null for the first one.
  * @property records receives each finished, paused and abandoned game.
  * @param initialGame a saved game to go on with, PAUSED. Without one the first game is new.
+ * @param loadBest reads the best score, or for a mode with a goal the best time, that is kept for a mode.
+ *   It is asked once for each game, as the game opens. Null when nothing shows it.
  */
 class GameViewModel(
     private val configFactory: (previous: GameConfig?) -> GameConfig = { GameConfig(seed = System.nanoTime()) },
     private val records: GameRecords = NoGameRecords,
     initialGame: SavedGame? = null,
+    private val loadBest: (suspend (GameMode) -> Long?)? = null,
 ) : ViewModel() {
 
     private var game: Game
@@ -52,6 +56,7 @@ class GameViewModel(
     private var lastNanos = -1L
     private var remainderNanos = 0L
     private val _gameOverSummary = MutableStateFlow<GameOverSummary>(GameOverSummary.None)
+    private val _best = MutableStateFlow<Long?>(null)
 
     /** The lines or junk rows that end the game; null in a mode without a goal. */
     val goal: Int?
@@ -70,10 +75,14 @@ class GameViewModel(
     /** What the records say about the finished game; [GameOverSummary.None] until they have answered. */
     val gameOverSummary: StateFlow<GameOverSummary> = _gameOverSummary.asStateFlow()
 
+    /** The best score or time kept when this game opened; null when there is none. */
+    val best: StateFlow<Long?> = _best.asStateFlow()
+
     init {
         game = initialGame?.let { Game.restore(it) } ?: Game(configFactory(null))
         _state = MutableStateFlow(game.snapshot())
         state = _state.asStateFlow()
+        readBest()
     }
 
     /** Queues [input] to be applied on the next frame. */
@@ -135,6 +144,7 @@ class GameViewModel(
         _gameOverSummary.value = GameOverSummary.None
         dropGuard = DropGuard()
         game = Game(configFactory(game.config))
+        readBest()
         publish(game.start().events, game.snapshot())
     }
 
@@ -174,6 +184,20 @@ class GameViewModel(
             remainderNanos = 0
         }
         tick(dtMs)
+    }
+
+    /** Asks [loadBest] for the game that has just opened. It answers after the records made before. */
+    private fun readBest() {
+        val load = loadBest ?: return
+        val opened = game
+        viewModelScope.launch {
+            val value = try {
+                load(opened.config.mode)
+            } catch (ignored: IOException) {
+                null
+            }
+            if (game === opened) _best.value = value
+        }
     }
 
     private fun tick(dtMs: Long) {

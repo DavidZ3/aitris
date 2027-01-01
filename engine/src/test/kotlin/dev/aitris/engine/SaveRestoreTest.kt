@@ -1049,6 +1049,8 @@ class SaveRestoreTest {
     @Test
     fun restoreRejectsJunkThatDoesNotGoWithTheMode() {
         assertRejected(savedCheese(0, 9).copy(junk = null))
+        // Without junk rows on the board, so that only the missing counter can be the reason.
+        assertRejected(savedCheese(0, 0).copy(junk = null))
         assertRejected(validSaved().copy(junk = JunkState(0, 1L)))
     }
 

@@ -195,6 +195,8 @@ screen leaves composition the loop is cancelled and simulated time stops.
   while the game is paused or over. `GameScreen` holds the flash and its age, ages them in an
   effect keyed on the flash, and passes `Playfield` two lambdas, `flash` and `flashAgeMs`, that
   are read only in the draw lambda. A new clear is a new flash and starts again at age 0.
+  It lies at the heights that `LinesCleared` names, where the rows were before the clear, and stays
+  there: when junk comes in with the same lock (Cheese), the board moves up and the flash does not.
 - `BlockPainter` (file `BlockPainter.kt`) owns the cell look so every screen draws blocks
   the same way:
   - `fun DrawScope.drawBlock(left: Float, top: Float, size: Float, color: Color)`:

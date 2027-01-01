@@ -47,7 +47,7 @@ class PaletteLimitsTest {
     @Test
     fun aPieceTooDarkForTheWellIsFound() {
         // 2.9 to 1
-        val dark = DuskPalette.pieces + (PieceType.J to Color(0xFF2056E0))
+        val dark = DuskPalette.pieces + (PieceType.J to Color(0xFF205AE6))
         assertEquals(listOf("J on the well"), brokenLimits(DuskPalette.copy(pieces = dark)))
     }
 
@@ -79,7 +79,7 @@ class PaletteLimitsTest {
     @Test
     fun aButtonLabelTooCloseToItsButtonIsFound() {
         // 4.2 to 1
-        assertEquals(listOf("buttonText on button"), brokenLimits(DuskPalette.copy(buttonText = Color(0xFF6E5A9E))))
+        assertEquals(listOf("buttonText on button"), brokenLimits(DuskPalette.copy(buttonText = Color(0xFF604C90))))
     }
 
     @Test

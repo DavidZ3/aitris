@@ -745,13 +745,13 @@ class ModePickerTest {
         val title = bounds("Choose a mode")
         composeRule.onRoot().performTouchInput { moveBy(Offset(0f, -(viewConfiguration.touchSlop + 5f))) }
         pass(FRAMES_MS)
-        assertTrue("the picker did not scroll", bounds("Choose a mode").top < title.top)
+        assertTrue("the picker did not scroll", bounds("Choose a mode").bottom < title.bottom)
     }
 
     @Test
     fun aPressThatBecomesAScrollNeitherStepsNorRepeats() {
         level = 5
-        show(width = 360, height = 400)
+        show(width = 360, height = 300)
         advance(AFTER_DOUBLE_TAP_MS)
 
         press(raise())
@@ -766,7 +766,7 @@ class ModePickerTest {
     @Test
     fun aRepeatThatBecomesAScrollEnds() {
         level = 5
-        show(width = 360, height = 400)
+        show(width = 360, height = 300)
         advance(AFTER_DOUBLE_TAP_MS)
 
         press(raise())

@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +43,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
 import dev.aitris.engine.GameEvent
 import dev.aitris.engine.GameStatus
 import dev.aitris.feedback.DeviceFeedback
@@ -67,7 +69,9 @@ fun GameScreen(
     // with it. The well reads it while drawing, the rest reads what is derived from it (APP.md section 4).
     val snapshot = viewModel.state.collectAsStateWithLifecycle()
     val status by remember(snapshot) { derivedStateOf { snapshot.value.status } }
-    val topBar = remember(snapshot) { derivedStateOf { snapshot.value.toTopBarState() } }
+    val nextInBar = settings.nextPieces == NextPieces.TOP
+    val topBar = remember(snapshot, nextInBar) { derivedStateOf { snapshot.value.toTopBarState(nextInBar) } }
+    val nextColumn = remember(snapshot) { derivedStateOf { snapshot.value.next.take(NEXT_COLUMN_PIECES) } }
     val summary by viewModel.gameOverSummary.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
@@ -164,6 +168,7 @@ fun GameScreen(
                     .testTag("topBar"),
                 elapsedMs = { snapshot.value.elapsedMs },
                 onPause = pause,
+                showNext = nextInBar,
             )
             Box(
                 Modifier
@@ -189,17 +194,28 @@ fun GameScreen(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Playfield(
-                    snapshot = { snapshot.value },
-                    palette = palette,
-                    showGhost = settings.ghost,
-                    flash = { lineFlash },
-                    flashAgeMs = { flashAgeMs },
-                    modifier = Modifier
-                        .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
-                        .onSizeChanged { cellPx = it.width / 10f },
-                )
-                countdown.number?.let { CountdownNumber(it, palette) }
+                val well: @Composable BoxScope.() -> Unit = {
+                    Playfield(
+                        snapshot = { snapshot.value },
+                        palette = palette,
+                        showGhost = settings.ghost,
+                        flash = { lineFlash },
+                        flashAgeMs = { flashAgeMs },
+                        modifier = Modifier
+                            .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
+                            .onSizeChanged { cellPx = it.width / 10f },
+                    )
+                    countdown.number?.let { CountdownNumber(it, palette) }
+                }
+                if (nextInBar) {
+                    well()
+                } else {
+                    WellWithNext(
+                        onTheLeft = settings.nextPieces == NextPieces.LEFT,
+                        well = well,
+                        column = { LiveNextColumn(nextColumn, palette) },
+                    )
+                }
             }
         }
 
@@ -241,8 +257,9 @@ private fun LiveTopBar(
     modifier: Modifier,
     elapsedMs: () -> Long,
     onPause: () -> Unit,
+    showNext: Boolean,
 ) {
-    TopBar(state.value, palette, modifier, elapsedMs, onPause)
+    TopBar(state.value, palette, modifier, elapsedMs, onPause, showNext)
 }
 
 /**

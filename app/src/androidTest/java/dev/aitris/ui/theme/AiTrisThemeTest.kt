@@ -14,11 +14,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -26,23 +29,42 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.aitris.RecordingFeedback
 import dev.aitris.awaitFullScreen
+import dev.aitris.chooseMode
+import dev.aitris.data.AppGraph
+import dev.aitris.data.BestTimeStore
+import dev.aitris.data.CheeseResult
+import dev.aitris.data.HighScore
+import dev.aitris.data.HighScoreStore
 import dev.aitris.data.LifetimeStats
 import dev.aitris.data.SettingsRepository
+import dev.aitris.data.SprintResult
 import dev.aitris.data.StatsStore
+import dev.aitris.data.TimedResult
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.game.GameScreen
 import dev.aitris.game.GameViewModel
 import dev.aitris.nav.AiTrisNavHost
+import dev.aitris.ui.menu.ModePicker
+import dev.aitris.ui.scores.ScoresScreen
 import dev.aitris.ui.settings.SettingsScreen
 import dev.aitris.ui.stats.StatsScreen
+import kotlin.math.abs
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+/** Longer than a screen transition, so that the screen is drawn opaque. */
+private const val SETTLE_MS = 1_000L
+
+/** For a color that the screen blends from two. */
+private const val BLEND_TOLERANCE = 0.01f
 
 /**
  * The palette given to [AiTrisTheme] reaches the screens and the Material buttons. [loud] shares no
@@ -81,6 +103,23 @@ class AiTrisThemeTest {
         override val data: Flow<Preferences> = flowOf(preferencesOf(booleanPreferencesKey("sound") to false))
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) =
             error("the test changes nothing")
+    }
+
+    /** Nothing in it ever loads. */
+    private object Loading : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow { awaitCancellation() }
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) =
+            error("the test changes nothing")
+    }
+
+    private object NoScores : HighScoreStore {
+        override val scores: Flow<List<HighScore>> = flowOf(emptyList())
+        override suspend fun submit(score: HighScore) = error("the screen must not submit")
+    }
+
+    private class OneTime<T : TimedResult>(result: T) : BestTimeStore<T> {
+        override val times: Flow<List<T>> = flowOf(listOf(result))
+        override suspend fun submit(result: T) = error("the screen must not submit")
     }
 
     /** Every color on the screen. */
@@ -154,6 +193,93 @@ class AiTrisThemeTest {
             "button" to loud.button,
             "buttonText" to loud.buttonText,
         )
+    }
+
+    @Test
+    fun theModePickerFollowsThePalette() {
+        composeRule.setContent {
+            AiTrisTheme(loud) { ModePicker(startLevel = 5, onStartLevel = {}, onMode = {}, onBack = {}) }
+        }
+
+        assertShows(
+            colorsShown(),
+            "background" to loud.background,
+            "the frame" to loud.wellBackground,
+            "its border" to loud.wellBorder,
+            "text" to loud.text,
+            "\"Level\"" to loud.textMuted,
+            "button" to loud.button,
+            "buttonText" to loud.buttonText,
+        )
+    }
+
+    /** Material draws a disabled button see-through, so its color is a blend with the frame behind it. */
+    @Test
+    fun theMinusAtLevelOneFollowsThePalette() {
+        var disabled = Color.Unspecified
+        composeRule.setContent {
+            AiTrisTheme(loud) {
+                disabled = ButtonDefaults.buttonColors().disabledContainerColor
+                ModePicker(startLevel = 1, onStartLevel = {}, onMode = {}, onBack = {})
+            }
+        }
+
+        val minus = composeRule.onNodeWithContentDescription("Lower level").captureToImage().toPixelMap()
+        val fill = minus[minus.width / 2, minus.height / 5]
+        val expected = disabled.compositeOver(loud.wellBackground)
+
+        assertEquals(loud.text, disabled.copy(alpha = 1f))
+        assertTrue(
+            "$fill instead of $expected",
+            abs(fill.red - expected.red) <= BLEND_TOLERANCE &&
+                abs(fill.green - expected.green) <= BLEND_TOLERANCE &&
+                abs(fill.blue - expected.blue) <= BLEND_TOLERANCE,
+        )
+    }
+
+    /** One table is empty and the others have a row. */
+    @Test
+    fun theScoresFollowThePaletteOnEveryTab() {
+        composeRule.setContent {
+            AiTrisTheme(loud) {
+                ScoresScreen(
+                    onBack = {},
+                    store = NoScores,
+                    sprintTimes = remember { OneTime(SprintResult(elapsedMs = 65_000, epochMillis = 0)) },
+                    cheeseTimes = remember { OneTime(CheeseResult(elapsedMs = 65_000, pieces = 300, epochMillis = 0)) },
+                )
+            }
+        }
+
+        for (tab in listOf("Marathon", "Sprint", "Cheese")) {
+            composeRule.onNodeWithText(tab).performClick()
+            composeRule.waitForIdle()
+
+            assertShows(
+                colorsShown(),
+                "background on $tab" to loud.background,
+                "text on $tab" to loud.text,
+                "textMuted on $tab" to loud.textMuted,
+                "the chosen tab $tab" to loud.accent,
+                "the line under the tabs on $tab" to loud.wellBorder,
+                "button on $tab" to loud.button,
+            )
+        }
+    }
+
+    /** Between the picker and the game, while the settings load. */
+    @Test
+    fun theBackgroundWhileAGameLoadsFollowsThePalette() {
+        composeRule.mainClock.autoAdvance = false
+        val graph = AppGraph(Loading)
+        composeRule.setContent { AiTrisTheme(loud) { AiTrisNavHost(graph = graph) } }
+        composeRule.waitForIdle()
+
+        composeRule.chooseMode()
+        composeRule.mainClock.advanceTimeBy(SETTLE_MS)
+        composeRule.waitForIdle()
+
+        assertEquals(setOf(loud.background), colorsShown())
     }
 
     @Test

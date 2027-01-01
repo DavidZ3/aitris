@@ -54,7 +54,7 @@ import dev.aitris.data.TimedResult
 import dev.aitris.data.dataStore
 import dev.aitris.ui.linesText
 import dev.aitris.ui.piecesText
-import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.theme.LocalPalette
 import dev.aitris.ui.timeText
 import java.time.Instant
 import java.time.ZoneId
@@ -138,6 +138,7 @@ fun ScoresScreen(
     sprintTimes: BestTimeStore<SprintResult>? = null,
     cheeseTimes: BestTimeStore<CheeseResult>? = null,
 ) {
+    val palette = LocalPalette.current
     val context = LocalContext.current
     val actualStore = store ?: remember { HighScoreRepository(context.applicationContext.dataStore) }
     val tabs = buildList {
@@ -152,12 +153,12 @@ fun ScoresScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(DuskPalette.background)
+            .background(palette.background)
             .safeDrawingPadding()
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("High scores", color = DuskPalette.text, fontSize = 28.sp)
+        Text("High scores", color = palette.text, fontSize = 28.sp)
         if (tabs.size > 1) ScoreTabRow(tabs, shown, onChoose = { chosen = it })
         Box(
             Modifier
@@ -176,27 +177,28 @@ fun ScoresScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScoreTabRow(tabs: List<ScoreTab>, chosen: Int, onChoose: (Int) -> Unit) {
+    val palette = LocalPalette.current
     PrimaryTabRow(
         selectedTabIndex = chosen,
         modifier = Modifier.padding(top = 8.dp),
-        containerColor = DuskPalette.background,
-        contentColor = DuskPalette.text,
+        containerColor = palette.background,
+        contentColor = palette.text,
         indicator = {
             TabRowDefaults.PrimaryIndicator(
                 Modifier.tabIndicatorOffset(chosen, matchContentSize = true),
                 width = Dp.Unspecified,
-                color = DuskPalette.accent,
+                color = palette.accent,
             )
         },
-        divider = { HorizontalDivider(color = DuskPalette.wellBorder) },
+        divider = { HorizontalDivider(color = palette.wellBorder) },
     ) {
         tabs.forEachIndexed { index, tab ->
             Tab(
                 selected = index == chosen,
                 onClick = { onChoose(index) },
                 text = { Text(tab.title, maxLines = 1, autoSize = TAB_LABEL_SIZE) },
-                selectedContentColor = DuskPalette.accent,
-                unselectedContentColor = DuskPalette.textMuted,
+                selectedContentColor = palette.accent,
+                unselectedContentColor = palette.textMuted,
             )
         }
     }
@@ -219,7 +221,7 @@ private fun <T : TimedResult> TimesTable(store: BestTimeStore<T>, columns: List<
 private fun <T> Table(entries: List<T>?, emptyText: String, columns: List<TableColumn<T>>) {
     if (entries == null) return
     if (entries.isEmpty()) {
-        Text(emptyText, color = DuskPalette.textMuted)
+        Text(emptyText, color = LocalPalette.current.textMuted)
     } else {
         // The width is known before the rows are composed, so they never show at another size.
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -298,7 +300,7 @@ private fun TableRow(cells: @Composable RowScope.() -> Unit) {
 
 @Composable
 private fun Cell(text: String, modifier: Modifier, textAlign: TextAlign?) {
-    Text(text, modifier, DuskPalette.text, textAlign = textAlign, maxLines = 1, autoSize = CELL_AUTO_SIZE)
+    Text(text, modifier, LocalPalette.current.text, textAlign = textAlign, maxLines = 1, autoSize = CELL_AUTO_SIZE)
 }
 
 /** This text size as a width at the current font scale. */

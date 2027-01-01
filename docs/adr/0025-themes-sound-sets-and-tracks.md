@@ -5,7 +5,7 @@ Status: Accepted
 References: APP.md sections 5, 9 and 10, #259, #119, #40 (dropped light theme), #257 (junk). Builds on ADRs 0004,
 0009, 0010, 0011 and 0016.
 
-Implementation: in two steps, described in #259.
+Implementation: the themes part is done (#263, #268 and the PR that closes #259). Sound sets and tracks wait, see below and #119.
 
 ## Context
 
@@ -41,8 +41,8 @@ fun AiTrisTheme(palette: Palette = DuskPalette, content: @Composable () -> Unit)
 - **Material's colours.** An enabled button uses `primary` and `onPrimary`, and a text button `primary` for its label. A
   disabled one uses `onSurface` and `onSurfaceVariant`. These four get `button`, `buttonText`, `text` and `textMuted`. Every other
   component we use is given its colours. Dusk has Material's own values, `#D0BCFF` and `#381E72`, so nothing looks different.
-- **Guard.** From the end of step 2, a JVM test reads the sources. Outside `ui/theme` nothing may name `DuskPalette`, call `Color(...)`
-  or use a constant such as `Color.White`, except a short list with reasons (the highlight of a block, the flash, the transparent
+- **Guard.** A JVM test, `ColorSourcesTest`, reads the sources. Outside `ui/theme` nothing may name `DuskPalette`, read
+  `MaterialTheme.colorScheme`, call `Color(...)` or use a constant such as `Color.White`, except a short list with reasons (the highlight of a block, the flash, the transparent
   system bars). It also lists the Material components in use, so that whoever adds one looks at the colours it takes.
 - **Recomposition.** A static local is not tracked where it is read. Changing it recomposes everything below it, once, when the
   player picks a theme. Tried with a real `Recomposer`: a state change elsewhere ran no reader again, a new palette ran each

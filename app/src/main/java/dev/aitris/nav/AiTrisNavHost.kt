@@ -38,7 +38,7 @@ import dev.aitris.ui.menu.MenuScreen
 import dev.aitris.ui.scores.ScoresScreen
 import dev.aitris.ui.settings.SettingsScreen
 import dev.aitris.ui.stats.StatsScreen
-import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.theme.LocalPalette
 import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -181,7 +181,7 @@ private fun GameDestination(
     val settings = stored
     val opening = start
     if (settings == null || opening == null) {
-        Box(Modifier.fillMaxSize().background(DuskPalette.background))
+        Box(Modifier.fillMaxSize().background(LocalPalette.current.background))
     } else {
         GameScreen(
             onQuit = onQuit,

@@ -295,9 +295,11 @@ pause button), and the gesture area holds `WellWithNext` (`game/WellWithNext.kt`
 4 dp into the padding at the edge of the screen. The well gets all
 the room the column leaves; on a 384 x 832 dp screen it is about 320 dp wide (a cell of 32 dp instead of
 35 dp). The column (`NextColumn`, testTag `"nextColumn"`) starts level with the top of the well and shows
-the next 5 pieces, soonest on top, in a panel of the well's colors (`wellBackground`, a 2 dp `wellBorder`).
-The first has blocks of 11 dp in a frame of its own (`textMuted`), 48 dp high; each of the other four has
-blocks of 9 dp and 32 dp of height. To a screen reader it is one node, "Next pieces: T, I, O, S, Z".
+the next 5 pieces, soonest on top, in a panel of the well's colors (`wellBackground`, a 1 dp `wellBorder`).
+Each piece is sized by its own width, so that the I, four blocks wide, does not set the size of the
+others: the first has blocks of 14 dp (the I 10.5 dp, 42 dp wide) in a frame of its own (`textMuted`),
+56 dp high; each of the other four has blocks of 12 dp (the I 10 dp) and 42 dp of height.
+To a screen reader it is one node, "Next pieces: T, I, O, S, Z".
 It is composed when the next pieces change and has a graphics layer of its own, so a falling piece and the
 running time draw nothing in it again (section 4). The countdown stays centered on the well. The gesture
 area and the left third of a tap are as with `TOP`; swipe steps are multiples of the cell (section 8), so

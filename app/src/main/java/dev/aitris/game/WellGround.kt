@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -48,6 +49,8 @@ internal fun WellGround(
     onDraw: () -> Unit = {},
 ) {
     val measurer = rememberTextMeasurer()
+    // The typeface the name is set in: the capital height is taken from it.
+    val typeface = LocalFontFamilyResolver.current.resolve(fontWeight = FontWeight.Bold)
     Spacer(
         modifier
             .graphicsLayer()
@@ -58,7 +61,7 @@ internal fun WellGround(
                     measurer.modeName(it, cell, this)
                 }
                 // The capitals stand in the middle of the two rows; the baseline is half their height below it.
-                val baseline = cell * MODE_NAME_ROWS / 2 + capitalHeight(cell * MODE_NAME_SIZE) / 2
+                val baseline = cell * MODE_NAME_ROWS / 2 + capitalHeight(typeface.value as Typeface, cell * MODE_NAME_SIZE) / 2
                 onDrawBehind {
                     onDraw()
                     drawGround(cell, palette, rows)
@@ -84,10 +87,10 @@ private fun TextMeasurer.modeName(mode: GameMode, cell: Float, density: Density)
     )
 }
 
-private fun capitalHeight(textSize: Float): Float {
+private fun capitalHeight(typeface: Typeface, textSize: Float): Float {
     val paint = Paint()
     paint.textSize = textSize
-    paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    paint.typeface = typeface
     val bounds = Rect()
     paint.getTextBounds("E", 0, 1, bounds)
     return -bounds.top.toFloat()

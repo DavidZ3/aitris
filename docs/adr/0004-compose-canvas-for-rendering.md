@@ -35,3 +35,9 @@ centralized in `DrawScope.drawBlock` and `DrawScope.drawGhost` (`BlockPainter.kt
 - Semantics are available for tests (`testTag("playfield")`, `gestureArea`).
 - `GameScreen` used to recompose in every frame, because it read the snapshot in composition. That cost is
   gone since #141, and the well draws only when its picture changes since #217 (ADR 0016).
+
+## Note (#281)
+
+The well is two layers in one composable: `WellGround` draws the ground, the grid and the name of the
+mode, which no piece changes, and one `Canvas` over it draws the blocks, the border and the flash. Each
+has its own graphics layer, so moving pieces do not draw the name again. The decision stands.

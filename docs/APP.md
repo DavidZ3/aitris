@@ -174,7 +174,8 @@ screen leaves composition the loop is cancelled and simulated time stops.
 
 ## 4. Rendering rules
 
-- The well is drawn by one composable, `Playfield`, using a single `Canvas`. It shows the bottom `rows`
+- The well is drawn by one composable, `Playfield`, in two layers that lie on each other: `WellGround`
+  (`game/WellGround.kt`) with what no piece changes, and over it one `Canvas` with the rest. It shows the bottom `rows`
   rows of the board: 20, or 22 in the side layouts (section 6); row `y` is drawn `rows - 1 - y` rows down.
 - **Read game state only inside the draw lambda** so that a change redraws without
   recomposing: `Playfield(snapshot: () -> GameSnapshot, ...)`, and in the caller
@@ -193,7 +194,9 @@ screen leaves composition the loop is cancelled and simulated time stops.
 - Geometry: `cell = size.width / 10f`. The Canvas has aspect ratio 1:2 (10 x 20 cells).
   Board row `y` (0..19) is drawn at screen row `19 - y`, so its top edge is
   `(19 - y) * cell`. Cells with `y >= 20` are never drawn.
-- Draw order: well background, grid lines (1 px, `gridLine` color, every cell boundary),
+- Draw order. `WellGround`: well background (with the darker ground of the rows above 20 and the line
+  under it), grid lines (1 px, `gridLine` color, every cell boundary), the name of the mode (section 6).
+  The `Canvas` over it:
   locked cells, ghost piece, active piece, well border (2 dp stroke, `wellBorder`), then the
   line-clear flash (#30) last: white rows, and on a 4-row clear the border again in `accent`.
 - The flash fades over 250 ms of the Compose frame clock, whatever the game does: it also ends

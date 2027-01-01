@@ -43,6 +43,8 @@ import dev.aitris.PLAYFIELD_TAG
 import dev.aitris.advanceFramesUntil
 import dev.aitris.awaitFullScreen
 import dev.aitris.awaitSystemBars
+import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameStatus
@@ -57,6 +59,7 @@ import org.junit.runner.RunWith
 
 private const val TOP_BAR_TAG = "topBar"
 private val PREVIEW_TAGS = listOf("holdPreview", "next0", "next1", "next2")
+
 
 /** Where the node is laid out, not clipped by its parents, so an overflow is visible to a test. */
 private fun SemanticsNodeInteraction.layoutRect(): Rect {
@@ -106,13 +109,16 @@ class GameScreenLayoutTest {
     }
 
     @Test
-    fun wellTakesAlmostTheWholeWidth() {
+    fun wellAndColumnTakeAlmostTheWholeWidth() {
         val root = composeRule.onRoot().layoutRect()
         val well = composeRule.rectOf(PLAYFIELD_TAG)
+        val column = composeRule.rectOf(NEXT_COLUMN_TAG)
 
-        assertTrue("well ${well.width} of root ${root.width}", well.width >= root.width * 0.85f)
+        assertTrue("well ${well.width}, column ${column.width} of ${root.width}", column.right - well.left >= root.width * 0.9f)
         assertTrue("the well $well must lie inside the root $root", root.holds(well))
-        composeRule.assertWellFitsGestureArea()
+        assertTrue("the column $column must lie inside the root $root", root.holds(column))
+        assertTrue("the column $column must be right of the well $well", column.left >= well.right)
+        assertEquals("level with the top of the well", well.top, column.top, 1f)
     }
 
     @Test
@@ -129,15 +135,15 @@ class GameScreenLayoutTest {
     }
 
     @Test
-    fun holdHudAndThreeNextPreviewsSitInTheTopBarWithoutOverlapping() {
+    fun holdAndHudSitInTheTopBarWithoutOverlapping() {
         val bar = composeRule.rectOf(TOP_BAR_TAG)
-        val previews = PREVIEW_TAGS.map { composeRule.rectOf(it) }
+        val previews = listOf(composeRule.rectOf("holdPreview"))
         // A new game shows "0" twice (score and lines) and "1" once (level).
-        val texts = listOf("HOLD", "NEXT", "SCORE", "LEVEL", "LINES", "0", "1").flatMap { text ->
+        val texts = listOf("HOLD", "SCORE", "LEVEL", "LINES", "0", "1").flatMap { text ->
             val nodes = composeRule.onAllNodesWithText(text)
             List(nodes.fetchSemanticsNodes().size) { nodes[it].layoutRect() }
         }
-        assertEquals("labels and HUD values", 8, texts.size)
+        assertEquals("labels and HUD values", 7, texts.size)
 
         val items = previews + texts
         items.forEach { assertTrue("$it must lie inside the top bar $bar", bar.holds(it)) }
@@ -153,8 +159,8 @@ class GameScreenLayoutTest {
         val bar = composeRule.rectOf(TOP_BAR_TAG)
         val button = composeRule.rectOf("pauseButton")
         val density = composeRule.activity.resources.displayMetrics.density
-        val others = PREVIEW_TAGS.map { composeRule.rectOf(it) } +
-            listOf("HOLD", "NEXT", "SCORE", "LEVEL", "LINES", "0", "1").flatMap { text ->
+        val others = listOf(composeRule.rectOf("holdPreview")) +
+            listOf("HOLD", "SCORE", "LEVEL", "LINES", "0", "1").flatMap { text ->
                 val nodes = composeRule.onAllNodesWithText(text)
                 List(nodes.fetchSemanticsNodes().size) { nodes[it].layoutRect() }
             }
@@ -170,11 +176,9 @@ class GameScreenLayoutTest {
     }
 
     @Test
-    fun showsExactlyThreeNextPreviews() {
-        for (index in 0..2) {
-            assertEquals(1, composeRule.onAllNodesWithTag("next$index").fetchSemanticsNodes().size)
-        }
-        assertEquals(0, composeRule.onAllNodesWithTag("next3").fetchSemanticsNodes().size)
+    fun byDefaultTheNextPiecesStandBesideTheBoard() {
+        assertEquals(1, composeRule.onAllNodesWithTag(NEXT_COLUMN_TAG).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("next0").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -194,6 +198,7 @@ class GameScreenLayoutTest {
 
 /**
  * The game screen in a box of a fixed size, so phone widths other than the emulator's are covered.
+ * With the next pieces in the top bar, unless a test says otherwise; see NextPiecesLayoutTest.
  * The window insets are consumed, so the box stands for the area left for the content.
  */
 @RunWith(AndroidJUnit4::class)
@@ -369,7 +374,12 @@ class GameScreenSizeTest {
                     .consumeWindowInsets(WindowInsets.safeDrawing)
                     .testTag("screen"),
             ) {
-                if (viewModel == null) GameScreen(onQuit = {}) else GameScreen(onQuit = {}, viewModel = viewModel)
+                val settings = GameSettings(nextPieces = NextPieces.TOP)
+                if (viewModel == null) {
+                    GameScreen(onQuit = {}, settings = settings)
+                } else {
+                    GameScreen(onQuit = {}, viewModel = viewModel, settings = settings)
+                }
             }
         }
         composeRule.mainClock.advanceTimeBy(SETTLE_MS)

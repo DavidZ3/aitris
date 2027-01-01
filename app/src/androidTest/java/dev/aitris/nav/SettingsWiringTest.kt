@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,11 +35,13 @@ import dev.aitris.chooseMode
 import dev.aitris.closeAppStore
 import dev.aitris.data.AppGraph
 import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
 import dev.aitris.data.SettingsRepository
 import dev.aitris.engine.Board
 import dev.aitris.engine.GameStatus
 import dev.aitris.game.GESTURE_AREA_TAG
 import dev.aitris.game.GameViewModel
+import dev.aitris.game.NEXT_COLUMN_TAG
 import dev.aitris.input.SwipeSensitivity
 import dev.aitris.isPlayfieldShown
 import dev.aitris.ui.theme.DuskPalette
@@ -195,6 +198,46 @@ class SettingsWiringTest {
         assertTrue("no game once the settings are loaded", hasGameViewModel())
         await("a running game") { composeRule.runOnUiThread { gameViewModel().state.value.status } == GameStatus.PLAYING }
         assertEquals(listOf(listOf(GameSettings(music = false))), applied())
+    }
+
+    @Test
+    fun byDefaultTheGameShowsTheNextPiecesRightOfTheBoard() {
+        play()
+
+        assertTrue("the column is not at the right", columnLeft() > wellLeft())
+        assertEquals(0, composeRule.onAllNodesWithTag("next0").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun leftChosenOnTheSettingsScreenPutsTheNextPiecesLeftOfTheBoard() {
+        choose("Left", NextPieces.LEFT)
+        play()
+
+        assertTrue("the column is not at the left", columnLeft() < wellLeft())
+    }
+
+    @Test
+    fun topChosenOnTheSettingsScreenPutsTheNextPiecesInTheTopBar() {
+        choose("Top", NextPieces.TOP)
+        play()
+
+        assertEquals(0, composeRule.onAllNodesWithTag(NEXT_COLUMN_TAG).fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onAllNodesWithTag("next2").fetchSemanticsNodes().size)
+    }
+
+    private fun columnLeft(): Float =
+        composeRule.onNodeWithTag(NEXT_COLUMN_TAG).fetchSemanticsNode().positionInRoot.x
+
+    private fun wellLeft(): Float = composeRule.onNodeWithTag(PLAYFIELD_TAG).fetchSemanticsNode().positionInRoot.x
+
+    /** From the menu: taps [label] on the Settings screen and returns to the menu. */
+    private fun choose(label: String, place: NextPieces) {
+        open("Settings", Routes.SETTINGS)
+        await("the switches") { composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size == 4 }
+        composeRule.onNodeWithText(label).performScrollTo().performClick()
+        await("$label in the store of the graph") { stored().nextPieces == place }
+        composeRule.onNodeWithText("Back").performClick()
+        awaitRoute(Routes.MENU)
     }
 
     @Test

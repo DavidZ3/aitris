@@ -2,6 +2,7 @@ package dev.aitris.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -59,6 +60,10 @@ class SettingsRepositoryTest {
         repository.setMusic(false)
         expected = expected.copy(music = false)
         assertEquals(expected, repository.settings.first())
+
+        repository.setNextPieces(NextPieces.LEFT)
+        expected = expected.copy(nextPieces = NextPieces.LEFT)
+        assertEquals(expected, repository.settings.first())
     }
 
     @Test
@@ -86,6 +91,37 @@ class SettingsRepositoryTest {
             assertEquals(level, store.data.first()[intPreferencesKey("start_level")])
             assertEquals(GameSettings(startLevel = level), repository.settings.first())
         }
+    }
+
+    @Test
+    fun theNextPiecesStandRightByDefault() = runTest {
+        assertEquals(NextPieces.RIGHT, SettingsRepository(newStore()).settings.first().nextPieces)
+    }
+
+    @Test
+    fun theNextPiecesAreStoredByNameUnderTheirKeyAndComeBack() = runTest {
+        val store = newStore()
+        val repository = SettingsRepository(store)
+        for ((place, name) in listOf(NextPieces.LEFT to "LEFT", NextPieces.TOP to "TOP", NextPieces.RIGHT to "RIGHT")) {
+            repository.setNextPieces(place)
+            assertEquals(name, store.data.first()[stringPreferencesKey("next_pieces")])
+            assertEquals(GameSettings(nextPieces = place), repository.settings.first())
+        }
+    }
+
+    @Test
+    fun anUnknownPlaceOfTheNextPiecesReadsAsRight() = runTest {
+        val store = newStore()
+        val repository = SettingsRepository(store)
+        for (stored in listOf("left", "Top", "BOTTOM", "")) {
+            store.edit { it[stringPreferencesKey("next_pieces")] = stored }
+            assertEquals(GameSettings(), repository.settings.first())
+        }
+        store.edit {
+            it.remove(stringPreferencesKey("next_pieces"))
+            it[intPreferencesKey("next_pieces")] = 2
+        }
+        assertEquals(GameSettings(), repository.settings.first())
     }
 
     @Test

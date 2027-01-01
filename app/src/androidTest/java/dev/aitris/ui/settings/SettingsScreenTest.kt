@@ -47,6 +47,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
 import dev.aitris.data.SettingsRepository
 import dev.aitris.data.appPreferencesDataStore
 import dev.aitris.data.dataStore
@@ -82,7 +83,7 @@ private const val DAMAGED_STORE_NAME = "settings-screen-damaged"
 
 /**
  * The Settings screen on its own, over a DataStore in a temporary file: loading, the four switches,
- * the sensitivity options, leaving the screen while a write is under way, failed writes, and the layout.
+ * the sensitivity options, the places of the next pieces, leaving the screen while a write is under way, failed writes, and the layout.
  */
 class SettingsScreenTest {
     @get:Rule
@@ -154,6 +155,13 @@ class SettingsScreenTest {
         }
     }
 
+    private fun assertSelected(place: NextPieces) {
+        NextPieces.entries.forEach {
+            val option = row(PLACE_LABELS[it.ordinal])
+            if (it == place) option.assertIsSelected() else option.assertIsNotSelected()
+        }
+    }
+
     private fun showScreen() {
         composeRule.setContent {
             if (shown) SettingsScreen(onBack = {}, repository = repository)
@@ -189,6 +197,7 @@ class SettingsScreenTest {
             if (on) row(label).assertIsOn() else row(label).assertIsOff()
         }
         assertSelected(expected.swipeSensitivity)
+        assertSelected(expected.nextPieces)
     }
 
     /**
@@ -234,7 +243,7 @@ class SettingsScreenTest {
     private fun assertNoSettingShown() {
         composeRule.onAllNodes(isToggleable()).assertCountEquals(0)
         SWITCH_LABELS.forEach { row(it).assertDoesNotExist() }
-        (SENSITIVITY_LABELS + "Swipe sensitivity").forEach { row(it).assertDoesNotExist() }
+        (SENSITIVITY_LABELS + PLACE_LABELS + "Swipe sensitivity" + "Next pieces").forEach { row(it).assertDoesNotExist() }
         composeRule.onAllNodes(isSelectable()).assertCountEquals(0)
     }
 
@@ -321,10 +330,42 @@ class SettingsScreenTest {
     fun theSensitivityOptionsAreRadioButtonsInOneGroup() {
         showScreen()
 
-        composeRule.onAllNodes(isSelectable()).assertCountEquals(3)
+        composeRule.onAllNodes(isSelectable()).assertCountEquals(6)
         val namedGroup = keyIsDefined(SemanticsProperties.SelectableGroup) and hasContentDescription("Swipe sensitivity")
         composeRule.onAllNodes(isSelectable() and hasAnyAncestor(namedGroup)).assertCountEquals(3)
         SENSITIVITY_LABELS.forEach {
+            row(it).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        }
+    }
+
+    @Test
+    fun theStoredPlaceOfTheNextPiecesIsTheSelectedOption() {
+        showScreen()
+        assertSelected(NextPieces.RIGHT)
+        for (place in listOf(NextPieces.LEFT, NextPieces.TOP, NextPieces.RIGHT)) {
+            write { setNextPieces(place) }
+            waitForShown(GameSettings(nextPieces = place))
+        }
+    }
+
+    @Test
+    fun choosingEachPlaceOfTheNextPiecesWritesItAndNothingElse() {
+        write { setSound(false) }
+        showScreen()
+        for (place in listOf(NextPieces.TOP, NextPieces.LEFT, NextPieces.RIGHT)) {
+            row(PLACE_LABELS[place.ordinal]).performScrollTo().performClick()
+            waitForSaved(GameSettings(sound = false, nextPieces = place))
+            waitForShown(GameSettings(sound = false, nextPieces = place))
+        }
+    }
+
+    @Test
+    fun thePlacesOfTheNextPiecesAreRadioButtonsInTheirOwnGroup() {
+        showScreen()
+
+        val group = keyIsDefined(SemanticsProperties.SelectableGroup) and hasContentDescription("Next pieces")
+        composeRule.onAllNodes(isSelectable() and hasAnyAncestor(group)).assertCountEquals(3)
+        PLACE_LABELS.forEach {
             row(it).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         }
     }
@@ -628,5 +669,6 @@ class SettingsScreenTest {
         const val TIMEOUT_MILLIS = 10_000L
         val SWITCH_LABELS = listOf("Haptics", "Sound", "Music", "Ghost piece")
         val SENSITIVITY_LABELS = listOf("Low", "Normal", "High")
+        val PLACE_LABELS = listOf("Left", "Right", "Top")
     }
 }

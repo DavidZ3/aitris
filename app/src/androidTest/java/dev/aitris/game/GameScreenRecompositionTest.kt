@@ -66,6 +66,8 @@ class GameScreenRecompositionTest {
         assertTrue("GameScreen was never counted", runs.of(SCREEN) > 0)
         assertTrue("TopBar was never counted", runs.of(TOP_BAR) > 0)
         assertTrue("Playfield was never counted", runs.of(PLAYFIELD) > 0)
+        assertTrue("NextColumn was never counted", runs.of(COLUMN) > 0)
+        assertTrue("LiveNextColumn was never counted", runs.of(LIVE_COLUMN) > 0)
     }
 
     @After
@@ -84,6 +86,7 @@ class GameScreenRecompositionTest {
         assertAtMost(MAX_RUNS, SCREEN)
         assertAtMost(MAX_RUNS, TOP_BAR)
         assertAtMost(MAX_RUNS, PLAYFIELD)
+        assertColumnDidNotRun()
     }
 
     @Test
@@ -100,6 +103,7 @@ class GameScreenRecompositionTest {
         assertTrue("TopBar did not run", runs.of(TOP_BAR) > MAX_RUNS)
         assertAtMost(MAX_RUNS, SCREEN)
         assertAtMost(MAX_RUNS, PLAYFIELD)
+        assertColumnDidNotRun()
     }
 
     /** The time changes ten times a second in a Sprint, and only its number follows it. */
@@ -116,6 +120,7 @@ class GameScreenRecompositionTest {
         assertAtMost(MAX_RUNS, SCREEN)
         assertAtMost(MAX_RUNS, TOP_BAR)
         assertAtMost(MAX_RUNS, HUD)
+        assertColumnDidNotRun()
 
         composeRule.runOnUiThread { sprint.pause() }
         advance(SETTLE_MS)
@@ -135,6 +140,25 @@ class GameScreenRecompositionTest {
         fall()
 
         assertEquals("the time ran after the game", 0, runs.of(TIME))
+    }
+
+    /** The column follows the next pieces, which change when a piece comes. */
+    @Test
+    fun aNewPieceComposesTheColumnOnce() {
+        val before = state().next
+        runs.clear()
+
+        composeRule.runOnUiThread { viewModel.onInput(Input.HardDrop) }
+        advance(SETTLE_MS)
+
+        assertTrue("the next pieces did not change", state().next != before)
+        assertEquals(1, runs.of(COLUMN))
+        assertEquals(1, runs.of(LIVE_COLUMN))
+    }
+
+    private fun assertColumnDidNotRun() {
+        assertEquals("NextColumn ran", 0, runs.of(COLUMN))
+        assertEquals("LiveNextColumn ran", 0, runs.of(LIVE_COLUMN))
     }
 
     private fun openSprint(): GameViewModel {
@@ -284,6 +308,8 @@ class GameScreenRecompositionTest {
         const val TOP_BAR = "dev.aitris.game.TopBar"
         const val PLAYFIELD = "dev.aitris.game.Playfield"
         const val HUD = "dev.aitris.game.Hud"
+        const val COLUMN = "dev.aitris.game.NextColumn"
+        const val LIVE_COLUMN = "dev.aitris.game.LiveNextColumn"
         const val TIME = "dev.aitris.game.TimeNumber"
 
         /** [FRAMES] frames are about a second: at most ten new tenths, and one for the boundary. */

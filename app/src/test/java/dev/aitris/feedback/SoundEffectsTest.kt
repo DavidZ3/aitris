@@ -68,6 +68,12 @@ class SoundEffectsTest {
         assertNull(soundFor(GameEvent.Spawned(PieceType.I)))
     }
 
+    /** The sound of the clear is enough for a full clear. */
+    @Test
+    fun aFullClearHasNoSoundOfItsOwn() {
+        assertNull(soundFor(GameEvent.FullClear))
+    }
+
     @Test
     fun hardDroppedHasNoSound() {
         assertNull(soundFor(GameEvent.HardDropped(5)))

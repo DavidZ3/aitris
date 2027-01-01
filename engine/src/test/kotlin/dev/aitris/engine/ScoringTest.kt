@@ -379,6 +379,11 @@ class ScoringTest {
     }
 
     @Test
+    fun aLockWithoutAClearHasNoFullClearBonus() {
+        assertEquals(LockScore(0, 0, -1, false, false), Scoring().onLock(0, fullClear = true))
+    }
+
+    @Test
     fun zeroLineTSpinDoesNotStartAChain() {
         val scoring = Scoring()
         scoring.onLock(0, full)

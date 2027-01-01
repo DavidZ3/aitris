@@ -76,6 +76,7 @@ lists of today (`soundFor`, `RAW_IDS`, `soundLengthMs`).
 - `DeviceFeedback.apply` names the set, and nothing is loaded while Sound is off. Settings cannot be reached from a game, so a
   change is heard in the next game that is opened, also in a continued one.
 - The test of the lengths, which the waiting of the music relies on, runs over every set. The files follow ADR 0011.
+- Voice lines are no part of a set ([0026](0026-voice-lines.md)).
 
 ### Tracks: later, with the second track
 
@@ -85,7 +86,7 @@ player" means "failed or released, stay silent", which a player built on demand 
 
 ### Settings: later, each with its chooser
 
-- Three independent settings; a theme does not bring its sounds. Keys `theme`, `sound_set`, `music_track`, each holding the name of an
+- Three independent settings; a theme does not bring its sounds. The voice is a fourth, with its own switch ([0026](0026-voice-lines.md)). Keys `theme`, `sound_set`, `music_track`, each holding the name of an
   enum entry that never changes. A missing, removed or unknown name gives the default, which is what the app shows and
   plays today. No build ever wrote `theme`.
 - The enums live in `data`. The package that has the content maps them with a `when` without `else`, so an entry without

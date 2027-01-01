@@ -45,5 +45,5 @@ submitting a score at game over. The snapshot only shows the result, not what ha
   needs a pathological frame. `GameViewModelTest` pins the buffer contract (#136).
 - The single collector concentrates wiring in `GameScreen`. The `GameFeedback` seam keeps that to one call per
   event, and tests replace it with a fake.
-- A new event costs nothing until something reacts to it: `TSpin` (#48) and `BoardReset` (#192) are emitted, but
-  no screen-side consumer uses them yet.
+- A new event costs nothing until something reacts to it: `BoardReset` (#192) is emitted, but no screen-side consumer
+  uses it, and `TSpin` (#48) and `FullClear` (#266) only matter to a voice, which the app does not have yet (ADR 0026).

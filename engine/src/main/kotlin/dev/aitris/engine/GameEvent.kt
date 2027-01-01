@@ -60,7 +60,10 @@ sealed interface GameEvent {
      */
     data class JunkAdded(val rows: Int) : GameEvent
 
-    /** The level rose to [level] on this lock. Emitted after [LinesCleared] and [FullClear], and before the next [Spawned]. */
+    /**
+     * The level rose to [level] on this lock. Emitted after [LinesCleared] and [FullClear], and before the next
+     * [Spawned].
+     */
     data class LevelUp(val level: Int) : GameEvent
 
     /**

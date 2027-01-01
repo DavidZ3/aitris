@@ -50,6 +50,12 @@ class HapticsTest {
         assertNull(hapticFor(GameEvent.Spawned(PieceType.I), sdkInt = 34))
     }
 
+    /** The haptic of the clear is enough for a full clear. */
+    @Test
+    fun aFullClearPlaysNothingOfItsOwn() {
+        assertNull(hapticFor(GameEvent.FullClear, sdkInt = 34))
+    }
+
     private fun lockEvent() = GameEvent.PieceLocked(PieceType.I, listOf(Cell(0, 0)))
 
     private fun linesCleared() = GameEvent.LinesCleared(rows = listOf(0), points = 100, combo = 0, backToBack = false)

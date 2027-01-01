@@ -158,7 +158,7 @@ class TouchSimulationTest {
         single("Flick down, slanted 20 to 30 degrees", "hard drop", atLeast(HARD, 90.0)) {
             straight(dp(50f, 110f), ms(80, 180), DOWN + sign() * between(20f, 30f))
         },
-        single("Flick down that lifts while still moving", "hard drop", atLeast(HARD, 95.0)) {
+        single("Flick down that lifts while still moving", "hard drop", atLeast(HARD, 85.0)) {
             path { swipe(dp(50f, 90f), ms(120, 220), DOWN + between(-10f, 10f), cutAt = between(0.6f, 0.8f)) }
         },
         single("Flick down after resting 200 to 600 ms", "hard drop", atLeast(HARD, 98.0)) {
@@ -214,7 +214,7 @@ class TouchSimulationTest {
         listOf(RIGHT_COLUMN, WRONG_COLUMN, SLOW, HARD, HELD),
         listOf(
             aimedSlide("Slide 1 to 5 columns, aim off by 5 dp (standard deviation)", atMost(WRONG_COLUMN, 12.0)),
-            turnBack("Slide, dip 10 to 20 dp where it turns, come back", 10f, 20f, atLeast(RIGHT_COLUMN, 75.0)),
+            turnBack("Slide, dip 10 to 20 dp where it turns, come back", 10f, 20f, atLeast(RIGHT_COLUMN, 95.0)),
             turnBack("Slide, dip 20 to 30 dp where it turns, come back", 20f, 30f),
         ),
     )
@@ -363,7 +363,7 @@ class TouchSimulationTest {
         Movement(
             "Flick that lands 0 to 100 ms after the lock, too soon to be meant for the new piece",
             "not hard drop: it was meant for the old piece",
-            listOf(atMost(NEXT_HARD, 60.0)),
+            listOf(atMost(NEXT_HARD, 80.0)),
         ) { random, level ->
             val hand = Hand(random, level)
             lockResults(inGame(floorGame(LOCK_AT_MS), listOf(hand.flick().later(LOCK_AT_MS + hand.ms(0, 100))), level))

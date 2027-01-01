@@ -240,8 +240,8 @@ but it is not neutral on High: a very round corner drops in the wrong column in 
 - `GestureControllerTest` covers the thresholds with synthetic touch sequences on the JVM (the
   largest app test file); the modifier is covered on the emulator (`GameGesturesModifierTest`,
   `GestureModifierTest`, `SecondThumbTest`, `LostFingerTest`), and its wiring in `GameGesturesTest`.
-- The generators of the simulated swipes behind the tables are not in the repository, so the tables cannot be run
-  again after a change (#247).
+- The probes behind the tables of this record are not in the repository, so these tables cannot be run again as
+  they stand. `TouchSimulationTest` writes today's figures for the same kinds of movement (#247).
 - The controller needs measured sizes, so the modifier ignores gestures until `cellWidthPx >= 1`
   and the area is at least 10 px wide (#81 fixed a hang on zero width).
 - A gesture ends at a lift, a cancelled touch, when another finger ends it (0023), or when the modifier is

@@ -50,44 +50,6 @@ class GameOverTextTest {
         }
     }
 
-    private fun dailyText(summary: GameOverSummary) =
-        gameOverText(over(GameMode.DAILY, GameOverReason.BLOCK_OUT), summary)
-
-    private fun expectedDaily(note: String?) = GameOverText("Game over", "12345", "Level 4  ·  31 lines", note)
-
-    @Test
-    fun aNewDailyBestOfTodaySaysSo() {
-        val summary = GameOverSummary.Daily(best = 12345, isNewBest = true, isToday = true)
-
-        assertEquals(expectedDaily("New best today!"), dailyText(summary))
-    }
-
-    @Test
-    fun aNewDailyBestOfAnEarlierDaySaysThat() {
-        val summary = GameOverSummary.Daily(best = 12345, isNewBest = true, isToday = false)
-
-        assertEquals(expectedDaily("New best for that day!"), dailyText(summary))
-    }
-
-    @Test
-    fun aDailyScoreBelowTheBestOfTodayShowsTheBest() {
-        val summary = GameOverSummary.Daily(best = 20_000, isNewBest = false, isToday = true)
-
-        assertEquals(expectedDaily("Best today: 20000"), dailyText(summary))
-    }
-
-    @Test
-    fun aDailyScoreBelowTheBestOfAnEarlierDayShowsThat() {
-        val summary = GameOverSummary.Daily(best = 20_000, isNewBest = false, isToday = false)
-
-        assertEquals(expectedDaily("Best that day: 20000"), dailyText(summary))
-    }
-
-    @Test
-    fun aDailyGameHasNoNoteWhileItsBestIsNotKnown() {
-        assertEquals(expectedDaily(null), dailyText(GameOverSummary.None))
-    }
-
     @Test
     fun aReachedGoalShowsTheTimeBeforeTheStoreHasAnswered() {
         val expected = GameOverText("Sprint complete", "1:01.23", "40 lines", null)
@@ -136,10 +98,8 @@ class GameOverTextTest {
         for ((lines, words) in listOf(0 to "0 lines", 1 to "1 line", 2 to "2 lines")) {
             val marathon = over(GameMode.MARATHON, GameOverReason.BLOCK_OUT).copy(lines = lines)
             val sprint = over(GameMode.SPRINT, GameOverReason.BLOCK_OUT).copy(lines = lines)
-            val daily = over(GameMode.DAILY, GameOverReason.BLOCK_OUT).copy(lines = lines)
 
             assertEquals("Level 4  ·  $words", gameOverText(marathon, GameOverSummary.None).detail)
-            assertEquals("Level 4  ·  $words", gameOverText(daily, GameOverSummary.None).detail)
             assertEquals(words, gameOverText(sprint, GameOverSummary.None).result)
             assertEquals(words, gameOverText(reached.copy(lines = lines), GameOverSummary.None).detail)
         }

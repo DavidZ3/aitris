@@ -6,7 +6,7 @@ References: APP.md section 10, #104, #105, #106.
 
 Implementation: the repositories exist and are tested. The high score
 table is written and read (#34, #35), the settings are written and take effect in the game (#187,
-#36), and a paused game is saved and continued (#57). Sprint times (#49), statistics (#53) and daily scores (#160)
+#36), and a paused game is saved and continued (#57). Sprint times (#49) and statistics (#53)
 are written and read through `JsonPreference`.
 
 ## Context

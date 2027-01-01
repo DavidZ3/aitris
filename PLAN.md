@@ -86,7 +86,7 @@ Key design decisions:
 - Scoring: 100 / 300 / 500 / 800 x level for 1-4 lines, plus drop points, combo bonus,
   back-to-back bonus for consecutive 4-line clears.
 - Game over when a new piece cannot spawn.
-- Modes: Marathon (endless), Sprint, Daily challenge and Zen (see Milestones). Pause and auto-pause when the app is backgrounded.
+- Modes: Marathon (endless), Sprint and Zen (see Milestones). Pause and auto-pause when the app is backgrounded.
 
 ## Controls
 
@@ -140,7 +140,7 @@ source of truth for what is left; this table is the summary.
 | M6 | Release | Sideloaded release APK (not debuggable, ADR 0021) from the latest GitHub release (#122, #124, #125, #226, #237). No Play Store release, no private upload key and no R8 (dropped) |
 
 Stretch goals after v1, all built: T-spin detection and scoring (#48), Sprint (#49, 40 lines, timed) and Zen
-(#50) modes, statistics screen (#53), daily challenge (#160). Dropped: replays, controller support (see Dropped below).
+(#50) modes, statistics screen (#53). Dropped: replays, controller support (see Dropped below).
 
 ## Risks and how we handle them
 
@@ -168,9 +168,10 @@ Owner decisions for a personal build. These are not coming back unless the owner
 - #40 Paper (light) theme and theme setting, #43 accessibility pass.
 - #46 signed APKs on GitHub Releases, #56 upload keystore, #47 Play Store release, #96 R8 minified build check. Distribution is the sideloaded APK from the latest GitHub release (#125, shared debug key from #124, #237), since #226 the non-debuggable release build (ADR 0021).
 - #51 replays, #52 keyboard and game controller support, #4 first-run checkpoint.
+- #160 daily challenge, built and then removed on the owner's request (1 January 2027, #256). The `daily_scores` key stays on phones that have it; the app does not read, write or delete it.
 
-The stretch roadmap that was kept, now built: #48 T-spins, #49 Sprint, #50 Zen, #53 lifetime statistics, #160 daily challenge.
+The stretch roadmap that was kept, now built: #48 T-spins, #49 Sprint, #50 Zen, #53 lifetime statistics.
 
-Added by the owner on 27 December 2026, all built: #156 responsive swipes (top priority), #157 slide then drop, #158 swipe sensitivity, #159 resume countdown, #160 daily challenge.
+Added by the owner on 27 December 2026, all built: #156 responsive swipes (top priority), #157 slide then drop, #158 swipe sensitivity, #159 resume countdown.
 
 Target device: a Samsung Galaxy S24+ (about 384 dp wide); development and tests run on the Pixel 8 emulator.

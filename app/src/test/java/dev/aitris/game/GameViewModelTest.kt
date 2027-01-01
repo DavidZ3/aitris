@@ -3,9 +3,6 @@ package dev.aitris.game
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.lifecycle.viewModelScope
 import dev.aitris.MainDispatcherRule
-import dev.aitris.data.DailyResult
-import dev.aitris.data.DailyScore
-import dev.aitris.data.DailyScoreStore
 import dev.aitris.data.GameOverSummary
 import dev.aitris.data.GameRecords
 import dev.aitris.data.HighScore
@@ -129,12 +126,6 @@ class GameViewModelTest {
         override suspend fun record(mode: GameMode, final: GameSnapshot) {
             recorded += mode
         }
-    }
-
-    private fun noDailyScores() = object : DailyScoreStore {
-        override val scores = MutableStateFlow(emptyList<DailyScore>())
-
-        override suspend fun submit(score: DailyScore) = DailyResult(best = score.score, isNewBest = true)
     }
 
     private fun newViewModel(records: GameRecords) =
@@ -615,7 +606,7 @@ class GameViewModelTest {
 
             override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
         }
-        val vm = newViewModel(StoredGameRecords(highScores, emptySavedGames(), sprintTimes, recordingStats(recorded), noDailyScores()))
+        val vm = newViewModel(StoredGameRecords(highScores, emptySavedGames(), sprintTimes, recordingStats(recorded)))
         // Two collectors of the events, as after a recreated screen.
         val first = collectEvents(vm)
         val second = collectEvents(vm)
@@ -849,7 +840,7 @@ class GameViewModelTest {
 
             override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
         }
-        val vm = newViewModel(StoredGameRecords(store, savedGames, sprintTimes, recordingStats(mutableListOf()), noDailyScores()))
+        val vm = newViewModel(StoredGameRecords(store, savedGames, sprintTimes, recordingStats(mutableListOf())))
         vm.playToGameOver()
 
         assertEquals(1, submits)

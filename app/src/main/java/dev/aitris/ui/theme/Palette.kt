@@ -6,7 +6,12 @@ import androidx.compose.ui.graphics.luminance
 import dev.aitris.engine.Block
 import dev.aitris.engine.PieceType
 
-/** Colors used by the game screen. See APP.md section 5. */
+/**
+ * A theme: every color of the app. See APP.md section 5.
+ *
+ * @property button the fill of a button, and the label of a text button, which lies on [background].
+ * @property buttonText the label of a filled button.
+ */
 data class Palette(
     val background: Color,
     val wellBackground: Color,
@@ -15,6 +20,8 @@ data class Palette(
     val text: Color,
     val textMuted: Color,
     val accent: Color,
+    val button: Color,
+    val buttonText: Color,
     val pieces: Map<PieceType, Color>,
     val junk: Color,
 ) {
@@ -56,6 +63,8 @@ val DuskPalette = Palette(
     text = Color(0xFFE8E6F0),
     textMuted = Color(0xFF9A98AC),
     accent = Color(0xFFF2B880),
+    button = Color(0xFFD0BCFF),
+    buttonText = Color(0xFF381E72),
     pieces = mapOf(
         PieceType.I to Color(0xFF00F0F0),
         PieceType.O to Color(0xFFF0F000),

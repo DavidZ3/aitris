@@ -3,10 +3,12 @@ package dev.aitris.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import dev.aitris.engine.GameMode
 import dev.aitris.engine.SavedGame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
@@ -45,6 +47,19 @@ class AppGraph(
         // Unconfined: a collector on the UI dispatcher would keep the records waiting for its next turn.
         withContext(Dispatchers.Unconfined) { storedRecords.afterRecords {} }
         emitAll(savedGames.hasSavedGame)
+    }
+
+    /**
+     * The best score of Marathon, or the best time in milliseconds of a mode with a goal, once the
+     * records made so far have been written. Null when there is none; Zen keeps none.
+     */
+    suspend fun loadBest(mode: GameMode): Long? = storedRecords.afterRecords {
+        when (mode) {
+            GameMode.MARATHON -> highScores.scores.first().firstOrNull()?.score
+            GameMode.SPRINT -> sprintTimes.times.first().firstOrNull()?.elapsedMs
+            GameMode.CHEESE -> cheeseTimes.times.first().firstOrNull()?.elapsedMs
+            GameMode.ZEN -> null
+        }
     }
 
     /** The game to continue, or null. Read after the records made so far have been written. */

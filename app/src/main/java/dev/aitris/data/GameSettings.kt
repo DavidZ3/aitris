@@ -13,4 +13,5 @@ data class GameSettings(
     val ghost: Boolean = true,
     val swipeSensitivity: SwipeSensitivity = SwipeSensitivity.NORMAL,
     val startLevel: Int = START_LEVELS.first,
+    val nextPieces: NextPieces = NextPieces.RIGHT,
 )

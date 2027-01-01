@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
 import dev.aitris.data.SettingsRepository
 import dev.aitris.data.dataStore
 import dev.aitris.input.SwipeSensitivity
@@ -51,6 +52,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val SENSITIVITY_TITLE = "Swipe sensitivity"
+private const val NEXT_PIECES_TITLE = "Next pieces"
 
 /** Test tag of the switch in the row labelled [label]. */
 internal fun switchTag(label: String): String = "switch $label"
@@ -125,8 +127,11 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
                 SwitchRow("Ghost piece", shown.ghost) { on ->
                     change({ copy(ghost = on) }) { setGhost(on) }
                 }
-                SensitivityRow(shown.swipeSensitivity) { level ->
+                ChoiceRow(SENSITIVITY_TITLE, SwipeSensitivity.entries, shown.swipeSensitivity, ::sensitivityLabel) { level ->
                     change({ copy(swipeSensitivity = level) }) { setSwipeSensitivity(level) }
+                }
+                ChoiceRow(NEXT_PIECES_TITLE, NextPieces.entries, shown.nextPieces, ::nextPiecesLabel) { place ->
+                    change({ copy(nextPieces = place) }) { setNextPieces(place) }
                 }
             }
         }
@@ -162,35 +167,35 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
     }
 }
 
-/** A label over one radio button for each [SwipeSensitivity]. Options that do not fit wrap. */
+/** A [title] over one radio button for each of the [options]. Options that do not fit wrap. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SensitivityRow(selected: SwipeSensitivity, onSelect: (SwipeSensitivity) -> Unit) {
+private fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     val palette = LocalPalette.current
     Column(Modifier.fillMaxWidth()) {
-        Text(SENSITIVITY_TITLE, Modifier.padding(top = 8.dp), color = palette.text, fontSize = 16.sp)
+        Text(title, Modifier.padding(top = 8.dp), color = palette.text, fontSize = 16.sp)
         FlowRow(
-            Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = SENSITIVITY_TITLE },
+            Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = title },
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            SwipeSensitivity.entries.forEach { level ->
+            options.forEach { option ->
                 Row(
                     Modifier
-                        .selectable(selected = level == selected, role = Role.RadioButton) { onSelect(level) }
+                        .selectable(selected = option == selected, role = Role.RadioButton) { onSelect(option) }
                         .heightIn(min = 48.dp)
                         .padding(end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
-                        selected = level == selected,
+                        selected = option == selected,
                         onClick = null,
                         colors = RadioButtonDefaults.colors(
                             selectedColor = palette.accent,
                             unselectedColor = palette.textMuted,
                         ),
                     )
-                    Text(sensitivityLabel(level), color = palette.text, fontSize = 16.sp)
+                    Text(label(option), color = palette.text, fontSize = 16.sp)
                 }
             }
         }
@@ -201,4 +206,10 @@ private fun sensitivityLabel(level: SwipeSensitivity): String = when (level) {
     SwipeSensitivity.LOW -> "Low"
     SwipeSensitivity.NORMAL -> "Normal"
     SwipeSensitivity.HIGH -> "High"
+}
+
+private fun nextPiecesLabel(place: NextPieces): String = when (place) {
+    NextPieces.LEFT -> "Left"
+    NextPieces.RIGHT -> "Right"
+    NextPieces.TOP -> "Top"
 }

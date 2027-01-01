@@ -33,16 +33,21 @@ data class FlashRect(val top: Float, val height: Float, val alpha: Float)
 
 /**
  * The rectangles to draw for [flash] when it is [ageMs] old, with [cell] pixels per block. Empty when
- * there is no flash or it has faded out. Rows at `y >= VISIBLE_HEIGHT` are hidden and skipped. Row
- * `y` is drawn at screen row `VISIBLE_HEIGHT - 1 - y`, as in APP.md section 4.
+ * there is no flash or it has faded out. [rows] is how many rows the well shows: rows at `y >= rows` are
+ * hidden and skipped, and row `y` is drawn at screen row `rows - 1 - y`, as in APP.md section 4.
  */
-internal fun flashRows(flash: LineFlash?, ageMs: Float, cell: Float): List<FlashRect> {
+internal fun flashRows(
+    flash: LineFlash?,
+    ageMs: Float,
+    cell: Float,
+    rows: Int = Board.VISIBLE_HEIGHT,
+): List<FlashRect> {
     if (flash == null) return emptyList()
     val alpha = flashAlpha(ageMs)
     if (alpha <= 0f) return emptyList()
     return flash.rows
-        .filter { it < Board.VISIBLE_HEIGHT }
-        .map { y -> FlashRect(top = (Board.VISIBLE_HEIGHT - 1 - y) * cell, height = cell, alpha = alpha) }
+        .filter { it < rows }
+        .map { y -> FlashRect(top = (rows - 1 - y) * cell, height = cell, alpha = alpha) }
 }
 
 /**

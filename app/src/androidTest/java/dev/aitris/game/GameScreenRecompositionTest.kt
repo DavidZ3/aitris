@@ -2,7 +2,6 @@ package dev.aitris.game
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composer
-import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +21,8 @@ import dev.aitris.PLAYFIELD_TAG
 import dev.aitris.RecordingFeedback
 import dev.aitris.advanceFramesUntil
 import dev.aitris.awaitFullScreen
+import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
@@ -37,8 +38,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * How often the game screen recomposes, and that what it shows still follows the game. The frame
- * clock is manual, so the game falls by exactly the frames a test advances.
+ * How often the game screen with the setting Top recomposes, and that what it shows still follows
+ * the game (the side layouts: SideRecompositionTest). The frame clock is manual, so the game falls by
+ * exactly the frames a test advances.
  */
 @OptIn(InternalComposeTracingApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -54,7 +56,12 @@ class GameScreenRecompositionTest {
         composeRule.mainClock.autoAdvance = false
         Composer.setTracer(runs)
         composeRule.setContent {
-            GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = { RecordingFeedback() })
+            GameScreen(
+                onQuit = {},
+                viewModel = viewModel,
+                settings = GameSettings(nextPieces = NextPieces.TOP),
+                createFeedback = { RecordingFeedback() },
+            )
         }
         // The bars hide after the window has focus, which resizes the screen.
         composeRule.awaitFullScreen(composeRule.activity)
@@ -246,38 +253,6 @@ class GameScreenRecompositionTest {
     }
 
     private fun state(): GameSnapshot = composeRule.runOnUiThread { viewModel.state.value }
-
-    /**
-     * Counts how often the body of a composable runs. The Compose compiler reports every run that
-     * is not skipped, with the name of the function and its place in the source.
-     */
-    private class RunCounter : CompositionTracer {
-        private val counts = mutableMapOf<String, Int>()
-
-        @Synchronized
-        override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
-            val name = info.substringBefore(" (")
-            counts[name] = (counts[name] ?: 0) + 1
-        }
-
-        override fun traceEventEnd() = Unit
-
-        override fun isTraceInProgress(): Boolean = true
-
-        @Synchronized
-        fun of(name: String): Int = counts[name] ?: 0
-
-        @Synchronized
-        fun clear() = counts.clear()
-    }
-
-    private object NoTracer : CompositionTracer {
-        override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) = Unit
-
-        override fun traceEventEnd() = Unit
-
-        override fun isTraceInProgress(): Boolean = false
-    }
 
     private companion object {
         const val SCREEN = "dev.aitris.game.GameScreen"

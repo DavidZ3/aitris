@@ -21,7 +21,7 @@ keep the project's old name, because the installed app and the player's data han
 |---|---|
 | `dev.aitris` | `MainActivity` |
 | `dev.aitris.ui` | `TimeText.kt` (`timeText`, section 6) |
-| `dev.aitris.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
+| `dev.aitris.ui.theme` | `Theme.kt` (`AiTrisTheme`, `LocalPalette`), `Palette.kt` (all colors, section 5) |
 | `dev.aitris.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
 | `dev.aitris.input` | `GestureController` and `FingerGestures` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.aitris.feedback` | `Haptics`, `SoundEffects`, `Music` |
@@ -217,11 +217,17 @@ O yellow, T purple, S green, Z red, J blue, L orange. The rest of the look is ou
 data class Palette(
     val background: Color, val wellBackground: Color, val gridLine: Color, val wellBorder: Color,
     val text: Color, val textMuted: Color, val accent: Color,
+    val button: Color, val buttonText: Color,
     val pieces: Map<PieceType, Color>,
 )
 ```
 
 `Palette.kt` defines `val DuskPalette` (dark, the only palette; there is no light theme).
+
+`AiTrisTheme(palette = DuskPalette)` (`Theme.kt`) gives the palette to the whole app (ADR 0025). A screen reads it from
+`LocalPalette.current`; everything in `game` takes it as a parameter, and `GameScreen` passes it on. `button` is the
+fill of a button and the label of a text button, `buttonText` the label of a filled one. A disabled button takes its colors from
+`text` and `textMuted`. `PaletteLimitsTest` holds what every palette must fulfil.
 
 | Key | Dusk |
 |---|---|
@@ -232,6 +238,8 @@ data class Palette(
 | text | #E8E6F0 |
 | textMuted | #9A98AC |
 | accent | #F2B880 |
+| button | #D0BCFF |
+| buttonText | #381E72 |
 | I | #00F0F0 |
 | O | #F0F000 |
 | T | #A000F0 |

@@ -24,7 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.aitris.data.LifetimeStats
 import dev.aitris.data.StatsStore
 import dev.aitris.data.piecesPerSecond
-import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.theme.LocalPalette
 import java.util.Locale
 
 /** Test tag of each row of the statistics. */
@@ -50,17 +50,18 @@ internal fun piecesPerSecondText(value: Double?): String =
  */
 @Composable
 fun StatsScreen(onBack: () -> Unit, store: StatsStore) {
+    val palette = LocalPalette.current
     val stats by store.stats.collectAsStateWithLifecycle(initialValue = null as LifetimeStats?)
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(DuskPalette.background)
+            .background(palette.background)
             .safeDrawingPadding()
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Statistics", color = DuskPalette.text, fontSize = 28.sp)
+        Text("Statistics", color = palette.text, fontSize = 28.sp)
         Column(
             Modifier
                 .weight(1f)
@@ -92,6 +93,7 @@ private fun StatRows(stats: LifetimeStats) {
 /** One number, read out together with its label. A long label wraps beside the value. */
 @Composable
 private fun StatRow(label: String, value: String) {
+    val palette = LocalPalette.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -101,7 +103,7 @@ private fun StatRow(label: String, value: String) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), color = DuskPalette.textMuted, fontSize = 14.sp)
-        Text(value, color = DuskPalette.text, fontSize = 14.sp)
+        Text(label, Modifier.weight(1f), color = palette.textMuted, fontSize = 14.sp)
+        Text(value, color = palette.text, fontSize = 14.sp)
     }
 }

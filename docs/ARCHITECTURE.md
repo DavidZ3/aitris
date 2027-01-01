@@ -95,7 +95,7 @@ Sources under `app/src/main/java/dev/aitris/`.
 | `dev.aitris.ui.stats` | `StatsScreen.kt` | The lifetime totals |
 | `dev.aitris.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece and swipe sensitivity, saved at once |
 | `dev.aitris.ui` | `TimeText.kt`, `LinesText.kt` | Times and line counts as text, for the HUD, the result and the tables |
-| `dev.aitris.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors, and the ghost colors worked out from them once |
+| `dev.aitris.ui.theme` | `Theme.kt`, `Palette.kt` | The palette: every color of the app, and the ghost colors worked out from them once. `AiTrisTheme` hands it to the screens (`LocalPalette`) and to the Material buttons (ADR 0025) |
 | `dev.aitris.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; leaves out drops meant for a piece that has locked (section 3.1); mode and seed of the next game |
 | | `GameScreen.kt`, `TopBar.kt`, `Hud.kt`, `HideSystemBars.kt` | Layout and wiring of the one game screen, full screen during play |
 | | `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt` | Drawing |
@@ -123,7 +123,7 @@ Sources under `app/src/main/java/dev/aitris/`.
    - `nav` sits above `game` and the `ui.*` screens, and passes them callbacks and stores; no screen sees the
      `NavController` or the `AppGraph`.
    - The `ui.*` screens do not depend on each other or on `game`.
-   - `ui.theme` depends only on Compose graphics, Material 3 (`Theme.kt` only) and `engine.PieceType`.
+   - `ui.theme` depends only on Compose graphics, `engine.PieceType` and, in `Theme.kt`, the Compose runtime and Material 3.
 4. New libraries only from `gradle/libs.versions.toml`, and only when an issue authorizes them
    (AGENTS.md 3.6).
 
@@ -473,7 +473,7 @@ something speaks against them.
 | A stored result | A store interface, a repository over `JsonPreference`, `AppGraph`, `StoredGameRecords`, one test that pins the JSON | The constructor of `StoredGameRecords` |
 | A setting | `GameSettings`, `SettingsRepository`, `SettingsScreen`, and its user: `DeviceFeedback.apply` or `GameScreen` | Nothing. `SettingsWiringTest` is where the wiring is checked |
 | A sound or haptic | `soundFor` or `hapticFor`, the rank in `EffectPicker`, `soundLengthMs` | `EffectPicker.pick` for a new event |
-| A theme | A `Palette` in `ui/theme`. The first time also a `theme` setting (row "A setting"), read in `MainActivity` while the start screen stays. Needs the two steps of #259, which are not built yet: until then the screens and the buttons do not follow the palette | Every colour that is missing. That it can be played is for the palette test; dark themes only |
+| A theme | A `Palette` in `ui/theme`. The first time also a `theme` setting (row "A setting"), read in `MainActivity` while the start screen stays. Needs step 2 of #259 first: until then the menu, the mode picker and the scores stay in Dusk | Every colour that is missing. That it can be played is for the palette test; dark themes only |
 | A sound set | Eight files and a `SoundSet` in `feedback`. The first time also `soundFor`, `soundLengthMs` and the loading in `SoundEffects`, and a `sound_set` setting. No screen but Settings | Every effect that is missing. The test of the lengths has to run over the new set |
 | A music track | A file converted as in ASSETS.md, its row there, an entry of `MusicTrack`. The first time also the track in `Music` and `DeviceFeedback.apply`, and a `music_track` setting (#119). No screen but Settings | The file of a new entry |
 | State in the engine | ENGINE.md section 15, "State checklist" | Nothing; `SaveRestoreTest` finds most omissions |
@@ -498,8 +498,8 @@ Design positions:
 - **A new rule for touches** goes into the layer whose question it answers, and its ADR names that layer. If it needs the
   answers of two layers, that is the sign to look at the shape again.
 - **The look and the sound come from data, and each screen asks one place** (ADR 0025): the colours from the palette of the
-  theme, everything heard from `GameFeedback`. A theme, a sound set and a track are three separate choices. Once
-  step 1 of #259 is merged, new screens read `LocalPalette.current`. From the end of step 2 nothing outside `ui/theme` names
+  theme, everything heard from `GameFeedback`. A theme, a sound set and a track are three separate choices. New screens
+  read `LocalPalette.current`. From the end of step 2 nothing outside `ui/theme` names
   `DuskPalette` or a literal colour, and a test checks it.
 - **Modes stay conditions, not classes** (ADR 0017), until one changes gravity, the randomizer or scoring.
 - **`GameScreen` stays one composable.** Splitting it would move the order of its effects into the
@@ -515,7 +515,6 @@ attention pauses the game).
 | Spec says | Code at `a81ed2c` | Status |
 |---|---|---|
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
-| APP.md 5 lists the colours of the app, and no buttons | The buttons and "Back" have Material's default lilac (`darkColorScheme()` in `Theme.kt`), which nobody chose | Spec gap: #259 makes them two fields of `Palette` with the same values (ADR 0025) |
 | APP.md 1 lists what each package contains | 13 files are missing there: `DropGuard`, `TopBar`, `HideSystemBars`, `LineFlash`, `ResumeCountdown` (`game`); `GameFeedback`, `SoundPlayer`, `EffectPicker` (`feedback`); `DailyScore`, `DailyScoreRepository` (`data`); `GameRouteViewModel`, `ResumedOnly` (`nav`); `LinesText` (`ui`). Section 2.2 above is complete | Gap in the list only |
 
 ## Review log

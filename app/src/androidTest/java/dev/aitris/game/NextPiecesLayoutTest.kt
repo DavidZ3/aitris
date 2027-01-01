@@ -40,6 +40,7 @@ import dev.aitris.engine.PieceType
 import dev.aitris.engine.Rotation
 import dev.aitris.ui.theme.DuskPalette
 import kotlin.math.abs
+import kotlin.math.min
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -182,7 +183,9 @@ class NextPiecesLayoutTest {
                 assertTrue(message, !well.overlaps(column))
                 assertEquals(message, 48f, column.width, 1f)
                 assertTrue("the five pieces need 228 dp: $message", column.height >= 228f)
-                assertTrue(message, well.width >= boxWidth.value - 16f - 48f - 1f)
+                // All the width the column leaves, unless the height of the screen is the limit.
+                val widest = min(boxWidth.value - 16f - 48f, 345f)
+                assertEquals(message, widest, well.width, 1f)
             }
         }
     }
@@ -261,6 +264,9 @@ class NextPiecesLayoutTest {
             val well = rect(PLAYFIELD_TAG)
             assertEquals("$at across", well.center.x, countdown.center.x, 1f)
             assertEquals("$at down", well.center.y, countdown.center.y, 1f)
+
+            // Let it end, so that the next round has a game to pause.
+            composeRule.mainClock.advanceTimeBy(COUNTDOWN_MS)
         }
     }
 
@@ -303,6 +309,7 @@ class NextPiecesLayoutTest {
     private companion object {
         const val SCREEN_TAG = "screen"
         const val SETTLE_MS = 300L
+        const val COUNTDOWN_MS = 2_000L
         val HEIGHT = 774.dp
 
         /** The parts of the column from its top, in dp. */

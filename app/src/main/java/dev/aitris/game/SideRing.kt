@@ -2,10 +2,8 @@ package dev.aitris.game
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,8 +13,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import dev.aitris.engine.GameMode
 import dev.aitris.ui.theme.Palette
 
@@ -68,18 +64,8 @@ internal fun ProgressRing(state: RingState, palette: Palette, scale: SideScale) 
                 style = Stroke(stroke),
             )
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            SmallLabel(state.label, palette, scale)
-            Text(
-                state.value.toString(),
-                color = palette.text,
-                fontSize = scale.sp(22f),
-                lineHeight = scale.sp(26f),
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-            )
+        LabelOverNumber(state.label, 22f, RING_LABEL_GAP, palette, scale) {
+            SideNumberText(state.value.toString(), 22f, palette, scale)
         }
     }
 }

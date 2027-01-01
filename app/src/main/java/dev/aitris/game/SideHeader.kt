@@ -3,14 +3,12 @@ package dev.aitris.game
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -24,13 +22,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.ui.hudTimeText
 import dev.aitris.ui.theme.Palette
+
+internal const val MAIN_NUMBER_TAG = "mainNumber"
+private const val MAIN_SIZE = 36f
 
 /** The numbers of the side layout but for the running time: two equal values show the same. */
 internal data class SideScore(val score: Long, val level: Int, val lines: Int, val linesLeft: Int?) {
@@ -71,14 +70,28 @@ internal fun SideHeader(
 }
 
 @Composable
-private fun MainNumber(score: State<SideScore>, palette: Palette, scale: SideScale, elapsedMs: () -> Long) {
+private fun MainNumber(
+    score: State<SideScore>,
+    palette: Palette,
+    scale: SideScale,
+    elapsedMs: () -> Long,
+    modifier: Modifier = Modifier,
+) {
     val current = score.value
-    Column {
-        SmallLabel(if (current.timed) "TIME" else "SCORE", palette, scale, design = 11f)
+    LabelOverNumber(
+        if (current.timed) "TIME" else "SCORE",
+        MAIN_SIZE,
+        HEADER_LABEL_GAP,
+        palette,
+        scale,
+        modifier.testTag(MAIN_NUMBER_TAG),
+        alignment = Alignment.Start,
+        labelSize = 11f,
+    ) {
         if (current.timed) {
             RunningTime(elapsedMs, palette, scale, Modifier.graphicsLayer().testTag(HUD_TIME_TAG))
         } else {
-            LargeNumber(current.score.toString(), palette, scale, Modifier.graphicsLayer())
+            SideNumberText(current.score.toString(), MAIN_SIZE, palette, scale, Modifier.graphicsLayer())
         }
     }
 }
@@ -88,22 +101,7 @@ private fun MainNumber(score: State<SideScore>, palette: Palette, scale: SideSca
 private fun RunningTime(elapsedMs: () -> Long, palette: Palette, scale: SideScale, modifier: Modifier) {
     val latest by rememberUpdatedState(elapsedMs)
     val text by remember { derivedStateOf { hudTimeText(latest()) } }
-    LargeNumber(text, palette, scale, modifier)
-}
-
-@Composable
-private fun LargeNumber(value: String, palette: Palette, scale: SideScale, modifier: Modifier) {
-    Text(
-        value,
-        modifier = modifier,
-        color = palette.text,
-        fontSize = scale.sp(36f),
-        lineHeight = scale.sp(HEADER_CONTENT - 14f),
-        fontWeight = FontWeight.Medium,
-        maxLines = 1,
-        softWrap = false,
-        style = TextStyle(fontFeatureSettings = "tnum"),
-    )
+    SideNumberText(text, MAIN_SIZE, palette, scale, modifier)
 }
 
 /** The pause button. It is never lower than a touch target, also where the design is scaled down. */

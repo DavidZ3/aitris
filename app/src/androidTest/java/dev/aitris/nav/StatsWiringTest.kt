@@ -18,6 +18,7 @@ import dev.aitris.RecordingFeedback
 import dev.aitris.awaitFullScreen
 import dev.aitris.awaitSystemBars
 import dev.aitris.chooseMode
+import dev.aitris.closeAppStore
 import dev.aitris.data.AppGraph
 import dev.aitris.data.LifetimeStats
 import dev.aitris.engine.GameSnapshot
@@ -31,7 +32,6 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -77,7 +77,7 @@ class StatsWiringTest {
 
     @After
     fun closeStore() {
-        runBlocking { withTimeout(TIMEOUT_MS) { job.cancelAndJoin() } }
+        composeRule.closeAppStore(graph, job)
         file.delete()
     }
 

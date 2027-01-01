@@ -133,9 +133,9 @@ even before the next frame.
 
 `configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
 replaced. With `initialGame` it is not called until `restart()`. The game routes pass
-`newGameConfig(mode, previous)`: the mode of the game being replaced, or `mode` for the first one, and
-a new seed. So "Restart" and "Play again" keep
-the mode, also after "Continue".
+`newGameConfig(mode, previous, startLevel)`: the mode and start level of the game being replaced, or
+`mode` and the chosen level for the first one (section 11), and a new seed. So "Restart" and "Play
+again" keep the mode and the start level, also after "Continue".
 
 `pause()` calls `records.onPaused(game.save())` only when the game was PLAYING, so ON_PAUSE followed
 by ON_STOP saves once. `restart()` always calls `records.onAbandoned()`, before the new game starts.

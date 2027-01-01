@@ -615,10 +615,31 @@ class ModesTest {
         raiseLevel(times = 1, from = 19)
 
         await("the stored level") { storedLevel() == 20 }
-        recreate(processDies = true)
+        // A new start of the app: nothing is left but what is stored.
+        recreate(processDies = true, forgetState = true)
         awaitRoute(Routes.MENU)
         openPicker()
         awaitLevel(20)
+    }
+
+    /** A mode tapped while the host still waits for the level starts with the stored one. */
+    @Test
+    fun aModeTappedBeforeTheLevelIsLoadedStartsAtTheStoredOne() {
+        createStore()
+        seedLevel(12)
+        // Holds back the reads that begin now, the host's among them, and no later one.
+        val hostRead = CompletableDeferred<Unit>()
+        store.readGate = hostRead
+        showApp()
+        openPicker()
+        store.readGate = CompletableDeferred(Unit)
+
+        composeRule.onNodeWithText("Zen").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+
+        assertEquals(12, snapshot(Routes.GAME).level)
+        hostRead.complete(Unit)
     }
 
     /** The game does not wait for the write: it starts with the level the picker shows. */
@@ -786,12 +807,13 @@ class ModesTest {
 
     /**
      * Saves the screen's state, takes the screen down and builds it again, as a recreated activity
-     * does. When [processDies], the ViewModels are lost too.
+     * does. When [processDies], the ViewModels are lost too; when [forgetState], the saved state, as
+     * when the app is started anew.
      */
-    private fun recreate(processDies: Boolean) {
+    private fun recreate(processDies: Boolean, forgetState: Boolean = false) {
         composeRule.runOnUiThread {
             val values = savedState.performSave()
-            savedState = SaveableStateRegistry(values) { true }
+            savedState = SaveableStateRegistry(values.takeUnless { forgetState }) { true }
             if (processDies) models = Models()
             shown = false
         }

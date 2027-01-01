@@ -83,7 +83,7 @@ class SideRecompositionTest {
 
         assertTrue("the score did not rise", state().score > before.score)
         assertTrue("the header did not follow", runs.of(MAIN_NUMBER) > 1)
-        for (name in listOf(SCREEN, LAYOUT, HOLD, NEXT, NUMBERS)) assertRanAtMost(name, 0)
+        for (name in listOf(SCREEN, LAYOUT, HOLD, NEXT, NUMBERS, RING)) assertRanAtMost(name, 0)
     }
 
     @Test
@@ -151,11 +151,12 @@ class SideRecompositionTest {
         const val SCREEN = "dev.aitris.game.GameScreen"
         const val LAYOUT = "dev.aitris.game.SideLayout"
         const val MAIN_NUMBER = "dev.aitris.game.MainNumber"
-        const val NUMBERS = "dev.aitris.game.SideNumbers"
-        const val HOLD = "dev.aitris.game.HoldBox"
+        const val NUMBERS = "dev.aitris.game.SideNumberPanel"
+        const val RING = "dev.aitris.game.ProgressRing"
+        const val HOLD = "dev.aitris.game.HoldPanel"
         const val NEXT = "dev.aitris.game.NextColumn"
         const val TIME = "dev.aitris.game.RunningTime"
-        val PARTS = listOf(SCREEN, LAYOUT, MAIN_NUMBER, NUMBERS, HOLD, NEXT)
+        val PARTS = listOf(SCREEN, LAYOUT, MAIN_NUMBER, NUMBERS, RING, HOLD, NEXT)
 
         /** [FRAMES] frames are about a second: at most ten new tenths, and one for the boundary. */
         val TIME_RUNS = 5..11

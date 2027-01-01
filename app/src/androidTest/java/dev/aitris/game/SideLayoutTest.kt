@@ -13,8 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +32,8 @@ import dev.aitris.data.NextPieces
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameStatus
+import dev.aitris.ui.theme.DuskPalette
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -96,14 +101,62 @@ class SideLayoutTest {
     fun onTheOwnersPhoneTheBoardAndColumnHaveTheDesignsSizes() {
         show()
 
-        assertEquals(282f, bounds(PLAYFIELD).width, TOLERANCE)
-        assertEquals(564f, bounds(PLAYFIELD).height, TOLERANCE)
-        for (tag in COLUMN) assertEquals(tag, 79f, bounds(tag).width, TOLERANCE)
-        assertEquals(376f, bounds(HOLD).right, TOLERANCE)
-        // Header, then board and column level with each other.
-        assertEquals(bounds(TOP).bottom + 9f, bounds(PLAYFIELD).top, TOLERANCE)
-        assertEquals(bounds(TOP).bottom + 8f, bounds(HOLD).top, TOLERANCE)
-        assertEquals(bounds(PLAYFIELD).bottom, bounds(SIDE_NUMBERS_TAG).bottom, 2f)
+        assertEquals(300f, bounds(PLAYFIELD).width, TOLERANCE)
+        assertEquals(660f, bounds(PLAYFIELD).height, TOLERANCE)
+        for (tag in listOf(HOLD, NEXT_COLUMN_TAG, SIDE_NUMBERS_TAG)) assertEquals(tag, 60f, bounds(tag).width, TOLERANCE)
+        assertEquals(377f, bounds(HOLD).right, TOLERANCE)
+        // The header band ends 104 dp down; board and column start 8 dp under it and end together.
+        assertEquals(104f, bounds(TOP).bottom, TOLERANCE)
+        assertEquals(112f, bounds(PLAYFIELD).top, TOLERANCE)
+        assertEquals(111f, bounds(HOLD).top, TOLERANCE)
+        assertEquals(bounds(PLAYFIELD).bottom + 1f, bounds(SIDE_NUMBERS_TAG).bottom, TOLERANCE)
+    }
+
+    @Test
+    fun theTwoRowsAboveAreLeftOutWhereTheyDoNotFit() {
+        show()
+        size = DpSize(384.dp, 774.dp)
+        advance()
+
+        assertEquals(600f, bounds(PLAYFIELD).height, TOLERANCE)
+        assertEquals(bounds(PLAYFIELD).bottom + 1f, bounds(SIDE_NUMBERS_TAG).bottom, TOLERANCE)
+    }
+
+    /** The label stands as far over its digits for the large number as for the small one. */
+    @Test
+    fun theHeadersLabelsStandEquallyFarOverTheirNumbers() {
+        viewModel = GameViewModel(configFactory = { GameConfig(seed = 7L) }, loadBest = { 24_310L })
+        show()
+        for (side in listOf(NextPieces.RIGHT, NextPieces.LEFT)) {
+            place = side
+            advance()
+
+            val score = inkRows(MAIN_NUMBER_TAG)
+            val best = inkRows(BEST_TAG)
+
+            assertEquals("$side score", 2, score.size)
+            assertEquals("$side best", 2, best.size)
+            val gap = { rows: List<IntRange> -> (rows[1].first - rows[0].last - 1) / DENSITY }
+            assertEquals("$side gaps", gap(score), gap(best), 1f)
+            assertEquals("$side gap", 9f, gap(score), 1.2f)
+            // Both numbers stand on one line.
+            val bottom = { tag: String, rows: List<IntRange> -> bounds(tag).top * DENSITY + rows[1].last }
+            assertEquals("$side baseline", bottom(MAIN_NUMBER_TAG, score), bottom(BEST_TAG, best), DENSITY)
+        }
+    }
+
+    /** The runs of pixel rows of the node [tag] that hold anything but its background, from the top. */
+    private fun inkRows(tag: String): List<IntRange> {
+        val image = composeRule.onNodeWithTag(tag, useUnmergedTree = true).captureToImage().toPixelMap()
+        val inked = (0 until image.height).filter { y ->
+            (0 until image.width).any { x -> abs(image[x, y].luminance() - DuskPalette.band.luminance()) > INK }
+        }
+        val runs = mutableListOf<IntRange>()
+        for (y in inked) {
+            val last = runs.lastOrNull()
+            if (last != null && last.last == y - 1) runs[runs.lastIndex] = last.first..y else runs += y..y
+        }
+        return runs
     }
 
     @Test
@@ -156,10 +209,11 @@ class SideLayoutTest {
                         }
                     }
                     val board = all.getValue(PLAYFIELD)
-                    assertEquals(name, 2 * board.width, board.height, TOLERANCE * 2)
-                    // 282 of 384 dp, unless the height sets the size.
-                    val share = minOf(screen.width.value / 384f, screen.height.value / 666f)
-                    assertEquals(name, 282f * share, board.width, TOLERANCE * 2)
+                    val inPixels = screen.width.value / 384f
+                    assertTrue("$name: board $board", board.width <= 300f * inPixels + TOLERANCE)
+                    assertTrue("$name: board $board", board.width >= 250f - TOLERANCE)
+                    val rows = board.height / board.width * 10
+                    assertTrue("$name: $rows rows", abs(rows - 20) < 0.1f || abs(rows - 22) < 0.1f)
                     val pause = all.getValue(PAUSE)
                     assertTrue("$name: pause $pause", pause.width >= 48f && pause.height >= 48f)
                 }
@@ -235,11 +289,12 @@ class SideLayoutTest {
         const val DENSITY = 2.5f
         const val SETTLE_MS = 500L
         const val TOLERANCE = 0.8f
-        val OWNER = DpSize(384.dp, 774.dp)
+        val OWNER = DpSize(384.dp, 832.dp)
         const val TOP = "topBar"
         const val PAUSE = "pauseButton"
         const val HOLD = "holdPreview"
         const val PLAYFIELD = "playfield"
+        const val INK = 0.03f
         val COLUMN = listOf(HOLD, NEXT_COLUMN_TAG, SIDE_NUMBERS_TAG)
         val PARTS = COLUMN + listOf(TOP, PAUSE, PLAYFIELD)
     }

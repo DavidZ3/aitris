@@ -87,7 +87,7 @@ class NextPiecesTest {
     @Test
     fun fivePiecesAreDrawnFromTheTopDownInTheOrderGiven() {
         val next = listOf(PieceType.Z, PieceType.I, PieceType.T, PieceType.O, PieceType.J, PieceType.S, PieceType.L)
-        composeRule.setContent { NextColumn(next, DuskPalette, Modifier.width(79.dp)) }
+        composeRule.setContent { NextColumn(next, DuskPalette, Modifier.width(60.dp)) }
 
         val image = composeRule.onNodeWithTag(NEXT_COLUMN_TAG).captureToImage().toPixelMap()
         val fromTheTop = mutableListOf<PieceType>()

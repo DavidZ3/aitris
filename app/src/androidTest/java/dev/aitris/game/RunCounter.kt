@@ -24,6 +24,10 @@ internal class RunCounter : CompositionTracer {
     @Synchronized
     fun of(name: String): Int = counts[name] ?: 0
 
+    /** Every composable of the app that has run, with how often. */
+    @Synchronized
+    fun ofTheApp(): Map<String, Int> = counts.filterKeys { it.startsWith("dev.aitris.") }
+
     @Synchronized
     fun clear() = counts.clear()
 }

@@ -63,7 +63,7 @@ class NextColumnRedrawTest {
                     },
                     flashAgeMs = { 0f },
                 )
-                NextColumn(next, DuskPalette, Modifier.width(79.dp))
+                NextColumn(next, DuskPalette, Modifier.width(60.dp))
             }
         }
         composeRule.runOnUiThread {

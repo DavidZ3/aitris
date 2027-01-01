@@ -13,7 +13,4 @@ enum class GameMode {
 
     /** Clear [GameConfig.cheeseGoal] junk rows, which come in from below; the level never rises. */
     CHEESE,
-
-    /** The daily challenge: the rules of [MARATHON]; the app seeds it with the day. */
-    DAILY,
 }

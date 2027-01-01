@@ -26,6 +26,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -43,6 +45,7 @@ import dev.aitris.data.AppGraph
 import dev.aitris.data.SavedGameRepository
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
+import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.engine.GameStatus
 import dev.aitris.engine.Input
@@ -89,11 +92,24 @@ private const val IN_TRANSITION_MS = 100L
 /** One step of an 8 bit color channel, and a little for rounding. */
 private const val COLOR_TOLERANCE = 1.5f / 255f
 
-/** The title and five buttons cover far more than this, also without what the picker draws over them. */
+/** The title and four buttons cover far more than this, also without what the picker draws over them. */
 private const val MIN_CHECKED_PIXELS = 100_000
 
 /** More than enough hard drops to stack the spawn columns to the top. */
 private const val HARD_DROPS = 60
+
+/** A paused daily game, byte for byte as the version before #256 wrote it. */
+private val OLD_DAILY_GAME = """{"config":{"seed":20819,"startLevel":1,"dasMs":170,"arrMs":50,""" +
+    """"lockDelayMs":500,"maxLockResets":15,"softDropFactor":20,"previewSize":5,"mode":"DAILY"},""" +
+    """"boardText":"""" + """..........\n""".repeat(37) + """...IIII...\n...J......\n...JJJ....",""" +
+    """"active":{"type":"L","rotation":"SPAWN","x":3,"y":17},"hold":"O","holdAvailable":true,""" +
+    """"preview":["Z","T","S","S","J"],"bagRemaining":["I","T","L","Z","O"],"rngState":7681369315911541327,""" +
+    """"score":70,"lines":0,"level":1,"combo":-1,"backToBack":false,"elapsedMs":248,""" +
+    """"gravityAccumulator":216.0,"lowestY":17,"lockTimerMs":0,"lockResets":0,"stats":{"pieces":2}}"""
+
+/** The daily scores as the version before #256 wrote them. */
+private const val OLD_DAILY_SCORES =
+    """[{"epochDay":20819,"score":12345,"lines":31,"level":4},{"epochDay":20818,"score":900,"lines":9,"level":1}]"""
 
 /**
  * The mode picker and the modes through the navigation host, with a DataStore in a temporary file,
@@ -276,8 +292,7 @@ class ModesTest {
     }
 
     /**
-     * The place of "Continue" is kept (APP.md section 11), also while the picker covers the menu, and
-     * the line under "Daily challenge" says nothing until the store has answered.
+     * The place of "Continue" is kept (APP.md section 11), also while the picker covers the menu.
      */
     @Test
     fun nothingMovesWhenContinueArrivesUnderThePicker() {
@@ -287,17 +302,15 @@ class ModesTest {
         showApp()
         val menu = boundsOf("AiTris", "Play", "High scores", "Settings")
         openPicker()
-        val picker = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Zen", "Back")
+        val picker = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")
         assertEquals("Continue before the store has answered", 0, count("Continue"))
-        assertEquals("a daily line before the store has answered", 0, count("Not played yet"))
 
         store.readGate.complete(Unit)
         awaitContinue()
-        await("the daily line") { count("Not played yet") == 1 }
         composeRule.waitForIdle()
 
         assertEquals("the menu moved", menu, boundsOf("AiTris", "Play", "High scores", "Settings"))
-        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Zen", "Back"))
+        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back"))
         composeRule.onNodeWithText("Back").performClick()
         await("the picker closed") { pickers() == 0 }
         assertEquals("the menu moved", menu, boundsOf("AiTris", "Play", "High scores", "Settings"))
@@ -315,7 +328,7 @@ class ModesTest {
         val menu = boundsOf("AiTris", "Continue", "Play", "High scores", "Settings")
         openPicker()
         passTime()
-        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Not played yet", "Zen", "Back")
+        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")
 
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
 
@@ -339,6 +352,37 @@ class ModesTest {
         }
         assertTrue("too little of the menu's place was checked: $checked", checked > MIN_CHECKED_PIXELS)
         assertEquals("pixels of the menu that show, of $checked", 0, showing)
+    }
+
+    /** An update finds a paused daily game: the app starts without "Continue", and plays and saves as ever (#256). */
+    @Test
+    fun aSavedGameOfTheRemovedModeIsNotOfferedAndANewGameIsSavedOverIt() {
+        createStore()
+        val savedKey = stringPreferencesKey("saved_game")
+        val scoresKey = stringPreferencesKey("daily_scores")
+        runBlocking {
+            withTimeout(TIMEOUT_MS) {
+                store.edit {
+                    it[savedKey] = OLD_DAILY_GAME
+                    it[scoresKey] = OLD_DAILY_SCORES
+                }
+            }
+        }
+        showApp()
+        openPicker()
+        passTime()
+        assertEquals("Continue for a game that cannot be read", 0, count("Continue"))
+
+        composeRule.onNodeWithText("Marathon").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+        pause()
+        quitToMenu()
+
+        continueFromMenu()
+        assertEquals(GameMode.MARATHON, snapshot(Routes.GAME_CONTINUE).mode)
+        val scores = runBlocking { withTimeout(TIMEOUT_MS) { store.data.first()[scoresKey] } }
+        assertEquals(OLD_DAILY_SCORES, scores)
     }
 
     @Test

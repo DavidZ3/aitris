@@ -1,6 +1,6 @@
 # 0019. The seed of the daily challenge is the local day, and the game keeps it
 
-Status: Accepted
+Status: Superseded: the mode was removed (#256)
 
 References: ENGINE.md sections 7 and 17, APP.md sections 10 and 11, #160.
 

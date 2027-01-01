@@ -801,7 +801,7 @@ In `lockActive()`, `TSpinDetector.detect` runs with the board before the lock. A
 File: `GameMode.kt`. `GameConfig.mode` picks the rules of a game.
 
 ```kotlin
-enum class GameMode { MARATHON, SPRINT, ZEN, CHEESE, DAILY }
+enum class GameMode { MARATHON, SPRINT, ZEN, CHEESE }
 ```
 
 - **MARATHON** (default): the rules of sections 1 to 16. `sprintGoal` is ignored.
@@ -840,10 +840,6 @@ enum class GameMode { MARATHON, SPRINT, ZEN, CHEESE, DAILY }
 
 - **CHEESE**: clear `config.cheeseGoal` junk rows (default 100), which come in from below. `GameConfig` throws
   `IllegalArgumentException` for a `cheeseGoal` below 1, in every mode. Section 17.1 has the rules.
-
-- **DAILY**: the daily challenge. Exactly the rules of MARATHON: the level rises and a top-out ends
-  the game. The engine does not know the day; the app passes it as `config.seed` (APP.md section 11),
-  so all games of one day get the same piece order.
 
 ### 17.1 CHEESE
 

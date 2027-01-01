@@ -23,7 +23,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.aitris.data.AppGraph
-import dev.aitris.data.DailyScore
 import dev.aitris.data.GameRecords
 import dev.aitris.data.GameSettings
 import dev.aitris.data.appGraph
@@ -35,7 +34,6 @@ import dev.aitris.game.GameScreen
 import dev.aitris.game.GameViewModel
 import dev.aitris.game.newGameConfig
 import dev.aitris.ui.menu.MenuScreen
-import dev.aitris.ui.menu.dailyBestText
 import dev.aitris.ui.scores.ScoresScreen
 import dev.aitris.ui.settings.SettingsScreen
 import dev.aitris.ui.stats.StatsScreen
@@ -64,8 +62,6 @@ fun AiTrisNavHost(
         composable(Routes.MENU) { entry ->
             val hasSavedGame by graph.hasSavedGame.collectAsStateWithLifecycle(initialValue = false)
             val current by navController.currentBackStackEntryAsState()
-            val dailyScores by graph.dailyScores.scores
-                .collectAsStateWithLifecycle(initialValue = null as List<DailyScore>?)
             MenuScreen(
                 onPlay = { mode ->
                     entry.whenResumed {
@@ -80,7 +76,6 @@ fun AiTrisNavHost(
                 hasSavedGame = hasSavedGame,
                 onContinue = entry.whenResumed { navController.navigate(Routes.GAME_CONTINUE) },
                 leaving = current.let { it != null && it.id != entry.id },
-                dailyBest = { dailyBestText(dailyScores, graph.today()) },
             )
         }
         composable(Routes.GAME) { entry ->
@@ -109,7 +104,6 @@ fun AiTrisNavHost(
                 onBack = entry.whenResumed { navController.popBackStack() },
                 store = graph.highScores,
                 sprintTimes = graph.sprintTimes,
-                daily = graph.dailyScores,
             )
         }
         composable(Routes.STATS) { entry ->
@@ -162,7 +156,7 @@ private fun GameDestination(
             onQuit = onQuit,
             viewModel = viewModel {
                 GameViewModel(
-                    configFactory = { previous -> newGameConfig(mode, previous, today = graph.today) },
+                    configFactory = { previous -> newGameConfig(mode, previous) },
                     records = graph.records,
                     initialGame = opening.saved,
                 )

@@ -20,7 +20,8 @@ activities into the shipped manifest.
 - No R8 and no resource shrinking. Code, class names and resource names are not obfuscated (AGP only
   shortens resource file paths inside the APK), so serialization and saved data behave as in the debug build.
 - CI builds both types. It publishes the release APK as `aitris.apk` in the latest release and
-  fails when `tools/check_phone_apk.sh` finds it debuggable or signed with another certificate.
+  fails when `tools/check_phone_apk.sh` finds it debuggable, signed with another certificate, or with another
+  application id or launcher name than the installed app (#230).
 - The `debug` build type stays what the instrumented tests and agents run.
 - The guard that keeps device tasks off the owner's phone covers the release tasks. CI checks every device
   task with `tools/device_guard_test.gradle`, which runs the guard and never the work of the task.

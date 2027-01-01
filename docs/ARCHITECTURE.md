@@ -1,14 +1,13 @@
 # Architecture
 
-How AiTris is built, described from the code
-as it is. The specs say what the code must do: [ENGINE.md](ENGINE.md) (game rules) and
-[APP.md](APP.md) (Android app). This document says how the pieces fit together and why. The
+How AiTris is built, described from the code as it is. The specs say what the code must do:
+[ENGINE.md](ENGINE.md) (game rules) and [APP.md](APP.md) (Android app). This document says how the pieces fit together and why. The
 reasons behind individual choices are recorded as decision records in [adr/](adr/README.md).
 
 Where the code and the specs differ, this document says so (section 12). The specs win: a
 difference is either work in flight (an open issue) or a spec gap to raise on an issue.
 
-**Last reviewed:** `main` at `045011f` ("App: rename the game to Airis (#128) (#225)"), 2027-01-01.
+**Last reviewed:** `main` at `a81ed2c` ("Input: a second thumb must not be ignored while the first still touches (#242) (#245)"), 2027-01-01.
 Every planned feature is merged at this commit. See the review log at the end.
 
 **Maintenance:** the architecture agent refreshes this document and the ADRs after each batch of
@@ -87,19 +86,19 @@ Sources under `app/src/main/java/dev/aitris/`.
 
 | Package | Files | Role |
 |---|---|---|
-| `dev.aitris` | `MainActivity.kt` | Single activity; `setContent { AiTrisTheme { AiTrisNavHost() } }` |
+| `dev.aitris` | `MainActivity.kt` | Single activity; `setContent { AiTrisTheme { AiTrisNavHost() } }`. The home screen icon starts it through the alias `dev.stackfall.MainActivity` in the manifest, which never changes: home screens remember an icon by that name |
 | `dev.aitris.nav` | `AiTrisNavHost.kt`, `Routes.kt`, `GameRouteViewModel.kt`, `ResumedOnly.kt` | Navigation graph with six string routes, starting on the menu. It takes the `AppGraph`, hands its members to the screens, and builds the `GameViewModel`. `GameRouteViewModel` loads the saved game once and notices a game lost with the process (ADR 0020). `whenResumed` ignores the second tap of a double tap (#172) |
 | `dev.aitris.ui.menu` | `MenuScreen.kt`, `ModePicker.kt` | Continue, Play, High scores, Statistics, Settings; the picker for the four modes, a cover over the menu |
 | `dev.aitris.ui.scores` | `ScoresScreen.kt` | Three tabs: Marathon, Sprint, Daily, each over its own store |
 | `dev.aitris.ui.stats` | `StatsScreen.kt` | The lifetime totals |
 | `dev.aitris.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece and swipe sensitivity, saved at once |
-| `dev.aitris.ui` | `TimeText.kt` | Times as text for the HUD, the result and the Sprint table |
-| `dev.aitris.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors |
-| `dev.aitris.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; leaves out drops meant for a piece that has locked (ADR 0022); mode and seed of the next game |
+| `dev.aitris.ui` | `TimeText.kt`, `LinesText.kt` | Times and line counts as text, for the HUD, the result and the tables |
+| `dev.aitris.ui.theme` | `Theme.kt`, `Palette.kt` | Material dark scheme, game colors, and the ghost colors worked out from them once |
+| `dev.aitris.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; leaves out drops meant for a piece that has locked (section 3.1); mode and seed of the next game |
 | | `GameScreen.kt`, `TopBar.kt`, `Hud.kt`, `HideSystemBars.kt` | Layout and wiring of the one game screen, full screen during play |
 | | `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt` | Drawing |
 | | `PauseOverlay.kt`, `ResumeCountdown.kt`, `GameOverOverlay.kt`, `GameOverText.kt` | What lies over the board while the game stands still |
-| `dev.aitris.input` | `GestureController.kt`, `FingerGestures.kt`, `GestureThresholds.kt`, `SwipeSensitivity.kt` (all pure), `GestureModifier.kt` | Touch to `Input`; which of several fingers counts (ADR 0023) |
+| `dev.aitris.input` | `GestureController.kt`, `FingerGestures.kt`, `GestureThresholds.kt`, `SwipeSensitivity.kt` (all pure), `GestureModifier.kt` | Touch to `Input`; which of several fingers counts (section 3.1) |
 | `dev.aitris.feedback` | `GameFeedback.kt` (also `DeviceFeedback`), `Haptics.kt`, `Music.kt`, `SoundPlayer.kt`, `SoundEffects.kt`, `EffectPicker.kt` | The one seam for what the player hears and feels (#169), and what is behind it |
 | `dev.aitris.data` | `DataStore.kt`, `JsonPreference.kt`, `AppGraph.kt` | The one preferences file, one JSON value in it, and the one place that builds the stores |
 | | `GameRecords.kt`, `StoredGameRecords.kt` | What a finished, paused or abandoned game leaves behind (ADRs 0015 and 0018) |
@@ -117,8 +116,8 @@ Sources under `app/src/main/java/dev/aitris/`.
    - `data` and `feedback` must not depend on `game` or on Compose UI. They take engine types
      (`GameEvent`, `GameSnapshot`, `SavedGame`) and Android services (`Context`, `DataStore`). `feedback` also
      takes `data.GameSettings`, and `data` takes `input.SwipeSensitivity`, because that is what the setting holds.
-   - `game` is the composition layer of the game: it may use `input`, `feedback`, `data`, `ui.TimeText` and
-     `ui.theme`. From `data` it takes values and `GameRecords`, no repository.
+   - `game` is the composition layer of the game: it may use `input`, `feedback`, `data`, `ui.theme` and
+     the texts in `ui`. From `data` it takes values and `GameRecords`, no repository.
    - `nav` sits above `game` and the `ui.*` screens, and passes them callbacks and stores; no screen sees the
      `NavController` or the `AppGraph`.
    - The `ui.*` screens do not depend on each other or on `game`.
@@ -157,17 +156,14 @@ flowchart TD
     fb --> out["Haptics, SoundEffects, Music"]
 ```
 
-1. **Input.** `Modifier.gameGestures(cellWidthPx, onInput, sensitivity, onTouchStart)`
-   (`input/GestureModifier.kt`) builds a fresh `GestureController` for each finger that goes down.
-   `FingerGestures` decides which finger counts (ADR 0023), and its `Input`s are forwarded with the finger.
-   `GameScreen.kt` applies it to everything under the top bar (tag `gestureArea`). There is no other
-   source of input. A sideways step is a press and a release at once, so the auto-shift of the engine
-   (`dasMs`, `arrMs`) never comes into play in the app.
-2. **Queueing.** `GameViewModel.onTouchInput` appends to `pending`. A drop that was meant for a piece that
-   has locked is left out when its turn comes (`DropGuard`, ADR 0022). Inputs are applied at the start of
-   the next frame, before that frame's simulated milliseconds (ENGINE.md 14.1). An input is therefore
+1. **Input.** `Modifier.gameGestures` on everything under the top bar (tag `gestureArea`) turns touches into
+   `Input`s, each with the finger it comes from. There is no other source of input. Section 3.1 follows a touch
+   to the piece. A sideways step is a press and a release at once, so the auto-shift of the engine (`dasMs`,
+   `arrMs`) never comes into play in the app.
+2. **Queueing.** `GameViewModel.onTouchStart` and `onTouchInput` append to `pending`. Inputs are applied at the
+   start of the next frame, before that frame's simulated milliseconds (ENGINE.md 14.1). An input is therefore
    quantized to a frame boundary: up to one frame of latency, and its simulated time is the start of the
-   frame, not the moment of the touch.
+   frame, not the moment of the touch. `onInput`, without a finger, is used by tests only.
 3. **Frame loop.** `GameScreen` runs `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }`.
    `runFrameLoop` watches the status and asks for frames only while it is PLAYING (#217, ADR 0016).
    `advanceFrame` converts the frame delta to whole milliseconds, carries the remainder, clamps a frame to
@@ -193,6 +189,31 @@ flowchart TD
    `onAbandoned` when a mode is chosen (`AiTrisNavHost.kt`). `StoredGameRecords` decides per mode what
    is written, and in which order (ADRs 0015 and 0018). The answer, a `GameOverSummary`, only adds a
    note to the game over screen: everything else on it comes from the snapshot (`GameOverText.kt`).
+
+### 3.1 The path of a touch
+
+Four layers, each with one question. The first three work when the touch event comes, the last one when the
+input's turn comes in the next frame.
+
+| Layer | Question | State | Ends or is reset | Rules |
+|---|---|---|---|---|
+| `GestureModifier.kt` | What did this finger do, relative to where the area was when it went down? | The place of the area at each finger's down | When the finger is up, cancelled or missing from an event | APP.md 8 |
+| `FingerGestures` | Which finger counts? | The fingers whose gestures have not ended, with the time of their down | At the finger's lift or cancel, or when another finger ends it | ADR 0023 |
+| `GestureController`, one for each finger | Tap, step, hold, slow drop or hard drop? | The gesture so far | Built at the down, never used for a second gesture | ADR 0006 |
+| `DropGuard`, asked by `GameViewModel` | Was this drop meant for the piece that is in play? | The latest automatic lock, and the fingers that are new to the piece | Fingers: at every lock. Lock time: at a hard drop, an ignored one and a resume. Both: at a restart | ADR 0022 |
+
+- One rule is in the engine: a slow drop ends when its piece locks (`Game.lockActive`), because it has to hold in
+  the middle of a tick.
+- `DropGuard` takes a lock for a hard drop when `HardDropped` comes right before `PieceLocked`. So the order
+  of the two events in `Game.hardDrop` is part of the contract (ENGINE.md 14.3 and 14.4).
+- `TouchStart` goes through the queue like an input. A drop that waits before it locks its piece, and the lock makes
+  every finger that is already down an old one. In the queue the new finger counts from after that lock, so its own
+  flick is not ignored.
+- At most one finger is in a slow drop at any time, because its first input ends the older ones. So the engine needs
+  one `softDropHeld` and no finger.
+- **What can be tuned** (#29): distances and speeds in `GestureThresholds` (scaled by the sensitivity setting) and the
+  constants of `GestureController`, `FingerGestures.TOGETHER_MS` (40 ms, touch time) and
+  `DropGuard.GUARD_MS` (200 ms, game time).
 
 ## 4. Threading and lifecycle
 
@@ -222,8 +243,9 @@ flowchart TD
 - `HideSystemBars` counts its callers per window, because two game screens can be composed at once while
   one replaces the other. The bars go only once the window has the focus, so the board can still change its
   size shortly after the game opens (#202).
-- The board takes touches only while PLAYING. After "Restart" and "Play again", whose buttons lie over the
-  board, it opens only when the time of a double tap has passed (`rememberBoardTakesTouches`). The buttons of the
+- The board takes touches only while PLAYING, and closing it cancels every gesture. An empty
+  `pointerInput` stays on the area, so that a finger put down on the closed board is not taken for a new touch
+  when it opens. After "Restart" and "Play again", whose buttons lie over the board, it opens only when the time of a double tap has passed (`rememberBoardTakesTouches`). The buttons of the
   game over screen stay closed for 600 ms, so that a tap meant for the board does not leave the result (#205).
   The screen stays on only while PLAYING.
 - The music effect reads the status from `viewModel.state.value`, not from the collected snapshot: collection
@@ -351,9 +373,9 @@ backup (#227).
 
 | Layer | Where | Runner | What it covers |
 |---|---|---|---|
-| Engine unit tests | `engine/src/test/kotlin/...` (30 test classes with 449 tests, and the helpers `ScriptedInputs.kt` and `TestHelpers.kt`) | JUnit 5 via `kotlin-test` | Every rule, golden values from the spec, text-fixture boards, a characterization replay, determinism, save/restore round trips |
-| App JVM tests | `app/src/test/java/...` (34 test classes with 608 tests) | JUnit 4 via `kotlin-test-junit`, `kotlinx-coroutines-test` | Pure functions extracted from composables, `GestureController`, `GameViewModel.advanceFrame` and `runFrameLoop` (with `BroadcastFrameClock`), the order of the records (`StoredGameRecordsTest`), repositories over a real `PreferenceDataStoreFactory` file in a `TemporaryFolder`, `soundFor`, `hapticFor`, `Palette` colors, route strings, `Music`'s decisions |
-| Instrumented tests | `app/src/androidTest/java/...` (44 test classes with 447 tests, and 7 helper files) | `AndroidJUnitRunner`, Compose UI test | Launch on the menu and Play, menu navigation and back, the DataStore file name, gestures wired into the screen, feedback wired into the screen (a fake `GameFeedback`), `Haptics` against a real `View`, the gesture modifier in isolation, screen, top bar and HUD layout, flash and well pixels (`captureToImage`), music on a real `MediaPlayer` with a fake clock and audio focus, hidden system bars, pause, countdown and game over, how often the screen recomposes and the well draws, each mode from the picker to its stored result, Continue and a recreated activity, the menu, score, statistics and settings screens, launcher icon and splash screen |
+| Engine unit tests | `engine/src/test/kotlin/...` (30 test classes with 456 tests, and the helpers `ScriptedInputs.kt` and `TestHelpers.kt`) | JUnit 5 via `kotlin-test` | Every rule, golden values from the spec, text-fixture boards, a characterization replay, determinism, save/restore round trips |
+| App JVM tests | `app/src/test/java/...` (40 test classes with 713 tests) | JUnit 4 via `kotlin-test-junit`, `kotlinx-coroutines-test` | Pure functions extracted from composables, `GestureController`, `FingerGestures`, `DropGuard`, whole gestures through the `GameViewModel` (`GameViewModelTouchTest`), `GameViewModel.advanceFrame` and `runFrameLoop` (with `BroadcastFrameClock`), the order of the records (`StoredGameRecordsTest`), repositories over a real `PreferenceDataStoreFactory` file in a `TemporaryFolder`, `soundFor`, `hapticFor`, `Palette` colors, route strings, `Music`'s decisions |
+| Instrumented tests | `app/src/androidTest/java/...` (48 test classes with 488 tests, and 8 helper files) | `AndroidJUnitRunner`, Compose UI test | Launch on the menu and Play, menu navigation and back, the DataStore file name, gestures wired into the screen, feedback wired into the screen (a fake `GameFeedback`), `Haptics` against a real `View`, the gesture modifier in isolation with one and several fingers, screen, top bar and HUD layout, flash and well pixels (`captureToImage`), music on a real `MediaPlayer` with a fake clock and audio focus, hidden system bars, pause, countdown and game over, how often the screen recomposes and the well draws, each mode from the picker to its stored result, Continue and a recreated activity, the menu, score, statistics and settings screens, launcher icon and splash screen |
 
 Notes:
 
@@ -365,10 +387,15 @@ Notes:
   (APP.md section 12). Tests that depend on the first piece must check it and restart (bounded),
   because the seed of the screen is random, except in a daily game.
 - A test that touches the board first waits until the window has the focus and the system bars are gone,
-  because the board moves when they go. `awaitFullScreen` in `SystemBars.kt` is the
-  shared wait; some test classes still have a copy of their own (#208).
-- Test fakes of `GameFeedback` are private copies in many test classes. Two branches can merge without a conflict
-  and still not compile when one adds a method to the interface, so build the tests after each merge (#208).
+  because the board moves when they go: `awaitFullScreen` in `SystemBars.kt`. `RecordingFeedback` is the one fake of
+  `GameFeedback` (#208). Two branches can still merge without a conflict and not compile, so build the tests after
+  each merge.
+- **A full emulator run takes about 16 minutes,** 878 s of it in the 488 tests (`a81ed2c`, one emulator). 82 tests
+  that go through the whole app take 322 s, 105 on the game screen 216 s, 74 on gestures 108 s, 86 on the other
+  screens 123 s, 61 on parts of the game screen 81 s, the other 80 28 s. 415 tests open an
+  activity, and the shortest of them take about 1 s, so about half of the time is opening. Some rules have
+  their cases both in JVM tests and here. #248 proposes to merge some of these and to split the run over two
+  emulators; neither is decided.
 - `GameViewModel.advanceFrame` is `internal` so tests drive frames with exact nanosecond times
   instead of a real clock.
 - CI compiles the instrumented tests but does not run them (section 9). They run on two
@@ -390,23 +417,25 @@ Notes:
 
 - The CI gate is `./gradlew test lint assembleDebug assembleDebugAndroidTest assembleRelease` (`.github/workflows/ci.yml`,
   `build` job: Ubuntu, Temurin 21, `gradle/actions/setup-gradle`). The job also runs
-  `python3 tools/test_make_sfx.py` and `bash tools/test_emulator_slot.sh`, and uploads the lint report.
+  the tests of the scripts (`test_make_sfx.py`, `test_emulator_slot.sh` and `test_publish_release.sh` in `tools/`), and uploads the
+  lint report.
 - A guard in `app/build.gradle.kts` protects the owner's phone (#154): tasks whose names start with
   `connected`, `device`, `install` or `uninstall` refuse to run unless `ANDROID_SERIAL` names an
   emulator, and `--serial` is rejected. `-Paitris.allowDevice=true` overrides it and is for the owner only.
   `tools/device_guard_test.gradle` checks in CI that every device task has the guard.
 - The phone gets the `release` build type (ADR 0021): not debuggable, no R8, signed like the debug build.
-  CI checks it with `tools/check_phone_apk.sh`. On a push to `main` the `build` job uploads
+  CI checks with `tools/check_phone_apk.sh` that it can replace the installed app: application id, launcher name,
+  certificate, not debuggable. On a push to `main` the `build` job uploads
   `app-release.apk` as the `aitris-apk` artifact (30 days), and a separate `release` job (the only
   job with `contents: write`) runs `tools/publish_release.sh`: it uploads `aitris.apk` to a draft release with the tag
   `build-<run number>` and publishes that as the latest release, so nothing that works is touched before the new
-  download is public. It then keeps the newest three builds (tested by `tools/test_publish_release.sh`).
+  download is public. It then keeps the newest three builds. The run number orders the builds: renaming the workflow
+  file restarts it, and every run would then find a newer build and publish nothing, with a green job.
 - Both build types are signed with the committed `app/debug.keystore` (standard `android` passwords,
   `.gitignore` re-includes it with `!app/debug.keystore`), so every CI and local build has the same
   certificate and installs over the previous one (ADR 0014).
 - `versionCode = 1` and `versionName = "0.1.0"` never change, so the installed APK does not say which
-  commit it came from (#143).
-- There is no private signing key and no R8 (#145, ADR 0014, ADR 0021).
+  commit it came from (#143). It also means that an older release can be installed over a newer one.
 - `android:allowBackup="false"` (`AndroidManifest.xml`): uninstalling the app erases settings,
   scores, statistics and the saved game, and a new phone starts from zero (#227).
 
@@ -414,13 +443,13 @@ Notes:
 
 | Risk | Where | Tracking |
 |---|---|---|
-| Feel and battery use have been judged on an emulator and in simulations, hardly on the phone. The gesture thresholds come from synthetic traces (ADR 0006), and PR #220 counted frames and CPU time on a loaded host. | `input/` | #26 and #29 for the playtest |
+| Feel and battery use have been judged on an emulator and in simulations, hardly on the phone. The gesture thresholds and rules come from synthetic traces (ADRs 0006, 0022, 0023) whose generators are not in the repository (#247), and PR #220 counted frames and CPU time on a loaded host. | `input/`, `game/DropGuard.kt` | #26 and #29 for the playtest |
 | Scores, statistics and the saved game exist only on the phone | `AndroidManifest.xml` | #227 |
 | A crash on the phone leaves no trace, and the APK carries no build identity | `MainActivity.kt`, `app/build.gradle.kts` | #143 |
 | Instrumented tests only run locally on shared emulators; CI compiles them but cannot catch a UI regression. They hold what the owner cares about most: gestures in the real screen, drawing, pausing, Continue | `ci.yml` | Accepted (ADR 0013). A run of the full suite on the merged `main` before an APK goes to the owner is what covers it |
 | `GameScreen` is where everything on the game screen meets, so most app issues edit it. It is wiring: what can be tested alone is outside (`ResumeCountdown`, `GameOverText`, `TopBar`, `GameFeedback`). The order of its effects matters (settings before the music, `game/GameScreen.kt`) and is pinned by `GameScreenFeedbackTest` | `game/GameScreen.kt` | No split planned |
 | The end of a game is several writes, not one. A process that dies between them can count a game twice if it was ever paused, and leaves it out of the statistics if it was not. The result is written first, so it is not lost in between | `data/StoredGameRecords.kt` | Accepted (ADR 0018) |
-| The buttons of the pause overlay are not guarded while the screen fades out after "Quit to menu"; only leaving is (`whenResumed`). A tap on "Restart" in that moment would give up the saved game. Found by reading, not tried | `nav/AiTrisNavHost.kt`, `game/GameScreen.kt` | Listed in #188 |
+| The buttons of the pause overlay are not guarded while the screen fades out after "Quit to menu"; only leaving is (`whenResumed`). A tap on "Restart" in that moment would give up the saved game. Reproduced by a test | `nav/AiTrisNavHost.kt`, `game/GameScreen.kt` | #246 |
 | Save/restore is kept complete by hand: new `Game` state and new `GameConfig` fields must be added in several places (ENGINE.md section 15, "State checklist"). `restoreAtManyCheckpointsContinuesIdentically` compares private state by reflection at 684 save points, so a forgotten field fails if the scripts change it | `engine/Game.kt`, `data/SavedGameRepository.kt` | Accepted (#140) |
 | Events emitted with no collector are dropped (`MutableSharedFlow` without replay). `start()` runs in a different `LaunchedEffect` than the collector, so the first `Spawned` can be lost. Harmless for feedback; what must see every event (the records) is in the ViewModel | `GameViewModel.kt`, `GameScreen.kt` | ADR 0007 |
 | Inputs are quantized to frame boundaries (section 3) | `GameViewModel.advanceFrame` | Accepted (ADR 0002) |
@@ -442,25 +471,38 @@ and the positions that hold until something speaks against them.
 
 Design positions:
 
-- **Gestures stay in one `GestureController`** (ADR 0006). It has about 300 lines and still reads as one state
-  machine: three axis states, one method that decides the axis, one per axis, and one for the lift. The peak
-  speed and the heading only measure, from points they record; `isHardDrop` decides with both. The measuring
-  can move to classes of its own without changing a rule, and should when another rule needs more recorded
-  state. Rewriting tuned code before that gains nothing for the player.
+- **The four layers of a touch stay** (section 3.1). `FingerGestures` and `DropGuard` both say whether a finger counts, but
+  they cannot be one: the first decides at the touch event and knows no pieces, the second decides in the frame
+  and knows what the steps before it did. Joined, either the gestures know pieces, or touches are recognized a frame
+  late.
+- **Where the touch path should end up.** Each finger's state is in three places today: the place of the area in the
+  modifier, the gesture in `FingerGestures`, "new" in `DropGuard`. The simplest shape: the modifier has no
+  state and passes points on the screen; `FingerGestures` holds all there is about a finger, also where the area was at
+  its down; `GestureController` is built with its first point, without `onDown` and `reset`, which an
+  object for one gesture does not need; and `PieceLocked` says whether a hard drop caused it. That is about a day of
+  work, most of it in tests (`GestureControllerTest` alone has 1600 lines), and the player notices nothing. So: together
+  with the next change of a rule, not before.
+- **`GestureController` stays one state machine** (ADR 0006): three axis states, one method that decides the axis, one per
+  axis, and one for the lift. The peak speed and the heading only measure; they can move to classes of their
+  own when another rule needs more recorded state.
+- **A new rule for touches** goes into the layer whose question it answers, and its ADR names that layer. If it needs the
+  answers of two layers, that is the sign to look at the shape again.
 - **Modes stay conditions, not classes** (ADR 0017), until one changes gravity, the randomizer or scoring.
 - **`GameScreen` stays one composable.** Splitting it would move the order of its effects into the
   order of calls to other files, where it is harder to see.
 - **The next step for battery is on the phone, not in the code**: a measurement of the non-debuggable build (ADR 0021). Only
   that can say whether asking for every display frame while PLAYING is worth changing (ADR 0016).
 
-Open issues that touch the structure: #227 (backup), #143 (crash and build identity; edits
-the build files), #206 (which loss of attention pauses the game), #208 (shared test fakes).
+Open issues that touch the structure: #247 (the touch simulation in the repository, before the thresholds are tuned),
+#248 (a shorter emulator run), #227 (backup), #143 (crash and build identity; edits the build files), #206 (which loss of
+attention pauses the game).
 
 ## 12. Code versus spec at the reviewed commit
 
-| Spec says | Code at `045011f` | Status |
+| Spec says | Code at `a81ed2c` | Status |
 |---|---|---|
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
+| APP.md 1 lists what each package contains | 13 files are missing there: `DropGuard`, `TopBar`, `HideSystemBars`, `LineFlash`, `ResumeCountdown` (`game`); `GameFeedback`, `SoundPlayer`, `EffectPicker` (`feedback`); `DailyScore`, `DailyScoreRepository` (`data`); `GameRouteViewModel`, `ResumedOnly` (`nav`); `LinesText` (`ui`). Section 2.2 above is complete | Gap in the list only |
 
 ## Review log
 
@@ -471,3 +513,4 @@ the build files), #206 (which loss of attention pauses the game), #208 (shared t
 | 2026-12-28 | `8642a6b` | Changes since `c33f437`: swipe rules (#162, #176, #179), pause releases inputs (#173), save checkpoints (#177), music (#164, #180), bigger board and full screen (#170), high scores screen (#178), double tap guard (#181), dip at a turn (#185), well pixel tests (#161), emulator slots (#175); the branches of #33, #34, #169 and #186 | Updated ADRs 0001, 0003, 0005, 0008, 0010, 0012; rewrote #142, #57, #53, #160, #114, #141; filed #189 (split from #53); amended #36, #49, #50, #158, #159 |
 | 2026-12-29 | `fa01021` | Changes since `8642a6b`: feedback seam (#183), launcher icon and splash screen (#191), signing leftovers (#193), Sprint, Zen and counters in the engine (#194, #196, #199), headphones during a call (#197), shared engine test helpers (#201), pause (#198), settings screen (#195), game over (#200); the branches of #142, #36, #114, #202, #57 and #159, merged in pairs as a trial | Updated ADRs 0001, 0007, 0010 and 0013; rewrote #49 (now in two parts) and #50 (now with the mode picker); amended #53, #141 and #160; filed #208 |
 | 2027-01-01 | `045011f` | Changes since `fa01021`: board resize (#203), records and app graph (#204), settings in the game (#210), line flash (#207), countdown (#216), taps at the end of a game (#215), Continue (#214), swipe sensitivity (#211), Sprint (#213, #221), sounds (#212), no recomposition per frame (#218), battery (#220), mode picker and Zen (#219), statistics (#222), daily challenge (#223), the name Airis (#225) | Rewrote sections 2 to 5, 7 and 10 to 12; added ADRs 0016 to 0020; updated ADRs 0001 to 0004, 0007 to 0009, 0014 and 0015; filed #226 and #227 |
+| 2027-01-01 | `a81ed2c` | Changes since `045011f`: the name AiTris (#234, #244), landing page (#235), shared test fakes (#236), result texts and ghosts (#239), text sizes (#238), non-debuggable phone build (#241), drops that end with their piece (#240), one release per build (#243), second thumb (#245) | Added section 3.1; rewrote the gesture positions in section 11 and the test notes in section 8; updated ADRs 0002, 0006, 0013, 0014, 0021 and 0022; filed #247 and #248 |

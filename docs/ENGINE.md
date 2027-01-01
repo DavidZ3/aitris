@@ -95,6 +95,7 @@ class Board private constructor(private val cells: Array<Block?>) {   // index =
     fun isInside(x: Int, y: Int): Boolean            // 0 <= x < WIDTH && 0 <= y < HEIGHT
     operator fun get(x: Int, y: Int): Block?         // throws IndexOutOfBoundsException if !isInside
     fun isFree(x: Int, y: Int): Boolean              // isInside && get == null
+    fun isEmpty(): Boolean                           // every cell is null, in all 40 rows
     fun lock(piece: ActivePiece): Board              // sets every piece cell to piece.type; throws IllegalArgumentException if any cell is outside or occupied
     fun toText(rows: Int = VISIBLE_HEIGHT, shapeOnly: Boolean = false): String
     override fun equals(other: Any?): Boolean        // content equality
@@ -361,8 +362,8 @@ data class LockScore(val points: Int, val linesCleared: Int, val combo: Int, val
 
 - `fun onSoftDropRow()`: `score += 1`.
 - `fun onHardDrop(rows: Int)`: `score += 2 * rows`.
-- `fun onLock(linesCleared: Int, tSpin: TSpinKind = TSpinKind.NONE): LockScore` (linesCleared in 0..4;
-  `tSpin` and `baseFor` are defined in section 16.3):
+- `fun onLock(linesCleared: Int, tSpin: TSpinKind = TSpinKind.NONE, fullClear: Boolean = false): LockScore`
+  (linesCleared in 0..4; `tSpin` and `baseFor` are defined in section 16.3, `fullClearBonus` below):
   ```
   val levelBefore = level
   if (linesCleared == 0) {
@@ -378,7 +379,8 @@ data class LockScore(val points: Int, val linesCleared: Int, val combo: Int, val
   backToBackActive = chainLock       // a 1-3 line clear that is not a T-spin breaks the chain
   combo += 1
   val comboPoints = if (combo >= 1) 50 * combo * levelBefore else 0
-  val points = base + comboPoints
+  val fullClearPoints = if (fullClear) fullClearBonus(linesCleared, b2b) * levelBefore else 0
+  val points = base + comboPoints + fullClearPoints
   score += points
   lines += linesCleared
   if (!levelLocked) level = startLevel + lines / 10   // levelLocked: section 17
@@ -389,6 +391,27 @@ Worked example at level 1, fresh `Scoring()`: lock clearing 4 -> 800 (combo 0, n
 Next lock clearing 4 -> 1200 b2b + 50 combo = 1250. Next lock clearing 0 -> 0, combo
 back to -1, b2b chain kept. Next lock clearing 4 -> 1200 b2b, combo 0 -> 1200.
 Total 3250, lines 12, level 2.
+
+**Full clear.** A clear that leaves no block on the board (section 14.4) has a bonus on top of its own points, times the
+level before the lock. `fullClearBonus(linesCleared, backToBack)` is:
+
+| Lines | 1 | 2 | 3 | 4 | 4, back to back |
+|---|---|---|---|---|---|
+| Bonus | 800 | 1200 | 1800 | 2000 | 3200 |
+
+- A T-spin counts by its lines, mini or full. Only four lines have a bonus of their own for back to back (`b2b`).
+- The x3/2 of back to back applies to the base, not to the bonus. The combo points are added to both.
+- The bonus is part of `LockScore.points`. It neither starts nor breaks a back to back chain or a combo.
+- A lock that clears nothing has no bonus, whatever `fullClear` says.
+
+| Full clear with | Level | Combo before | Points |
+|---|---|---|---|
+| 1 line | 1 | -1 | 100 + 800 = 900 |
+| 2 lines | 1 | 0 | 300 + 50 + 1200 = 1550 |
+| 4 lines | 3 | -1 | (800 + 2000) x 3 = 8400 |
+| 4 lines, back to back | 1 | -1 | 1200 + 3200 = 4400 |
+| T-spin double | 1 | -1 | 1200 + 1200 = 2400 |
+| T-spin double, back to back | 1 | -1 | 1800 + 1200 = 3000 |
 
 ## 13. Hold
 
@@ -453,6 +476,7 @@ sealed interface GameEvent {
     data class PieceLocked(val type: PieceType, val cells: List<Cell>) : GameEvent
     data class TSpin(val kind: TSpinKind, val lines: Int) : GameEvent  // section 16
     data class LinesCleared(val rows: List<Int>, val points: Int, val combo: Int, val backToBack: Boolean) : GameEvent
+    data object FullClear : GameEvent                                   // section 14.4
     data class LevelUp(val level: Int) : GameEvent
     data class JunkAdded(val rows: Int) : GameEvent                     // section 17
     data object BoardReset : GameEvent                                  // section 17
@@ -588,10 +612,12 @@ lockActive():
     }
     if (tSpin != NONE) emit TSpin(tSpin, rows.size)
     if (rows.isNotEmpty()) board = board.clearRows(rows)
-    ls = scoring.onLock(rows.size, tSpin)
+    fullClear = rows.isNotEmpty() && board.isEmpty()     // after the clear, before new junk
+    ls = scoring.onLock(rows.size, tSpin, fullClear)
     count rows.size (1..4) in stats.singles / doubles / triples / quads   // together with lines
     junk.cleared += junkRows
     if (rows.isNotEmpty()) emit LinesCleared(rows, ls.points, ls.combo, ls.backToBack)
+    if (fullClear) emit FullClear
     if (ls.levelUp) emit LevelUp(scoring.level)
     holdSlot.onPieceLocked()
     if (goalReached) { gameOver(GOAL_REACHED); return }
@@ -613,6 +639,11 @@ resetBoard(): board = Board.empty(); scoring.combo = -1; emit BoardReset
 gameOver(reason): status = GAME_OVER; gameOverReason = reason; active = null; emit GameOver(reason)
 ```
 
+A **full clear** is a clear after which all 40 rows are empty, so one block above the visible rows prevents it. Its points
+(section 12) are in `LinesCleared.points`, and `FullClear` follows at once. It can be a T-spin, four lines and back to back at the same
+time, and the lock that reaches a goal (then `GameOver(GOAL_REACHED)` follows). The empty board of a new game and of
+`resetBoard()` is none.
+
 ### 14.5 Reference facts for tests
 
 - Seed 42: first piece I, preview after `start()` is `[O, J, L, Z, S]`.
@@ -626,8 +657,8 @@ gameOver(reason): status = GAME_OVER; gameOverReason = reason; active = null; em
   floor at 19000 ms and has been grounded for 499 ms). One more `tick(1)` locks it:
   events `PieceLocked(I, ...)`, `Spawned(O)`.
 - Seed 42 with an initial board whose row 0 is `###....###`: `start()` then `tick(19499)`
-  gives events `PieceLocked`, `LinesCleared(rows = [0], points = 100, combo = 0, backToBack = false)`,
-  `Spawned(O)`; score 100; the board is empty afterwards.
+  gives events `PieceLocked`, `LinesCleared(rows = [0], points = 900, combo = 0, backToBack = false)`,
+  `FullClear`, `Spawned(O)`; score 900; the board is empty afterwards.
 - Seed 42 with an initial board whose rows 18 and 19 are both `.#########`: `start()` returns
   events `[GameOver(BLOCK_OUT)]` and status is GAME_OVER.
 - Seed 42, `start()`, `tick(0, listOf(MoveLeftPressed))`: active x = 2. Then ticking 1 ms at a
@@ -734,7 +765,7 @@ fun rotateWithKick(board: Board, piece: ActivePiece, clockwise: Boolean): Pair<A
 enum class TSpinKind { NONE, MINI, FULL }
 object TSpinDetector { fun detect(board: Board, piece: ActivePiece, lastActionWasRotation: Boolean, lastKickIndex: Int): TSpinKind }
 // Scoring
-fun onLock(linesCleared: Int, tSpin: TSpinKind = TSpinKind.NONE): LockScore
+fun onLock(linesCleared: Int, tSpin: TSpinKind = TSpinKind.NONE, fullClear: Boolean = false): LockScore   // fullClear: section 12
 // GameEvent
 data class TSpin(val kind: TSpinKind, val lines: Int) : GameEvent
 ```
@@ -793,7 +824,7 @@ still count every row cleared. A FULL 4 therefore scores 1600 and a MINI 3 or 4 
 
 In `lockActive()`, `TSpinDetector.detect` runs with the board before the lock. After `PieceLocked`
 (and not on a lock-out, which returns before scoring), if the kind is not `NONE` the game emits
-`TSpin(kind, rows.size)`, then the usual `LinesCleared` and `LevelUp`. Points from a T-spin are in
+`TSpin(kind, rows.size)`, then the usual `LinesCleared`, `FullClear` and `LevelUp`. Points from a T-spin are in
 `LinesCleared.points` when lines were cleared and only in the score otherwise.
 
 ## 17. Game modes
@@ -812,7 +843,7 @@ enum class GameMode { MARATHON, SPRINT, ZEN, CHEESE }
   - `GameSnapshot.linesLeft` is `max(0, sprintGoal - lines)`, so a quad with 2 left gives 0. It is null
     in every mode without a goal.
   - When `lines >= sprintGoal` after a lock, the game ends with `GameOver(GOAL_REACHED)`, emitted
-    after `PieceLocked` and `LinesCleared` (section 14.4). No new piece spawns. The result is
+    after `PieceLocked`, `LinesCleared` and a `FullClear` (section 14.4). No new piece spawns. The result is
     `elapsedMs`, which does not advance after the game ends.
   - If the lock that reaches the goal would also top out, the goal wins: a lock-out is not
     reported (the lines are cleared and scored as usual), and no piece is spawned that could block out.
@@ -826,6 +857,7 @@ enum class GameMode { MARATHON, SPRINT, ZEN, CHEESE }
   - The new piece starts like any spawned piece (gravity accumulator, lock delay, lock resets,
     `lowestY` and T-spin state are fresh). Held keys stay held, except soft drop when the reset
     comes from a lock (14.3), and the remaining inputs and time of the tick apply to it.
+  - The reset is no full clear: no `FullClear` and no points. A clear that empties the board is one, as in every mode.
   - Score, lines, elapsed time, next queue, held piece and the counters of `stats` are kept. The combo
     ends (-1). Back-to-back is kept.
   - The reset itself does not touch the hold-used flag. Only a lock frees hold, as described for the
@@ -886,7 +918,10 @@ junk rows while there are rows to come. Golden values, the first 14 holes in the
 **Coordinates.** `PieceLocked.cells` and `LinesCleared.rows` are heights on the board on which the piece locked,
 before the clear and before the rise, as in every mode. `JunkAdded(rows)` then says that everything on the board
 moved up by `rows`. `Spawned` and the snapshot are after the rise. The order in one lock is `PieceLocked`, `TSpin`,
-`LinesCleared`, `JunkAdded`, `Spawned` (or `GameOver(BLOCK_OUT)`).
+`LinesCleared`, `FullClear`, `JunkAdded`, `Spawned` (or `GameOver(BLOCK_OUT)`).
+
+**Full clear.** In play only the lock that reaches the goal can be one, because before that at least one junk row is left
+on the board. It gets its bonus and then ends the game.
 
 **Count and end.** Only cleared junk rows count toward the goal. `snapshot.linesLeft` is the goal minus their number,
 also before the start. `lines`, the score and `stats` count every row as usual. The level never rises, as in Sprint.
@@ -916,6 +951,7 @@ Worked examples. The holes are written top row first.
 | C9 | 2 junk rows, 2 left | clears the top one | no `JunkAdded`, 1 row, `linesLeft` 1 |
 | C10 | 1 junk row, 1 left | clears it | `LinesCleared`, `GameOver(GOAL_REACHED)`, `linesLeft` 0 |
 | C11 | 4 junk rows, a block at (4, 13) | clears nothing, the next piece is O | `JunkAdded(5)`, `GameOver(BLOCK_OUT)` |
+| C12 | 1 junk row, 1 left, three rows of pieces above it | clears all four | `LinesCleared` with 800 + 2000 points, `FullClear`, `GameOver(GOAL_REACHED)` |
 
 ## 18. Not in v1
 

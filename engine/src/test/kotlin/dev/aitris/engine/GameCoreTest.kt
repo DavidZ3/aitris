@@ -101,13 +101,14 @@ class GameCoreTest {
                     PieceType.I,
                     listOf(Cell(3, 0), Cell(4, 0), Cell(5, 0), Cell(6, 0)),
                 ),
-                GameEvent.LinesCleared(rows = listOf(0), points = 100, combo = 0, backToBack = false),
+                GameEvent.LinesCleared(rows = listOf(0), points = 900, combo = 0, backToBack = false),
+                GameEvent.FullClear,
                 GameEvent.Spawned(PieceType.O),
             ),
             result.events,
         )
         val snapshot = game.snapshot()
-        assertEquals(100L, snapshot.score)
+        assertEquals(900L, snapshot.score)
         assertEquals(1, snapshot.lines)
         assertEquals(Board.empty(), snapshot.board)
     }
@@ -396,7 +397,8 @@ class GameCoreTest {
     @Test
     fun tenthLineClearEmitsLevelUpBetweenLinesClearedAndSpawn() {
         // Nine lines are already cleared, so this single-line clear is the tenth: level 1 + 10 / 10 = 2.
-        // The hard drop lands the I piece on row 0 (19 rows), scoring 38 + 100 (level 1, no combo).
+        // The hard drop lands the I piece on row 0 (19 rows), scoring 38 + 100 + 800 for the
+        // empty board (level 1, no combo).
         val game = restoredGame(boardText(0 to "###....###"), lines = 9)
         val result = game.tick(0, listOf(Input.HardDrop))
         assertEquals(
@@ -406,7 +408,8 @@ class GameCoreTest {
                     PieceType.I,
                     listOf(Cell(3, 0), Cell(4, 0), Cell(5, 0), Cell(6, 0)),
                 ),
-                GameEvent.LinesCleared(rows = listOf(0), points = 100, combo = 0, backToBack = false),
+                GameEvent.LinesCleared(rows = listOf(0), points = 900, combo = 0, backToBack = false),
+                GameEvent.FullClear,
                 GameEvent.LevelUp(2),
                 GameEvent.Spawned(PieceType.O),
             ),
@@ -414,13 +417,14 @@ class GameCoreTest {
         )
         assertEquals(2, result.snapshot.level)
         assertEquals(10, result.snapshot.lines)
-        assertEquals(138L, result.snapshot.score)
+        assertEquals(938L, result.snapshot.score)
     }
 
     @Test
     fun consecutiveClearsCountComboAndBreakBackToBack() {
         // Rows 0..3 need column 0 for a vertical I (quad, 800). Rows 4..5 become rows 0..1 after the clear,
-        // and an O in columns 0..1 completes them (double, 300 + combo 1 * 50 * level 1 = 350).
+        // and an O in columns 0..1 completes them (double, 300 + combo 1 * 50 * level 1 = 350, and 1200 for the
+        // empty board).
         val game = Game(
             GameConfig(seed = 42),
             boardOf(
@@ -473,7 +477,8 @@ class GameCoreTest {
                     PieceType.O,
                     listOf(Cell(0, 0), Cell(1, 0), Cell(0, 1), Cell(1, 1)),
                 ),
-                GameEvent.LinesCleared(rows = listOf(0, 1), points = 350, combo = 1, backToBack = false),
+                GameEvent.LinesCleared(rows = listOf(0, 1), points = 1550, combo = 1, backToBack = false),
+                GameEvent.FullClear,
                 GameEvent.Spawned(PieceType.J),
             ),
             double.events,

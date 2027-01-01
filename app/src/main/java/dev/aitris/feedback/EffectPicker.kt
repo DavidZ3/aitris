@@ -31,7 +31,9 @@ internal class EffectPicker(private val now: () -> Long) {
         }
         is GameEvent.Spawned -> held.also { held = null }
         is GameEvent.GameOver -> event.also { held = null }
-        is GameEvent.HardDropped, is GameEvent.TSpin, is GameEvent.JunkAdded, GameEvent.BoardReset -> null
+        is GameEvent.HardDropped, is GameEvent.TSpin, GameEvent.FullClear, is GameEvent.JunkAdded,
+        GameEvent.BoardReset,
+        -> null
     }
 
     /** Forgets what is held back, so that it is never heard. */

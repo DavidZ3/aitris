@@ -34,6 +34,7 @@ the same PR (or before it) that supersedes the old one; the reviewer checks for 
 | [0021](0021-phone-build-is-a-non-debuggable-release-apk.md) | The phone gets a non-debuggable release APK, without R8 | Accepted |
 | [0022](0022-a-drop-belongs-to-one-piece.md) | A drop belongs to one piece: soft drop ends in the engine, touches are checked in the ViewModel | Accepted |
 | [0023](0023-a-newer-finger-takes-over-when-it-acts.md) | A newer finger takes over when it acts, not when it lands | Accepted |
+| [0025](0025-themes-sound-sets-and-tracks.md) | Themes reach the screens now; sound sets and tracks wait for their second one | Accepted |
 
 ## Adding an ADR
 

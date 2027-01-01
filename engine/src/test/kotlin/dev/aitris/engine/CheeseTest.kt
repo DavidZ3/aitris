@@ -340,8 +340,8 @@ class CheeseTest {
 
     @Test
     fun theGameEndsWhenTheRisingRowsLeaveNoRoomForTheNextPiece() {
-        // Five rows come in: the tower goes from y = 13 to y = 18, where the O spawns.
-        val events = towerGame(top = 13).tick(0, listOf(Input.HardDrop)).events
+        // Five rows come in: the tower goes from y = 15 to y = 20, which covers all three positions of the O.
+        val events = towerGame(top = 15).tick(0, listOf(Input.HardDrop)).events
 
         assertEquals(
             listOf(
@@ -352,6 +352,14 @@ class CheeseTest {
             ),
             events,
         )
+    }
+
+    @Test
+    fun aStackThatRisesOntoTheSpawnRaisesTheNextPiece() {
+        val result = towerGame(top = 13).tick(0, listOf(Input.HardDrop))
+
+        assertEquals(listOf(GameEvent.JunkAdded(5), GameEvent.Spawned(PieceType.O)), result.events.takeLast(2))
+        assertEquals(Spawner.spawn(PieceType.O).moved(0, 1), result.snapshot.active)
     }
 
     @Test
@@ -373,8 +381,8 @@ class CheeseTest {
 
     @Test
     fun aHeldPieceThatNoLongerFitsEndsTheGame() {
-        // The block at (3, 19) leaves room for the O, but not for the I that comes back from hold.
-        val rows = listOf("...#......") + List(10) { ".........." } + junkRows(5, 1, 3, 7, 6, 3, 2, 5, 0)
+        // The blocks at (3, 19) to (3, 21) leave room for the O, but not for the I that comes back from hold.
+        val rows = List(3) { "...#......" } + List(10) { ".........." } + junkRows(5, 1, 3, 7, 6, 3, 2, 5, 0)
         val game = cheeseGame(rows, active = Spawner.spawn(PieceType.O)) { it.copy(hold = PieceType.I) }
 
         val events = game.tick(0, listOf(Input.Hold)).events

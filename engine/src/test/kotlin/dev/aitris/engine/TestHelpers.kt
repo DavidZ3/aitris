@@ -42,11 +42,11 @@ fun restoredGame(
 }
 
 /**
- * Board with rows 18 and 19 full but for column 0, so a new piece cannot spawn. Used by GameCoreTest,
+ * Board with rows 18 to 21 full but for column 0, so a new piece fits at none of its three positions. Used by GameCoreTest,
  * SaveRestoreTest and ZenTest.
  */
 fun blockedSpawnBoard(): Board =
-    Board.fromText((List(2) { ".#########" } + List(18) { ".........." }).joinToString("\n"))
+    Board.fromText((List(4) { ".#########" } + List(18) { ".........." }).joinToString("\n"))
 
 /** [count] rows that lack only column 9, so the upright I clears exactly that many. */
 fun rowsOpenOnTheRight(count: Int): List<String> = List(count) { "#########." }
@@ -68,6 +68,13 @@ fun aboutToLockOutOnFullRow(config: GameConfig): Game {
     return Game.restore(saved).also { it.resume() }
 }
 
+/**
+ * A floor whose hard-dropped I covers the O at its spawn position, with a block at row 20 that covers the two
+ * positions above it. The block is clear of the I as it spawns. Used by GameInputTest.
+ */
+fun blockOutAfterDropBoard(): Board =
+    Board.fromText((listOf("....#.....") + List(2) { ".........." } + List(18) { "...####..." }).joinToString("\n"))
+
 /** Input pair that presses and releases the right move key (one column right). */
 val moveRight = listOf(Input.MoveRightPressed, Input.MoveRightReleased)
 
@@ -88,8 +95,8 @@ fun doubleThenQuadBoard(): Board =
     Board.fromText((List(2) { "####..####" } + rowsOpenOnTheRight(4)).joinToString("\n"))
 
 /**
- * The bottom four rows lack only column 9; after they are cleared, two blocks sit where the O spawns.
+ * The bottom four rows lack only column 9; after they are cleared, three rows of two blocks cover the O's three positions.
  * Used by GameStatsTest, SprintTest and ZenTest.
  */
 fun quadThenBlockOutBoard(): Board =
-    Board.fromText((List(2) { "....##...." } + List(18) { ".........." } + rowsOpenOnTheRight(4)).joinToString("\n"))
+    Board.fromText((List(3) { "....##...." } + List(18) { ".........." } + rowsOpenOnTheRight(4)).joinToString("\n"))

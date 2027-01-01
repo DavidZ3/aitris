@@ -26,9 +26,9 @@ class GameHoldTest {
     @Test
     fun holdSwapThatDoesNotFitIsBlockOut() {
         // ENGINE.md 14.3: Hold emits Held (the active O), then spawns the held I. ENGINE.md 14.5 and 6: the I
-        // spawns on row 19 at columns 3..6. Column 6 of row 19 is filled, so it does not fit: BLOCK_OUT (ENGINE.md 6).
+        // spawns on row 19 at columns 3..6. Column 6 of rows 19 to 21 is filled, so it fits at none of its three positions: BLOCK_OUT (ENGINE.md 6).
         // The active O spawns at (4, 18) and its cells (columns 4..5) are free, so the state is consistent.
-        val rows = (19 downTo 0).joinToString("\n") { if (it == 19) "......#..." else ".........." }
+        val rows = (21 downTo 0).joinToString("\n") { if (it >= 19) "......#..." else ".........." }
         val game = restoredGame(rows, ActivePiece(PieceType.O, Rotation.SPAWN, 4, 18), hold = PieceType.I)
         val result = game.tick(0, listOf(Input.Hold))
         assertEquals(

@@ -204,7 +204,7 @@ class GameInputTest {
 
     @Test
     fun gameEndingMidTickStopsInputsAndTime() {
-        val floor = Board.fromText(List(18) { "...####..." }.joinToString("\n"))
+        val floor = blockOutAfterDropBoard()
         val single = startedGame(floor).tick(0, listOf(Input.HardDrop)).events
         val game = startedGame(floor)
         // The first hard drop ends the game (block out). The remaining inputs and the 1000 ms must not run.
@@ -402,7 +402,7 @@ class GameInputTest {
 
     @Test
     fun blockOutAfterHardDropEndsGame() {
-        val floor = Board.fromText(List(18) { "...####..." }.joinToString("\n"))
+        val floor = blockOutAfterDropBoard()
         val game = startedGame(floor)
         val result = game.tick(0, listOf(Input.HardDrop))
         assertEquals(GameEvent.HardDropped(1), result.events[0])
@@ -428,7 +428,7 @@ class GameInputTest {
         game.start()
         game.resume()
         assertEquals(GameStatus.PLAYING, game.status)
-        val floor = Board.fromText(List(18) { "...####..." }.joinToString("\n"))
+        val floor = blockOutAfterDropBoard()
         val over = startedGame(floor)
         over.tick(0, listOf(Input.HardDrop))
         over.resume()
@@ -437,7 +437,7 @@ class GameInputTest {
 
     @Test
     fun pauseAndResumeDoNothingAfterGameOver() {
-        val floor = Board.fromText(List(18) { "...####..." }.joinToString("\n"))
+        val floor = blockOutAfterDropBoard()
         val over = startedGame(floor)
         over.tick(0, listOf(Input.HardDrop))
         val before = over.snapshot()
@@ -470,7 +470,7 @@ class GameInputTest {
         game.tick(100)
         game.pause()
         assertEquals(100L, game.tick(500).snapshot.elapsedMs)
-        val floor = Board.fromText(List(18) { "...####..." }.joinToString("\n"))
+        val floor = blockOutAfterDropBoard()
         val over = startedGame(floor)
         over.tick(100)
         over.tick(0, listOf(Input.HardDrop)) // block out at 100 ms

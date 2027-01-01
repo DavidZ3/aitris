@@ -328,17 +328,19 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     }
 
     /**
-     * Spawns [type] at its spawn position (ENGINE.md 14.4). If it does not fit, the game ends, except a
-     * Zen game, which clears the board and spawns it there.
+     * Spawns [type] at its spawn position, or up to two rows higher if it does not fit there (ENGINE.md 14.4).
+     * If it fits at none of these, the game ends, except a Zen game, which clears the board and spawns it at its
+     * spawn position.
      */
     private fun spawnNext(type: PieceType) {
-        val piece = Spawner.spawn(type)
-        if (!board.canPlace(piece)) {
+        var piece = Spawner.spawnOn(board, type)
+        if (piece == null) {
             if (config.mode != GameMode.ZEN) {
                 gameOver(GameOverReason.BLOCK_OUT)
                 return
             }
             resetBoard()
+            piece = Spawner.spawn(type)
         }
         active = piece
         lowestY = piece.y

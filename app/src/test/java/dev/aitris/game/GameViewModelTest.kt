@@ -361,7 +361,7 @@ class GameViewModelTest {
     /** Hard-drops one piece per frame until the game is over. Returns the time of the last frame sent. */
     private fun GameViewModel.dropUntilGameOver(startNanos: Long): Long {
         var nanos = startNanos
-        // A block-out comes after roughly 20 pieces stacked in the spawn columns; 200 is a safety bound.
+        // A top-out comes after roughly 12 pieces stacked in the spawn columns; 200 is a safety bound.
         repeat(200) {
             if (state.value.status == GameStatus.GAME_OVER) return nanos
             onInput(Input.HardDrop)
@@ -636,7 +636,7 @@ class GameViewModelTest {
         val records = FakeRecords()
         val vm = GameViewModel(configFactory = { configs.removeAt(0) }, records = records)
         val nanos = vm.playToGameOver()
-        assertEquals(Record(GameConfig(seed = 42), vm.state.value, GameOverReason.BLOCK_OUT), records.calls.single())
+        assertEquals(Record(GameConfig(seed = 42), vm.state.value, GameOverReason.LOCK_OUT), records.calls.single())
 
         vm.restart()
         vm.dropUntilGameOver(nanos)
@@ -691,7 +691,7 @@ class GameViewModelTest {
 
     @Test
     fun aBlockOutIsRecordedAsABlockOut() = runTest {
-        val (event, recorded) = reasonsOf(GameConfig(seed = 42), List(11) { "" })
+        val (event, recorded) = reasonsOf(GameConfig(seed = 42), "w,,,,,,w,w".split(","))
 
         assertEquals(GameOverReason.BLOCK_OUT, event)
         assertEquals(event, recorded)

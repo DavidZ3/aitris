@@ -37,9 +37,6 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.aitris.data.DailyResult
-import dev.aitris.data.DailyScore
-import dev.aitris.data.DailyScoreStore
 import dev.aitris.data.HighScore
 import dev.aitris.data.HighScoreRepository
 import dev.aitris.data.HighScoreStore
@@ -83,12 +80,6 @@ class ScoresScreenTest {
         override val times = MutableStateFlow(initial)
 
         override suspend fun submit(result: SprintResult): Int? = error("the screen must not submit")
-    }
-
-    private class FakeDailyScores(initial: List<DailyScore> = emptyList()) : DailyScoreStore {
-        override val scores = MutableStateFlow(initial)
-
-        override suspend fun submit(score: DailyScore): DailyResult = error("the screen must not submit")
     }
 
     @Before
@@ -500,97 +491,12 @@ class ScoresScreenTest {
         listOf("1.", "1:01.00", "2026-06-01").forEach { assertEquals("lines of $it", 1, layoutOf(cell(it)).lineCount) }
     }
 
-    private fun twoDays() = listOf(
-        DailyScore(epochDay = 20816, score = 12345, lines = 31, level = 4),
-        DailyScore(epochDay = 20815, score = 900, lines = 9, level = 1),
-    )
-
-    private fun showThreeTabs(daily: DailyScoreStore = FakeDailyScores(twoDays())) {
-        composeRule.setContent {
-            ScoresScreen(
-                onBack = {},
-                store = FakeStore(threeScores()),
-                sprintTimes = FakeSprintTimes(threeTimes()),
-                daily = daily,
-            )
-        }
-    }
-
-    /** The zone of the test is far ahead of UTC: the date of a day must not depend on it. */
-    @Test
-    fun theDailyTabShowsDateAndScoreNewestDayFirst() {
-        showThreeTabs()
-
-        chooseTab("Daily")
-
-        composeRule.onNodeWithText("Daily").assertIsSelected()
-        assertEquals(listOf(listOf("2026-12-29", "12345"), listOf("2026-12-28", "900")), rowTexts())
-    }
-
-    @Test
-    fun anEmptyDailyTableSaysNoDailyGamesYet() {
-        showThreeTabs(FakeDailyScores())
-
-        chooseTab("Daily")
-
-        composeRule.onNodeWithText("No daily games yet").assertIsDisplayed()
-        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(0)
-        assertEquals(DuskPalette.textMuted, styleOf("No daily games yet").color)
-    }
-
-    @Test
-    fun theDailyTabComesAfterSprint() {
-        showThreeTabs()
-
-        val tabs = listOf("Marathon", "Sprint", "Daily").map {
-            composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot
-        }
-
-        tabs.zipWithNext().forEach { (left, right) -> assertTrue("out of order: $tabs", left.right <= right.left) }
-    }
-
-    @Test
-    fun theDailyTabIsThereWithoutSprintTimes() {
-        composeRule.setContent {
-            ScoresScreen(onBack = {}, store = FakeStore(threeScores()), daily = FakeDailyScores(twoDays()))
-        }
-
-        composeRule.onNodeWithText("Sprint").assertDoesNotExist()
-        chooseTab("Daily")
-
-        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(2)
-    }
-
-    @Test
-    fun theThreeTabLabelsEachStayOnOneLineAt384DpAndDoubleFontScale() {
-        composeRule.setContent {
-            val density = LocalDensity.current.density
-            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
-                Box(Modifier.size(width = 384.dp, height = 700.dp)) {
-                    ScoresScreen(
-                        onBack = {},
-                        store = FakeStore(),
-                        sprintTimes = FakeSprintTimes(),
-                        daily = FakeDailyScores(),
-                    )
-                }
-            }
-        }
-
-        for (label in listOf("Marathon", "Sprint", "Daily")) {
-            composeRule.onNodeWithText(label).assertIsDisplayed()
-            val layout = layoutOf(cell(label))
-            assertEquals("lines of $label", 1, layout.lineCount)
-            assertTrue("$label is cut off", fits(layout))
-        }
-    }
-
     private val longValues = 99_999_999L
 
     /**
-     * Ten rows each, with long values and one short one to line up with. Sprint and Daily rows with any
-     * time or score that play can reach still fit at double font scale, so the first row of each holds the
-     * largest the type allows: only that shows whether those two tables shrink.
+     * Ten rows each, with long values and one short one to line up with. Sprint rows with any
+     * time that play can reach still fit at double font scale, so the first row of each holds the
+     * largest the type allows: only that shows whether that table shrinks.
      */
     private fun showLongValues(fontScale: () -> Float) {
         val scores = (0 until 10).map {
@@ -605,14 +511,6 @@ class ScoresScreenTest {
             }
             SprintResult(elapsedMs = elapsed, epochMillis = epochAt(11, 20 + it, 12))
         }
-        val days = (0 until 10).map {
-            val score = when (it) {
-                0 -> Long.MAX_VALUE
-                9 -> 900L
-                else -> longValues - it
-            }
-            DailyScore(epochDay = 20816L - it, score = score, lines = 31, level = 4)
-        }
         composeRule.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale())) {
@@ -621,7 +519,6 @@ class ScoresScreenTest {
                         onBack = {},
                         store = FakeStore(scores),
                         sprintTimes = FakeSprintTimes(times),
-                        daily = FakeDailyScores(days),
                     )
                 }
             }
@@ -680,7 +577,7 @@ class ScoresScreenTest {
             .size.width
     }
 
-    private val tablesAndCells = listOf("Marathon" to 5, "Sprint" to 3, "Daily" to 2)
+    private val tablesAndCells = listOf("Marathon" to 5, "Sprint" to 3)
 
     /** One test for each table, so that a failure in one does not hide the others. */
     private fun assertTableFitsAtEveryFontScale(tab: String, cellsPerRow: Int) {
@@ -701,10 +598,6 @@ class ScoresScreenTest {
     @Test
     fun everySprintCellStaysWholeOnOneLineAtEveryFontScale() =
         assertTableFitsAtEveryFontScale("Sprint", cellsPerRow = 3)
-
-    @Test
-    fun everyDailyCellStaysWholeOnOneLineAtEveryFontScale() =
-        assertTableFitsAtEveryFontScale("Daily", cellsPerRow = 2)
 
     @Test
     fun nothingShrinksAtFontScaleOne() {

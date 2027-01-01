@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +33,7 @@ import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.game.GameScreen
 import dev.aitris.game.GameViewModel
+import dev.aitris.nav.AiTrisNavHost
 import dev.aitris.ui.settings.SettingsScreen
 import dev.aitris.ui.stats.StatsScreen
 import kotlinx.coroutines.flow.Flow
@@ -97,6 +99,35 @@ class AiTrisThemeTest {
     @Composable
     private fun Statistics() = StatsScreen(onBack = {}, store = EmptyStats)
 
+    @Composable
+    private fun Settings() {
+        val repository = remember { SettingsRepository(SoundOff) }
+        SettingsScreen(onBack = {}, repository = repository)
+    }
+
+    @Composable
+    private fun Game(game: GameViewModel) =
+        GameScreen(onQuit = {}, viewModel = game, createFeedback = { RecordingFeedback() })
+
+    private fun assertSettingsShowLoud() = assertShows(
+        colorsShown(),
+        "background" to loud.background,
+        "text" to loud.text,
+        "a switch that is on" to loud.accent,
+        "a switch that is off" to loud.wellBackground,
+        "its thumb" to loud.textMuted,
+        "button" to loud.button,
+    )
+
+    /** Not the grid: its thin lines are blended with the well, so no pixel has their exact color. */
+    private fun assertGameShowsLoud() = assertShows(
+        colorsShown(),
+        "background" to loud.background,
+        "wellBackground" to loud.wellBackground,
+        "wellBorder" to loud.wellBorder,
+        "text" to loud.text,
+    )
+
     /** "Back" is a text button, so its label has the color of the buttons. */
     @Test
     fun theStatisticsFollowThePalette() {
@@ -111,42 +142,35 @@ class AiTrisThemeTest {
         )
     }
 
+    /** Through the nav host, which the app starts with. */
     @Test
-    fun theSettingsFollowThePalette() {
-        composeRule.setContent {
-            AiTrisTheme(loud) { SettingsScreen(onBack = {}, repository = SettingsRepository(SoundOff)) }
-        }
+    fun theMenuFollowsThePalette() {
+        composeRule.setContent { AiTrisTheme(loud) { AiTrisNavHost() } }
 
         assertShows(
             colorsShown(),
             "background" to loud.background,
-            "text" to loud.text,
-            "a switch that is on" to loud.accent,
-            "a switch that is off" to loud.wellBackground,
-            "its thumb" to loud.textMuted,
+            "the title" to loud.accent,
             "button" to loud.button,
+            "buttonText" to loud.buttonText,
         )
     }
 
-    /** Not the grid: its thin lines are blended with the well, so no pixel has their exact color. */
+    @Test
+    fun theSettingsFollowThePalette() {
+        composeRule.setContent { AiTrisTheme(loud) { Settings() } }
+
+        assertSettingsShowLoud()
+    }
+
     @Test
     fun theGameScreenFollowsThePalette() {
         composeRule.mainClock.autoAdvance = false
         val game = GameViewModel()
-        composeRule.setContent {
-            AiTrisTheme(loud) {
-                GameScreen(onQuit = {}, viewModel = game, createFeedback = { RecordingFeedback() })
-            }
-        }
+        composeRule.setContent { AiTrisTheme(loud) { Game(game) } }
         composeRule.awaitFullScreen(composeRule.activity)
 
-        assertShows(
-            colorsShown(),
-            "background" to loud.background,
-            "wellBackground" to loud.wellBackground,
-            "wellBorder" to loud.wellBorder,
-            "text" to loud.text,
-        )
+        assertGameShowsLoud()
     }
 
     /** Material draws a disabled button in other colors, mostly see-through. */
@@ -191,5 +215,32 @@ class AiTrisThemeTest {
             "button" to loud.button,
             "buttonText" to loud.buttonText,
         )
+    }
+
+    /** The screen where a player will pick a theme. */
+    @Test
+    fun aNewPaletteArrivesWhileTheSettingsAreShown() {
+        var palette by mutableStateOf(DuskPalette)
+        composeRule.setContent { AiTrisTheme(palette) { Settings() } }
+        assertTrue("Dusk is not shown first", DuskPalette.accent in colorsShown())
+
+        composeRule.runOnUiThread { palette = loud }
+
+        assertSettingsShowLoud()
+    }
+
+    @Test
+    fun aNewPaletteArrivesWhileAGameIsShown() {
+        composeRule.mainClock.autoAdvance = false
+        val game = GameViewModel()
+        var palette by mutableStateOf(DuskPalette)
+        composeRule.setContent { AiTrisTheme(palette) { Game(game) } }
+        composeRule.awaitFullScreen(composeRule.activity)
+        assertTrue("Dusk is not shown first", DuskPalette.wellBackground in colorsShown())
+
+        composeRule.runOnUiThread { palette = loud }
+        repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+
+        assertGameShowsLoud()
     }
 }

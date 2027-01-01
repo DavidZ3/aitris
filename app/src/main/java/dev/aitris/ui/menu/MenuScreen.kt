@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import dev.aitris.engine.GameMode
-import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.theme.LocalPalette
 
 /**
  * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores, Statistics
@@ -76,11 +76,11 @@ private fun MenuButtons(
     Column(
         Modifier
             .fillMaxSize()
-            .background(DuskPalette.background),
+            .background(LocalPalette.current.background),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("AiTris", color = DuskPalette.accent, fontSize = 40.sp)
+        Text("AiTris", color = LocalPalette.current.accent, fontSize = 40.sp)
         Spacer(Modifier.height(32.dp))
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

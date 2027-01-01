@@ -21,14 +21,14 @@ internal const val NEXT_COLUMN_PIECES = 5
 /** Test tag of the column of next pieces beside the board. */
 internal const val NEXT_COLUMN_TAG = "nextColumn"
 
-internal val NEXT_COLUMN_WIDTH = 44.dp
+internal val NEXT_COLUMN_WIDTH = 48.dp
 
 /** The block size of the piece that spawns next, and of the ones after it. */
-private val FIRST_CELL = 10.5.dp
-private val LATER_CELL = 8.5.dp
+private val FIRST_CELL = 11.dp
+private val LATER_CELL = 9.dp
 
-/** The height of the first piece's part of the column, which a line divides from the rest. */
-private val FIRST_SLOT = 44.dp
+/** The height of the first piece's part of the column, which has a lighter frame of its own. */
+private val FIRST_SLOT = 48.dp
 private val LATER_SLOT = 32.dp
 private val BOTTOM_SPACE = 4.dp
 
@@ -51,8 +51,8 @@ internal fun NextColumn(next: List<PieceType>, palette: Palette, modifier: Modif
         val panel = Size(size.width, NEXT_COLUMN_HEIGHT.toPx().coerceAtMost(size.height))
         drawRect(palette.wellBackground, size = panel)
         drawRect(palette.wellBorder, size = panel, style = Stroke(width = 2.dp.toPx()))
-        val divider = FIRST_SLOT.toPx()
-        drawLine(palette.wellBorder, Offset(0f, divider), Offset(size.width, divider), strokeWidth = 2.dp.toPx())
+        val first = Size(size.width, FIRST_SLOT.toPx())
+        drawRect(palette.textMuted, size = first, style = Stroke(width = 2.dp.toPx()))
         nextColumnBlocks(next, size.width, density, palette).forEach {
             drawBlock(it.origin.x, it.origin.y, it.cellSize, it.color)
         }

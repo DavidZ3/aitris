@@ -94,7 +94,7 @@ Sources under `app/src/main/java/dev/aitris/`.
 | `dev.aitris.ui.menu` | `MenuScreen.kt`, `ModePicker.kt` | Continue, Play, High scores, Statistics, Settings; the picker for the four modes and the start level, a cover over the menu |
 | `dev.aitris.ui.scores` | `ScoresScreen.kt` | Three tabs: Marathon, Sprint and Cheese, each over its own store |
 | `dev.aitris.ui.stats` | `StatsScreen.kt` | The lifetime totals |
-| `dev.aitris.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece and swipe sensitivity, saved at once |
+| `dev.aitris.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece, swipe sensitivity and the place of the next pieces, saved at once |
 | `dev.aitris.ui` | `TimeText.kt`, `CountText.kt` | Times and counts of lines and pieces as text, for the HUD, the result and the tables |
 | `dev.aitris.ui.theme` | `Theme.kt`, `Palette.kt` | The palette: every color of the app, and the ghost colors worked out from them once. `AiTrisTheme` hands it to the screens (`LocalPalette`) and to the Material buttons (ADR 0025) |
 | `dev.aitris.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; leaves out drops meant for a piece that has locked (section 3.1); mode, start level and seed of the next game |
@@ -349,7 +349,8 @@ backup (#227).
 
 ## 7. Rendering
 
-- One `Canvas` per drawn thing: `Playfield` (the well) and `PiecePreview` (hold and next). No
+- One `Canvas` per drawn thing: `Playfield` (the well), `PiecePreview` (hold, and next in the top bar)
+  and `NextColumn` (next beside the board). No
   Views, no `SurfaceView`, no game engine (ADR 0004). Draw order in the well: background, grid, locked
   cells, ghost, active piece, border, line flash rows, quad border.
 - **Who reads what.** The snapshot differs in every frame while PLAYING. `GameScreen` hands it on as a `State`
@@ -358,7 +359,8 @@ backup (#227).
   | Reader | Takes | Works again when |
   |---|---|---|
   | `GameScreen` | `status` | the status changes |
-  | `LiveTopBar` (`GameScreen.kt`) | `TopBarState`: hold and whether it is available, next, score, level, lines, lines left | one of them changes |
+  | `LiveTopBar` (`GameScreen.kt`) | `TopBarState`: hold and whether it is available, next (if in the bar), score, level, lines, lines left | one of them changes |
+  | `LiveNextColumn` (`NextColumn.kt`) | the next five pieces; the column is drawn in a layer of its own | a piece comes or is held for the first time |
   | `Playfield`, in its draw lambda | `WellState`: board, active piece, ghost | the picture changes; it draws and does not recompose |
   | `TimeNumber` (`Hud.kt`), Sprint and Cheese only | the text of `elapsedMs`, in tenths | ten times a second |
   | `GameOverOverlay` | the whole snapshot | never: a finished game publishes no more |

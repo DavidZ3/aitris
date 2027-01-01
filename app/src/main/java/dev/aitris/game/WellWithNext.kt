@@ -12,6 +12,9 @@ import androidx.compose.ui.unit.dp
 
 private val COLUMN_GAP = 4.dp
 
+/** How far the column reaches into the screen's padding, so that the well does not pay for all of its width. */
+private val OVERHANG = 4.dp
+
 /**
  * The well with the column of next pieces beside it, left of it when [onTheLeft]. The well gets all
  * the room the column leaves, the two are centered as one, and the column starts level with the top
@@ -28,7 +31,9 @@ internal fun WellWithNext(
         modifier = Modifier.fillMaxSize(),
     ) { (wells, columns), constraints ->
         val columnWidth = NEXT_COLUMN_WIDTH.roundToPx()
-        val beside = columnWidth + COLUMN_GAP.roundToPx()
+        val gap = COLUMN_GAP.roundToPx()
+        val overhang = OVERHANG.roundToPx()
+        val beside = columnWidth + gap - overhang
         val placedWell = wells.single().measure(
             Constraints(
                 maxWidth = (constraints.maxWidth - beside).coerceAtLeast(0),
@@ -42,7 +47,7 @@ internal fun WellWithNext(
         val top = (constraints.maxHeight - placedWell.height) / 2
         layout(constraints.maxWidth, constraints.maxHeight) {
             placedWell.place(if (onTheLeft) left + beside else left, top)
-            placedColumn.place(if (onTheLeft) left else left + placedWell.width + beside - columnWidth, top)
+            placedColumn.place(if (onTheLeft) left - overhang else left + placedWell.width + gap, top)
         }
     }
 }

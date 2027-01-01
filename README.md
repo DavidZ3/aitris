@@ -15,17 +15,20 @@
   <a href="#for-developers"><b>For developers</b></a>
 </p>
 
-## Three ways to play
+## Four ways to play
 
 - **Marathon:** the classic. The pieces fall faster as you clear lines, and you play until the stack reaches the top.
-- **Sprint 40:** clear 40 lines as fast as you can, against the clock.
-- **Cheese 100:** dig through 100 rows of junk that push up from below, each with a single hole, against the clock.
 - **Zen:** no speeding up and no game over. If the stack gets too high, the board empties and you carry on.
+- **Sprint 40:** clear 40 lines as fast as you can, against the clock. The game counts down the lines you have left.
+- **Cheese 100:** dig through 100 rows of junk that push up from below, each with a single hole, against the clock.
+
+In Marathon and Zen you choose the level you start at, from 1 to 20.
 
 <p align="center">
   <img src="docs/images/menu.png" width="144" alt="The menu with Continue, Play, High scores, Statistics and Settings">
-  <img src="docs/images/modes.png" width="144" alt="The mode picker with Marathon, Sprint 40 and Zen">
-  <img src="docs/images/sprint.png" width="144" alt="A Sprint in progress, with the running time at the top">
+  <img src="docs/images/modes.png" width="144" alt="The mode picker: the starting level, set to 5, with Marathon and Zen, then Sprint 40 and Cheese 100">
+  <img src="docs/images/sprint.png" width="144" alt="A Sprint in progress, with the running time and 19 lines left at the top">
+  <img src="docs/images/cheese.png" width="144" alt="A Cheese game in progress: rows of gray junk with one hole each, colored pieces on top, and 58 rows left">
   <img src="docs/images/statistics.png" width="144" alt="The statistics screen with games played, lines, pieces and play time">
 </p>
 
@@ -34,14 +37,14 @@ And besides that:
 - **Made for your thumb.** There are no buttons on the board. Swipe and tap anywhere below the top bar, and set the swipe sensitivity: low, normal or high.
 - **See what is coming.** The next three pieces, a piece to keep for later, and an outline where the falling piece will land.
 - **Stop any time.** A paused game waits for you in the menu, also after you close the app.
-- **Your numbers.** High scores, best Sprint times, a best score for each day, and statistics over the games you finish.
+- **Your numbers.** High scores, best Sprint and Cheese times, and statistics over the games you finish.
 - **Sound, music and vibration,** each with its own switch. If you are listening to something else, the game's music stays quiet.
 - **Easy on the battery.** Nothing is redrawn while nothing on the screen changes.
 - **No ads, no account, no internet.** The app cannot go online at all. Everything stays on your phone.
 
 ## How to play
 
-Fill a row from side to side and it disappears. The more rows you clear at once, the more points you get.
+Fill a row from side to side and it disappears. The more rows you clear at once, the more points you get. A full clear, which leaves the board empty, is worth a bonus of 800 to 3,200 points times the level ([the rules](docs/ENGINE.md#12-scoring-and-levels)).
 
 | Do this | And the piece |
 |---|---|

@@ -6,7 +6,7 @@ package dev.aitris.engine
  * Cells are indexed `y * WIDTH + x`, with `y = 0` at the floor. Only the bottom
  * [VISIBLE_HEIGHT] rows are drawn; the rows above are a hidden buffer.
  */
-class Board private constructor(private val cells: Array<PieceType?>) {
+class Board private constructor(private val cells: Array<Block?>) {
 
     companion object {
         /** Number of columns in the well. */
@@ -20,6 +20,7 @@ class Board private constructor(private val cells: Array<PieceType?>) {
 
         private const val EMPTY_CHAR = '.'
         private const val FILLED_CHAR = '#'
+        private const val JUNK_CHAR = 'X'
 
         /** A board with every cell free. */
         fun empty(): Board = Board(arrayOfNulls(WIDTH * HEIGHT))
@@ -34,7 +35,7 @@ class Board private constructor(private val cells: Array<PieceType?>) {
         fun fromText(text: String): Board {
             val lines = text.trimIndent().lines().filter { it.isNotBlank() }
             require(lines.size <= HEIGHT) { "Too many rows: ${lines.size} > $HEIGHT" }
-            val cells = arrayOfNulls<PieceType>(WIDTH * HEIGHT)
+            val cells = arrayOfNulls<Block>(WIDTH * HEIGHT)
             lines.forEachIndexed { index, line ->
                 require(line.length == WIDTH) { "Row must be $WIDTH characters: '$line'" }
                 val y = lines.size - 1 - index
@@ -48,16 +49,17 @@ class Board private constructor(private val cells: Array<PieceType?>) {
          *
          * @throws IllegalArgumentException if [cells] does not have exactly `WIDTH * HEIGHT` entries.
          */
-        internal fun fromCells(cells: List<PieceType?>): Board {
+        internal fun fromCells(cells: List<Block?>): Board {
             require(cells.size == WIDTH * HEIGHT) {
                 "Expected ${WIDTH * HEIGHT} cells, got ${cells.size}"
             }
             return Board(cells.toTypedArray())
         }
 
-        private fun parseCell(c: Char): PieceType? {
+        private fun parseCell(c: Char): Block? {
             if (c == EMPTY_CHAR) return null
             if (c == FILLED_CHAR) return PieceType.I
+            if (c == JUNK_CHAR) return Block.Junk
             return PieceType.entries.firstOrNull { it.name[0] == c }
                 ?: throw IllegalArgumentException("Unknown cell character '$c'")
         }
@@ -67,16 +69,16 @@ class Board private constructor(private val cells: Array<PieceType?>) {
     fun isInside(x: Int, y: Int): Boolean = x in 0 until WIDTH && y in 0 until HEIGHT
 
     /**
-     * The piece type at `(x, y)`, or null when the cell is free.
+     * The block at `(x, y)`, or null when the cell is free.
      *
      * @throws IndexOutOfBoundsException if `(x, y)` is outside the board.
      */
-    operator fun get(x: Int, y: Int): PieceType? {
+    operator fun get(x: Int, y: Int): Block? {
         if (!isInside(x, y)) throw IndexOutOfBoundsException("($x, $y) is outside the board")
         return cells[y * WIDTH + x]
     }
 
-    /** True when `(x, y)` is on the board and holds no piece. */
+    /** True when `(x, y)` is on the board and holds no block. */
     fun isFree(x: Int, y: Int): Boolean = isInside(x, y) && get(x, y) == null
 
     /**
@@ -96,17 +98,18 @@ class Board private constructor(private val cells: Array<PieceType?>) {
     }
 
     /**
-     * Renders the bottom [rows] rows, top row first, joined with newlines. Typed cells print
-     * their letter; with [shapeOnly] every filled cell prints `#`.
+     * Renders the bottom [rows] rows, top row first, joined with newlines. Cells of a piece print
+     * its letter and junk prints `X`; with [shapeOnly] every filled cell prints `#`.
      */
     fun toText(rows: Int = VISIBLE_HEIGHT, shapeOnly: Boolean = false): String =
         (rows - 1 downTo 0).joinToString("\n") { y ->
             (0 until WIDTH).joinToString("") { x ->
-                val type = cells[y * WIDTH + x]
+                val block = cells[y * WIDTH + x]
                 when {
-                    type == null -> EMPTY_CHAR.toString()
+                    block == null -> EMPTY_CHAR.toString()
                     shapeOnly -> FILLED_CHAR.toString()
-                    else -> type.name
+                    block is PieceType -> block.name
+                    else -> JUNK_CHAR.toString()
                 }
             }
         }

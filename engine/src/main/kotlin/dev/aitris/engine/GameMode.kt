@@ -11,6 +11,9 @@ enum class GameMode {
     /** No goal and no game over: a Zen game never tops out. */
     ZEN,
 
+    /** Clear [GameConfig.cheeseGoal] junk rows, which come in from below; the level never rises. */
+    CHEESE,
+
     /** The daily challenge: the rules of [MARATHON]; the app seeds it with the day. */
     DAILY,
 }

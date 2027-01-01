@@ -10,6 +10,7 @@ import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameStats
+import dev.aitris.engine.JunkState
 import dev.aitris.engine.PieceType
 import dev.aitris.engine.Rotation
 import dev.aitris.engine.SavedGame
@@ -50,6 +51,7 @@ internal data class SavedGameDto(
     val lastActionWasRotation: Boolean = false,
     val lastKickIndex: Int = 0,
     val stats: GameStatsDto = GameStatsDto(),
+    val junk: JunkStateDto? = null,
 ) {
     /** Mirror of [GameConfig]. */
     @Serializable
@@ -64,6 +66,7 @@ internal data class SavedGameDto(
         val previewSize: Int,
         val mode: String = "MARATHON",
         val sprintGoal: Int = 40,
+        val cheeseGoal: Int = 100,
     )
 
     /** Mirror of [GameStats]. */
@@ -75,6 +78,10 @@ internal data class SavedGameDto(
         val triples: Int = 0,
         val quads: Int = 0,
     )
+
+    /** Mirror of [JunkState]. */
+    @Serializable
+    internal data class JunkStateDto(val cleared: Int, val rngState: Long)
 
     /** Mirror of [ActivePiece]: [type] and [rotation] are enum names. */
     @Serializable
@@ -99,6 +106,7 @@ internal fun SavedGame.toDto(): SavedGameDto = SavedGameDto(
         previewSize = config.previewSize,
         mode = config.mode.name,
         sprintGoal = config.sprintGoal,
+        cheeseGoal = config.cheeseGoal,
     ),
     boardText = boardText,
     active = active?.let { SavedGameDto.ActivePieceDto(it.type.name, it.rotation.name, it.x, it.y) },
@@ -126,6 +134,7 @@ internal fun SavedGame.toDto(): SavedGameDto = SavedGameDto(
         triples = stats.triples,
         quads = stats.quads,
     ),
+    junk = junk?.let { SavedGameDto.JunkStateDto(it.cleared, it.rngState) },
 )
 
 /**
@@ -145,6 +154,7 @@ internal fun SavedGameDto.toSavedGame(): SavedGame = SavedGame(
         previewSize = config.previewSize,
         mode = GameMode.valueOf(config.mode),
         sprintGoal = config.sprintGoal,
+        cheeseGoal = config.cheeseGoal,
     ),
     boardText = boardText,
     active = active?.let { ActivePiece(PieceType.valueOf(it.type), Rotation.valueOf(it.rotation), it.x, it.y) },
@@ -172,6 +182,7 @@ internal fun SavedGameDto.toSavedGame(): SavedGame = SavedGame(
         triples = stats.triples,
         quads = stats.quads,
     ),
+    junk = junk?.let { JunkState(it.cleared, it.rngState) },
 )
 
 /**

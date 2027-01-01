@@ -49,6 +49,8 @@ class StoredGameRecords(
                     GameMode.SPRINT -> submitTime(final, reason)
                     // A Zen game never ends by itself (#50), so it has no result here.
                     GameMode.ZEN -> GameOverSummary.None
+                    // Not offered yet: its own table comes with the app part of #257.
+                    GameMode.CHEESE -> GameOverSummary.None
                     GameMode.DAILY -> submitDaily(config.seed, final)
                 }
             }

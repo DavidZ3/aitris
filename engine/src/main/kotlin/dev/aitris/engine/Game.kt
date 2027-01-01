@@ -16,8 +16,9 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     private val holdSlot = HoldSlot()
     private val scoring = Scoring(
         config.startLevel,
-        levelLocked = config.mode == GameMode.SPRINT || config.mode == GameMode.ZEN,
+        levelLocked = config.mode == GameMode.SPRINT || config.mode == GameMode.ZEN || config.mode == GameMode.CHEESE,
     )
+    private var junk = if (config.mode == GameMode.CHEESE) JunkSupply(config.cheeseGoal, config.seed) else null
     private val lockDelay = LockDelay(config.lockDelayMs, config.maxLockResets)
     private val autoShift = AutoShift(config.dasMs, config.arrMs)
     private var softDropHeld = false
@@ -54,6 +55,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             stats = stats,
             mode = config.mode,
             gameOverReason = gameOverReason,
+            linesLeft = junk?.linesLeft,
         )
     }
 
@@ -88,11 +90,12 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             lastActionWasRotation = lastActionWasRotation,
             lastKickIndex = lastKickIndex,
             stats = stats,
+            junk = junk?.state(),
         )
     }
 
     /**
-     * Moves from READY to PLAYING and spawns the first piece.
+     * Moves from READY to PLAYING and spawns the first piece, in a CHEESE game on top of the first junk rows.
      *
      * @throws IllegalStateException if the game is not READY.
      */
@@ -100,6 +103,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         check(gameStatus == GameStatus.READY) { "start() requires READY, was $gameStatus" }
         events.clear()
         gameStatus = GameStatus.PLAYING
+        addJunk(clearedLines = false)
         spawnNext(queue.take())
         return TickResult(snapshot(), events.toList())
     }
@@ -266,8 +270,9 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
     /**
      * Locks the active piece, clears full rows, scores, and spawns the next piece (ENGINE.md 14.4). A
      * soft drop ends with its piece: the next one falls at normal speed until soft drop is pressed again. A
-     * lock that reaches the Sprint goal ends the game instead, even if it would also top out. A Zen lock-out
-     * clears the board, with the locked piece on it, and no line is cleared or scored.
+     * lock that reaches the goal of the mode ends the game instead, even if it would also top out. A Zen lock-out
+     * clears the board, with the locked piece on it, and no line is cleared or scored. In a CHEESE game junk
+     * comes in between the clear and the next piece.
      */
     private fun lockActive() {
         val piece = piece()
@@ -277,7 +282,11 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         events += GameEvent.PieceLocked(piece.type, piece.cells())
         stats = stats.copy(pieces = stats.pieces + 1)
         val rows = board.fullRows()
-        val goalReached = config.mode == GameMode.SPRINT && scoring.lines + rows.size >= config.sprintGoal
+        val junkRows = rows.count { board.isJunkRow(it) }
+        val goalReached = when (config.mode) {
+            GameMode.SPRINT -> scoring.lines + rows.size >= config.sprintGoal
+            else -> junk?.let { junkRows >= it.linesLeft } ?: false
+        }
         if (!goalReached && Spawner.isLockOut(piece.cells())) {
             if (config.mode != GameMode.ZEN) {
                 gameOver(GameOverReason.LOCK_OUT)
@@ -292,12 +301,26 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         if (rows.isNotEmpty()) board = board.clearRows(rows)
         val lockScore = scoring.onLock(rows.size, tSpin)
         stats = stats.withClear(rows.size)
+        junk?.onCleared(junkRows)
         if (rows.isNotEmpty()) {
             events += GameEvent.LinesCleared(rows, lockScore.points, lockScore.combo, lockScore.backToBack)
         }
         if (lockScore.levelUp) events += GameEvent.LevelUp(scoring.level)
         holdSlot.onPieceLocked()
-        if (goalReached) gameOver(GameOverReason.GOAL_REACHED) else spawnNext(queue.take())
+        if (goalReached) {
+            gameOver(GameOverReason.GOAL_REACHED)
+            return
+        }
+        addJunk(clearedLines = rows.isNotEmpty())
+        spawnNext(queue.take())
+    }
+
+    /** Lets the junk rows of a CHEESE game that are due come in from below (ENGINE.md section 17). */
+    private fun addJunk(clearedLines: Boolean) {
+        val holes = junk?.refill(board, clearedLines) ?: return
+        if (holes.isEmpty()) return
+        board = board.withJunkBelow(holes)
+        events += GameEvent.JunkAdded(holes.size)
     }
 
     /**
@@ -365,6 +388,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             game.lastKickIndex = saved.lastKickIndex
             game.elapsedMs = saved.elapsedMs
             game.stats = saved.stats
+            game.junk = saved.junk?.let { JunkSupply(saved.config.cheeseGoal, it) }
             game.gameStatus = GameStatus.PAUSED
             return game
         }
@@ -399,8 +423,21 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
                     "stats counters must not be negative, was ${saved.stats}"
                 }
             }
+            requireConsistentJunk(saved, board)
             require(saved.lastKickIndex in 0..MAX_RESTORED_KICK_INDEX) {
                 "lastKickIndex must be in 0..$MAX_RESTORED_KICK_INDEX, was ${saved.lastKickIndex}"
+            }
+        }
+
+        private fun requireConsistentJunk(saved: SavedGame, board: Board) {
+            require((saved.junk != null) == (saved.config.mode == GameMode.CHEESE)) {
+                "junk belongs to a CHEESE game and to no other, was ${saved.junk} in ${saved.config.mode}"
+            }
+            val cleared = saved.junk?.cleared ?: return
+            val goal = saved.config.cheeseGoal
+            require(cleared in 0 until goal) { "junk.cleared must be in 0 until $goal, was $cleared" }
+            require(board.junkRowCount() <= goal - cleared) {
+                "the board must not have more junk rows than are left, has ${board.junkRowCount()} of ${goal - cleared}"
             }
         }
     }

@@ -18,7 +18,7 @@ class PaletteLimitsTest {
     private val palettes = mapOf("Dusk" to DuskPalette)
 
     /** As light as a theme can be: on this grey, white and black both have 4.5 to 1. */
-    private val lightest = Palette(
+    private val lightest = DuskPalette.copy(
         background = Color(0xFF767676),
         wellBackground = Color(0xFF767676),
         gridLine = Color.Black,
@@ -72,7 +72,8 @@ class PaletteLimitsTest {
     /** The label of "Back" has the color of the buttons. A white label on them does not help it. */
     @Test
     fun aButtonColorTooDarkForTheLabelOfATextButtonIsFound() {
-        val palette = DuskPalette.copy(button = Color(0xFF1E3A8A), buttonText = Color.White)
+        // 3.9 to 1 on the background
+        val palette = DuskPalette.copy(button = Color(0xFF7A68AA), buttonText = Color.White)
         assertEquals(listOf("button on the background"), brokenLimits(palette))
     }
 

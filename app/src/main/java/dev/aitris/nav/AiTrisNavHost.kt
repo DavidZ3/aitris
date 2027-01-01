@@ -104,6 +104,7 @@ fun AiTrisNavHost(
                 onBack = entry.whenResumed { navController.popBackStack() },
                 store = graph.highScores,
                 sprintTimes = graph.sprintTimes,
+                cheeseTimes = graph.cheeseTimes,
             )
         }
         composable(Routes.STATS) { entry ->

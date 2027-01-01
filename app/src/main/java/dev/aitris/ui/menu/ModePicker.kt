@@ -39,6 +39,7 @@ internal const val MODE_PICKER_TAG = "modePicker"
 private val MODES = listOf(
     GameMode.MARATHON to "Marathon",
     GameMode.SPRINT to "Sprint 40",
+    GameMode.CHEESE to "Cheese 100",
     GameMode.ZEN to "Zen",
 )
 

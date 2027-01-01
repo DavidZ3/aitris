@@ -37,11 +37,13 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.aitris.data.BestTimeStore
+import dev.aitris.data.CheeseResult
 import dev.aitris.data.HighScore
 import dev.aitris.data.HighScoreRepository
 import dev.aitris.data.HighScoreStore
 import dev.aitris.data.SprintResult
-import dev.aitris.data.SprintTimeStore
+import dev.aitris.data.TimedResult
 import dev.aitris.data.dataStore
 import dev.aitris.ui.theme.DuskPalette
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -76,10 +78,10 @@ class ScoresScreenTest {
         override suspend fun submit(score: HighScore): Int? = error("the screen must not submit")
     }
 
-    private class FakeSprintTimes(initial: List<SprintResult> = emptyList()) : SprintTimeStore {
+    private class FakeTimes<T : TimedResult>(initial: List<T> = emptyList()) : BestTimeStore<T> {
         override val times = MutableStateFlow(initial)
 
-        override suspend fun submit(result: SprintResult): Int? = error("the screen must not submit")
+        override suspend fun submit(result: T): Int? = error("the screen must not submit")
     }
 
     @Before
@@ -337,13 +339,22 @@ class ScoresScreenTest {
         SprintResult(elapsedMs = 600_000, epochMillis = epochAt(3, 5, 0)),
     )
 
+    private fun threeCheeseTimes() = listOf(
+        CheeseResult(elapsedMs = 301_500, pieces = 474, epochMillis = epochAt(11, 30, 23)),
+        CheeseResult(elapsedMs = 299_990, pieces = 1, epochMillis = epochAt(1, 1, 0)),
+        CheeseResult(elapsedMs = 600_010, pieces = 1_203, epochMillis = epochAt(3, 5, 0)),
+    )
+
+    private fun tenCheeseTimes() = tenTimes().map { CheeseResult(it.elapsedMs, pieces = 474, it.epochMillis) }
+
     private fun tenTimes() = (1..10).map { SprintResult(elapsedMs = it * 61_000L, epochMillis = epochAt(6, it, 12)) }
 
     private fun showTabs(
         scores: HighScoreStore = FakeStore(threeScores()),
-        sprintTimes: SprintTimeStore = FakeSprintTimes(threeTimes()),
+        sprintTimes: BestTimeStore<SprintResult> = FakeTimes(threeTimes()),
+        cheeseTimes: BestTimeStore<CheeseResult> = FakeTimes(threeCheeseTimes()),
     ) {
-        composeRule.setContent { ScoresScreen(onBack = {}, store = scores, sprintTimes = sprintTimes) }
+        composeRule.setContent { ScoresScreen(onBack = {}, scores, sprintTimes, cheeseTimes) }
     }
 
     private fun chooseTab(title: String) {
@@ -351,20 +362,22 @@ class ScoresScreenTest {
     }
 
     @Test
-    fun thereAreNoTabsWithoutSprintTimes() {
+    fun thereAreNoTabsWithoutTimes() {
         composeRule.setContent { ScoresScreen(onBack = {}, store = FakeStore(threeScores())) }
 
-        composeRule.onNodeWithText("Marathon").assertDoesNotExist()
-        composeRule.onNodeWithText("Sprint").assertDoesNotExist()
+        for (tab in TABS) composeRule.onNodeWithText(tab).assertDoesNotExist()
     }
 
     @Test
     fun opensOnMarathonWithTheTabsUnderTheTitle() {
-        val sprintTimes = FakeSprintTimes(threeTimes())
+        val sprintTimes = FakeTimes(threeTimes())
         showTabs(sprintTimes = sprintTimes)
 
         composeRule.onNodeWithText("Marathon").assertIsSelected()
         composeRule.onNodeWithText("Sprint").assertIsNotSelected()
+        composeRule.onNodeWithText("Cheese").assertIsNotSelected()
+        val tabs = TABS.map { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
+        tabs.zipWithNext().forEach { (left, right) -> assertTrue("tabs out of order: $tabs", left.right <= right.left) }
         composeRule.onNodeWithText("4200", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("1:01.23", useUnmergedTree = true).assertDoesNotExist()
         composeRule.runOnIdle { assertEquals("only the chosen tab", 0, sprintTimes.times.subscriptionCount.value) }
@@ -392,8 +405,36 @@ class ScoresScreenTest {
     }
 
     @Test
+    fun theCheeseTabShowsPlaceTimePiecesAndLocalDateInStoreOrder() {
+        showTabs()
+
+        chooseTab("Cheese")
+
+        composeRule.onNodeWithText("Cheese").assertIsSelected()
+        assertEquals(
+            listOf(
+                listOf("1.", "5:01.50", "474 pieces", "2026-11-30"),
+                listOf("2.", "4:59.99", "1 piece", "2026-01-01"),
+                listOf("3.", "10:00.01", "1203 pieces", "2026-03-05"),
+            ),
+            rowTexts(),
+        )
+    }
+
+    @Test
+    fun anEmptyCheeseTableSaysNoTimesYetAlsoWhenThereAreSprintTimes() {
+        showTabs(cheeseTimes = FakeTimes())
+
+        chooseTab("Sprint")
+        chooseTab("Cheese")
+
+        composeRule.onNodeWithText("No times yet").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(SCORE_ROW_TAG).assertCountEquals(0)
+    }
+
+    @Test
     fun anEmptySprintTableSaysNoTimesYet() {
-        showTabs(sprintTimes = FakeSprintTimes())
+        showTabs(sprintTimes = FakeTimes())
 
         chooseTab("Sprint")
 
@@ -406,7 +447,7 @@ class ScoresScreenTest {
     fun aSprintTableThatHasNotLoadedShowsNeitherRowsNorText() {
         val emissions = MutableSharedFlow<List<SprintResult>>(replay = 1)
         showTabs(
-            sprintTimes = object : SprintTimeStore {
+            sprintTimes = object : BestTimeStore<SprintResult> {
                 override val times = emissions
 
                 override suspend fun submit(result: SprintResult): Int? = error("the screen must not submit")
@@ -441,7 +482,7 @@ class ScoresScreenTest {
     fun theChosenTabIsKeptWhenTheScreenIsRestored() {
         val tester = StateRestorationTester(composeRule)
         tester.setContent {
-            ScoresScreen(onBack = {}, store = FakeStore(threeScores()), sprintTimes = FakeSprintTimes(threeTimes()))
+            ScoresScreen(onBack = {}, store = FakeStore(threeScores()), sprintTimes = FakeTimes(threeTimes()))
         }
         chooseTab("Sprint")
 
@@ -454,7 +495,7 @@ class ScoresScreenTest {
     /** A saved choice can point past the tabs, as the choice of a removed tab does after an update. */
     @Test
     fun aKeptChoiceOfATabThatIsGoneShowsTheLastTab() {
-        var sprintTimes: SprintTimeStore? = FakeSprintTimes(threeTimes())
+        var sprintTimes: BestTimeStore<SprintResult>? = FakeTimes(threeTimes())
         val tester = StateRestorationTester(composeRule)
         tester.setContent { ScoresScreen(onBack = {}, store = FakeStore(threeScores()), sprintTimes = sprintTimes) }
         chooseTab("Sprint")
@@ -465,19 +506,19 @@ class ScoresScreenTest {
         composeRule.onNodeWithText("4200", useUnmergedTree = true).assertIsDisplayed()
     }
 
-    /** Narrower than a phone: at 384 dp two labels fit without shrinking. */
+    /** Narrower than a phone: at 384 dp the labels fit without shrinking. */
     @Test
     fun theTabLabelsEachStayWholeOnOneLineAtDoubleFontScale() {
         composeRule.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
                 Box(Modifier.size(width = 260.dp, height = 700.dp)) {
-                    ScoresScreen(onBack = {}, store = FakeStore(), sprintTimes = FakeSprintTimes())
+                    ScoresScreen(onBack = {}, FakeStore(), FakeTimes(), FakeTimes())
                 }
             }
         }
 
-        for (label in listOf("Marathon", "Sprint")) {
+        for (label in TABS) {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             val layout = layoutOf(cell(label))
             assertEquals("lines of $label", 1, layout.lineCount)
@@ -490,15 +531,14 @@ class ScoresScreenTest {
     fun tenRowsAndTheTabsFitAt384By700Dp() {
         composeRule.setContent {
             Box(Modifier.size(width = 384.dp, height = 700.dp)) {
-                ScoresScreen(onBack = {}, store = FakeStore(tenScores()), sprintTimes = FakeSprintTimes(tenTimes()))
+                ScoresScreen(onBack = {}, FakeStore(tenScores()), FakeTimes(tenTimes()), FakeTimes(tenCheeseTimes()))
             }
         }
 
-        for (tab in listOf("Marathon", "Sprint")) {
+        for (tab in TABS) {
             chooseTab(tab)
 
-            composeRule.onNodeWithText("Marathon").assertIsDisplayed()
-            composeRule.onNodeWithText("Sprint").assertIsDisplayed()
+            for (title in TABS) composeRule.onNodeWithText(title).assertIsDisplayed()
             val rows = composeRule.onAllNodesWithTag(SCORE_ROW_TAG)
             rows.assertCountEquals(10)
             for (index in 0 until 10) rows[index].assertIsDisplayed()
@@ -512,7 +552,7 @@ class ScoresScreenTest {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
                 Box(Modifier.size(width = 384.dp, height = 700.dp)) {
-                    ScoresScreen(onBack = {}, store = FakeStore(), sprintTimes = FakeSprintTimes(tenTimes()))
+                    ScoresScreen(onBack = {}, store = FakeStore(), sprintTimes = FakeTimes(tenTimes()))
                 }
             }
         }
@@ -530,8 +570,8 @@ class ScoresScreenTest {
 
     /**
      * Ten rows each, with long values and one short one to line up with. Sprint rows with any
-     * time that play can reach still fit at double font scale, so the first row of each holds the
-     * largest the type allows: only that shows whether that table shrinks.
+     * time that play can reach still fit at double font scale, so the first row of each table of times
+     * holds the largest the type allows: only that shows whether that table shrinks.
      */
     private fun showLongValues(fontScale: () -> Float) {
         val scores = (0 until 10).map {
@@ -553,7 +593,8 @@ class ScoresScreenTest {
                     ScoresScreen(
                         onBack = {},
                         store = FakeStore(scores),
-                        sprintTimes = FakeSprintTimes(times),
+                        sprintTimes = FakeTimes(times),
+                        cheeseTimes = FakeTimes(times.map { CheeseResult(it.elapsedMs, pieces = 9_999, it.epochMillis) }),
                     )
                 }
             }
@@ -612,7 +653,7 @@ class ScoresScreenTest {
             .size.width
     }
 
-    private val tablesAndCells = listOf("Marathon" to 5, "Sprint" to 3)
+    private val tablesAndCells = listOf("Marathon" to 5, "Sprint" to 3, "Cheese" to 4)
 
     /** One test for each table, so that a failure in one does not hide the others. */
     private fun assertTableFitsAtEveryFontScale(tab: String, cellsPerRow: Int) {
@@ -633,6 +674,10 @@ class ScoresScreenTest {
     @Test
     fun everySprintCellStaysWholeOnOneLineAtEveryFontScale() =
         assertTableFitsAtEveryFontScale("Sprint", cellsPerRow = 3)
+
+    @Test
+    fun everyCheeseCellStaysWholeOnOneLineAtEveryFontScale() =
+        assertTableFitsAtEveryFontScale("Cheese", cellsPerRow = 4)
 
     @Test
     fun nothingShrinksAtFontScaleOne() {
@@ -699,5 +744,8 @@ class ScoresScreenTest {
 
     private companion object {
         const val TIMEOUT_MILLIS = 10_000L
+
+        /** Left to right. */
+        val TABS = listOf("Marathon", "Sprint", "Cheese")
     }
 }

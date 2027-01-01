@@ -19,7 +19,10 @@ class AppGraph(
     val settings: SettingsRepository = SettingsRepository(dataStore)
 
     /** The Sprint best times. */
-    val sprintTimes: SprintTimeStore = SprintTimesRepository(dataStore)
+    val sprintTimes: BestTimeStore<SprintResult> = sprintTimesRepository(dataStore)
+
+    /** The Cheese best times. */
+    val cheeseTimes: BestTimeStore<CheeseResult> = cheeseTimesRepository(dataStore)
 
     /** The Marathon high score table. */
     val highScores: HighScoreStore = HighScoreRepository(dataStore)
@@ -29,7 +32,7 @@ class AppGraph(
 
     private val savedGames: SavedGameStore = SavedGameRepository(dataStore)
 
-    private val storedRecords = StoredGameRecords(highScores, savedGames, sprintTimes, stats, now)
+    private val storedRecords = StoredGameRecords(highScores, savedGames, sprintTimes, cheeseTimes, stats, now)
 
     /** Where finished, paused and abandoned games are recorded. */
     val records: GameRecords = storedRecords

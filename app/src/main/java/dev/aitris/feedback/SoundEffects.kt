@@ -121,7 +121,7 @@ internal fun soundFor(event: GameEvent): Int? = when (event) {
     is GameEvent.Held -> R.raw.sfx_hold
     is GameEvent.LinesCleared -> if (event.rows.size == 4) R.raw.sfx_clear4 else R.raw.sfx_clear
     is GameEvent.LevelUp -> R.raw.sfx_levelup
-    // The Sprint goal ends the game as a win, so it does not get the falling sound.
+    // A reached goal ends the game as a win, so it does not get the falling sound.
     is GameEvent.GameOver ->
         if (event.reason == GameOverReason.GOAL_REACHED) R.raw.sfx_levelup else R.raw.sfx_gameover
     else -> null

@@ -122,9 +122,9 @@ class ModePickerTest {
         assertEquals("clicks behind", 0, clicksBehind)
     }
 
-    /** The title and the four buttons, top to bottom, none over another. */
+    /** The title and the five buttons, top to bottom, none over another. */
     private fun assertInOrder() {
-        val items = listOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back").map { bounds(it) }
+        val items = listOf("Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen", "Back").map { bounds(it) }
         items.zipWithNext().forEach { (above, below) ->
             assertTrue("out of order: $items", above.bottom <= below.top)
         }
@@ -138,16 +138,17 @@ class ModePickerTest {
         assertInOrder()
         composeRule.onNodeWithText("Marathon").assertWidthIsEqualTo(240.dp)
         composeRule.onNodeWithText("Sprint 40").assertWidthIsEqualTo(240.dp)
+        composeRule.onNodeWithText("Cheese 100").assertWidthIsEqualTo(240.dp)
         composeRule.onNodeWithText("Zen").assertWidthIsEqualTo(240.dp)
     }
 
-    /** Three modes and "Back" are all there is. */
+    /** Four modes and "Back" are all there is. */
     @Test
     fun offersNothingElse() {
         show()
 
         composeRule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(MODE_PICKER_TAG)))
-            .assertCountEquals(4)
+            .assertCountEquals(5)
     }
 
     @Test
@@ -168,6 +169,16 @@ class ModePickerTest {
         tap("Sprint 40")
 
         assertCalls(modes = listOf(GameMode.SPRINT), backs = 0)
+    }
+
+    @Test
+    fun cheeseChoosesCheeseOnce() {
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+
+        tap("Cheese 100")
+
+        assertCalls(modes = listOf(GameMode.CHEESE), backs = 0)
     }
 
     @Test
@@ -328,7 +339,7 @@ class ModePickerTest {
         show(width = 384)
 
         assertInOrder()
-        for (label in listOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")) {
+        for (label in listOf("Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen", "Back")) {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             assertEquals("lines of $label", 1, linesOf(label))
         }
@@ -342,7 +353,7 @@ class ModePickerTest {
 
         assertInOrder()
         composeRule.onNodeWithText("Choose a mode").assertIsDisplayed()
-        for (label in listOf("Marathon", "Sprint 40", "Zen", "Back")) {
+        for (label in listOf("Marathon", "Sprint 40", "Cheese 100", "Zen", "Back")) {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             assertEquals("lines of $label", 1, linesOf(label))
         }

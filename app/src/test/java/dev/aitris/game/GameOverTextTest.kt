@@ -5,6 +5,7 @@ import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.GameStats
 import dev.aitris.engine.GameStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,7 +56,7 @@ class GameOverTextTest {
         val expected = GameOverText("Sprint complete", "1:01.23", "40 lines", null)
 
         assertEquals(expected, gameOverText(reached, GameOverSummary.None))
-        assertEquals(expected, gameOverText(reached, GameOverSummary.SprintPlace(null)))
+        assertEquals(expected, gameOverText(reached, GameOverSummary.TimePlace(null)))
     }
 
     @Test
@@ -68,7 +69,7 @@ class GameOverTextTest {
             10 to "10th best time",
         )
         for ((place, note) in notes) {
-            val text = gameOverText(reached, GameOverSummary.SprintPlace(place))
+            val text = gameOverText(reached, GameOverSummary.TimePlace(place))
 
             assertEquals(GameOverText("Sprint complete", "1:01.23", "40 lines", note), text)
         }
@@ -76,7 +77,7 @@ class GameOverTextTest {
 
     @Test
     fun aClearThatPassesTheGoalShowsAllItsLines() {
-        val text = gameOverText(reached.copy(lines = 43), GameOverSummary.SprintPlace(null))
+        val text = gameOverText(reached.copy(lines = 43), GameOverSummary.TimePlace(null))
 
         assertEquals("43 lines", text.detail)
     }
@@ -87,9 +88,35 @@ class GameOverTextTest {
 
         for (reason in listOf(GameOverReason.BLOCK_OUT, GameOverReason.LOCK_OUT)) {
             val snapshot = over(GameMode.SPRINT, reason).copy(lines = 27)
-            for (summary in listOf(GameOverSummary.None, GameOverSummary.SprintPlace(1))) {
+            for (summary in listOf(GameOverSummary.None, GameOverSummary.TimePlace(1))) {
                 assertEquals(expected, gameOverText(snapshot, summary))
             }
+        }
+    }
+
+    private val cheese = over(GameMode.CHEESE, GameOverReason.GOAL_REACHED)
+        .copy(lines = 131, linesLeft = 0, stats = GameStats(pieces = 474))
+
+    @Test
+    fun aReachedCheeseGoalShowsTheTimeAndThePieces() {
+        val notes = mapOf(
+            GameOverSummary.None to null,
+            GameOverSummary.TimePlace(null) to null,
+            GameOverSummary.TimePlace(1) to "New best time!",
+            GameOverSummary.TimePlace(10) to "10th best time",
+        )
+        for ((summary, note) in notes) {
+            assertEquals(GameOverText("Cheese complete", "1:01.23", "474 pieces", note), gameOverText(cheese, summary))
+        }
+    }
+
+    /** The junk rows that are left, not the cleared lines, which also count rows of pieces. */
+    @Test
+    fun aMissedCheeseGoalShowsTheJunkThatIsLeft() {
+        for (reason in listOf(GameOverReason.BLOCK_OUT, GameOverReason.LOCK_OUT)) {
+            val text = gameOverText(cheese.copy(gameOverReason = reason, linesLeft = 73), GameOverSummary.None)
+
+            assertEquals(GameOverText("Game over", "73 left", "Goal not reached", null), text)
         }
     }
 

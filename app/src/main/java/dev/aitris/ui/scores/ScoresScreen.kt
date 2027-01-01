@@ -44,13 +44,16 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.aitris.data.BestTimeStore
+import dev.aitris.data.CheeseResult
 import dev.aitris.data.HighScore
 import dev.aitris.data.HighScoreRepository
 import dev.aitris.data.HighScoreStore
 import dev.aitris.data.SprintResult
-import dev.aitris.data.SprintTimeStore
+import dev.aitris.data.TimedResult
 import dev.aitris.data.dataStore
 import dev.aitris.ui.linesText
+import dev.aitris.ui.piecesText
 import dev.aitris.ui.theme.DuskPalette
 import dev.aitris.ui.timeText
 import java.time.Instant
@@ -64,6 +67,7 @@ internal const val SCORE_ROW_TAG = "score_row"
 private val RANK_WIDTH = 24.sp
 private val LEVEL_MIN_WIDTH = 30.sp
 private val LINES_MIN_WIDTH = 62.sp
+private val PIECES_MIN_WIDTH = 72.sp
 
 /** A tab label shrinks from its usual size rather than wrap: tabs are narrow with large fonts. */
 private val TAB_LABEL_SIZE = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
@@ -109,12 +113,20 @@ private val SPRINT_COLUMNS = listOf<TableColumn<SprintResult>>(
     TableColumn(ColumnWidth.OfText) { _, result -> localDate(result.epochMillis) },
 )
 
+/** Place, time, pieces and local date. */
+private val CHEESE_COLUMNS = listOf<TableColumn<CheeseResult>>(
+    TableColumn(ColumnWidth.Exactly(RANK_WIDTH)) { place, _ -> "$place." },
+    TableColumn(ColumnWidth.Rest, TextAlign.End) { _, result -> timeText(result.elapsedMs) },
+    TableColumn(ColumnWidth.AtLeast(PIECES_MIN_WIDTH), TextAlign.End) { _, result -> piecesText(result.pieces) },
+    TableColumn(ColumnWidth.OfText) { _, result -> localDate(result.epochMillis) },
+)
+
 /** One tab of the screen: its label, and the table it shows while it is chosen. */
 private class ScoreTab(val title: String, val content: @Composable () -> Unit)
 
 /**
- * The high score table, in the order the store keeps it. With [sprintTimes] there are tabs: that
- * table, then the best Sprint times. Until a store has emitted, neither its list nor its empty text
+ * The high score table, in the order the store keeps it. With [sprintTimes] or [cheeseTimes]
+ * there are tabs: that table, then the best times of each. Until a store has emitted, neither its list nor its empty text
  * is shown.
  * [store] defaults to the repository over the app's DataStore; tests pass their own. See APP.md
  * section 10.
@@ -123,13 +135,15 @@ private class ScoreTab(val title: String, val content: @Composable () -> Unit)
 fun ScoresScreen(
     onBack: () -> Unit,
     store: HighScoreStore? = null,
-    sprintTimes: SprintTimeStore? = null,
+    sprintTimes: BestTimeStore<SprintResult>? = null,
+    cheeseTimes: BestTimeStore<CheeseResult>? = null,
 ) {
     val context = LocalContext.current
     val actualStore = store ?: remember { HighScoreRepository(context.applicationContext.dataStore) }
     val tabs = buildList {
         add(ScoreTab("Marathon") { MarathonTable(actualStore) })
-        if (sprintTimes != null) add(ScoreTab("Sprint") { SprintTable(sprintTimes) })
+        if (sprintTimes != null) add(ScoreTab("Sprint") { TimesTable(sprintTimes, SPRINT_COLUMNS) })
+        if (cheeseTimes != null) add(ScoreTab("Cheese") { TimesTable(cheeseTimes, CHEESE_COLUMNS) })
     }
     var chosen by rememberSaveable { mutableIntStateOf(0) }
     // A kept choice can outlive its tab.
@@ -195,9 +209,9 @@ private fun MarathonTable(store: HighScoreStore) {
 }
 
 @Composable
-private fun SprintTable(store: SprintTimeStore) {
-    val times by store.times.collectAsStateWithLifecycle(initialValue = null as List<SprintResult>?)
-    Table(times, emptyText = "No times yet", SPRINT_COLUMNS)
+private fun <T : TimedResult> TimesTable(store: BestTimeStore<T>, columns: List<TableColumn<T>>) {
+    val times by store.times.collectAsStateWithLifecycle(initialValue = null as List<T>?)
+    Table(times, emptyText = "No times yet", columns)
 }
 
 /** Nothing while [entries] is null (not loaded yet), [emptyText] for none, else one row for each. */

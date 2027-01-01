@@ -3,6 +3,8 @@ package dev.aitris.game
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.lifecycle.viewModelScope
 import dev.aitris.MainDispatcherRule
+import dev.aitris.data.BestTimeStore
+import dev.aitris.data.CheeseResult
 import dev.aitris.data.GameOverSummary
 import dev.aitris.data.GameRecords
 import dev.aitris.data.HighScore
@@ -10,7 +12,6 @@ import dev.aitris.data.HighScoreStore
 import dev.aitris.data.LifetimeStats
 import dev.aitris.data.SavedGameStore
 import dev.aitris.data.SprintResult
-import dev.aitris.data.SprintTimeStore
 import dev.aitris.data.StatsStore
 import dev.aitris.data.StoredGameRecords
 import dev.aitris.engine.ActivePiece
@@ -593,6 +594,12 @@ class GameViewModelTest {
         assertEquals(GameOverSummary.Score(4), vm.gameOverSummary.value)
     }
 
+    private fun noCheeseTimes() = object : BestTimeStore<CheeseResult> {
+        override val times = MutableStateFlow(emptyList<CheeseResult>())
+
+        override suspend fun submit(result: CheeseResult): Int = error("not a Cheese game")
+    }
+
     @Test
     fun oneFinishedGameIsCountedOnceInTheStatistics() = runTest {
         val recorded = mutableListOf<GameMode>()
@@ -601,12 +608,12 @@ class GameViewModelTest {
 
             override suspend fun submit(score: HighScore): Int = 1
         }
-        val sprintTimes = object : SprintTimeStore {
+        val sprintTimes = object : BestTimeStore<SprintResult> {
             override val times = MutableStateFlow(emptyList<SprintResult>())
 
             override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
         }
-        val vm = newViewModel(StoredGameRecords(highScores, emptySavedGames(), sprintTimes, recordingStats(recorded)))
+        val vm = newViewModel(StoredGameRecords(highScores, emptySavedGames(), sprintTimes, noCheeseTimes(), recordingStats(recorded)))
         // Two collectors of the events, as after a recreated screen.
         val first = collectEvents(vm)
         val second = collectEvents(vm)
@@ -835,12 +842,12 @@ class GameViewModelTest {
 
             override suspend fun clear() = Unit
         }
-        val sprintTimes = object : SprintTimeStore {
+        val sprintTimes = object : BestTimeStore<SprintResult> {
             override val times = MutableStateFlow(emptyList<SprintResult>())
 
             override suspend fun submit(result: SprintResult): Int = error("a Marathon has no time")
         }
-        val vm = newViewModel(StoredGameRecords(store, savedGames, sprintTimes, recordingStats(mutableListOf())))
+        val vm = newViewModel(StoredGameRecords(store, savedGames, sprintTimes, noCheeseTimes(), recordingStats(mutableListOf())))
         vm.playToGameOver()
 
         assertEquals(1, submits)

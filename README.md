@@ -26,8 +26,8 @@
 ## Features
 
 - Swipe and tap controls with adjustable sensitivity
-- Hold, landing outline and the next five pieces
-- Next pieces on the left, on the right or at the top
+- Hold, and an outline where the piece will land
+- The next five pieces on the left or right, or three at the top
 - T-spins, combos, back-to-back and full clear bonuses
 - High scores, best times and statistics
 - Saves your game when you leave

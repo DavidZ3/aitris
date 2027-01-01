@@ -108,8 +108,7 @@ equals "$(count ' uninstall dev.stackfall$')" 4 "uninstalls before and after"
 equals "$(grep -vc '^-s emulator-555[46] ' "$FAKE/calls")" 0 "unpinned adb calls"
 equals "$(count UNEXPECTED)" 0 "unknown adb calls"
 equals "$(wc -l < "$FAKE/gradle" | tr -d ' ')" 1 "Gradle runs"
-
-# The long limit is for the tests only: a wedged emulator must not hold a slot for long.
+# The long limit is for running tests only: a wedged emulator must not hold a slot for long.
 equals "$(grep -c '^60 -s emulator-555[46] uninstall ' "$FAKE/limits")" 8 "short limits"
 equals "$(grep -c '^60 -s emulator-555[46] shell pm ' "$FAKE/limits")" 2 "short limits of pm"
 equals "$(grep -c '^300 .* install -r -t ' "$FAKE/limits")" 4 "install limits"
@@ -336,6 +335,9 @@ first="$(owners)"
 : > "$FAKE/slot_calls"
 WAIT= NAME= run
 [ "$(owners)" != "$first" ] || fail "two runs with the same owners: $first"
+: > "$FAKE/slot_calls"
+WAIT= run
+[[ "$(owners)" =~ ^t-[0-9]+-a ]] || fail "a given name without a process id: $(owners)"
 
 for holder in t t-a t-4711-b; do
     setup "owner_in_use_$holder"

@@ -299,8 +299,9 @@ status is not `PLAYING`, which also ends a gesture in progress at a pause, and f
 timeout after "Restart" from the pause overlay and after "Play again", so the second tap of
 a double tap does not rotate the piece. `ON_STOP` pauses too, because a screen that is
 still opening has not resumed and so gets no `ON_PAUSE`. A screen that is being left is still drawn on
-top while it fades out; "Resume", "Restart" and "Play again" do nothing then (`whenResumed`, as for
-the navigation callbacks), so that "Restart" cannot give up the game that "Quit to menu" has kept.
+top while it fades out; "Resume", "Restart" and "Play again" do nothing then (the entry is below
+STARTED), so that "Restart" cannot give up the game that "Quit to menu" has kept. While the screen
+fades in they work.
 
 `GameOverOverlay` shows four texts above the buttons: title (28.sp, `text`), result (40.sp, `accent`),
 detail (`textMuted`) and, when there is one, a note (18.sp, `accent`). `gameOverText(snapshot, summary)`

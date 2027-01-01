@@ -44,10 +44,11 @@ class SprintTest {
         assertEquals(
             listOf(
                 GameEvent.PieceLocked(PieceType.I, listOf(Cell(9, 0), Cell(9, 1), Cell(9, 2), Cell(9, 3))),
-                GameEvent.LinesCleared(listOf(0, 1, 2, 3), points = 800, combo = 0, backToBack = false),
+                GameEvent.LinesCleared(listOf(0, 1, 2, 3), points = 2800, combo = 0, backToBack = false),
+                GameEvent.FullClear,
                 GameEvent.GameOver(GameOverReason.GOAL_REACHED),
             ),
-            result.events.takeLast(3),
+            result.events.takeLast(4),
         )
         assertTrue(result.events.none { it is GameEvent.Spawned })
         assertEnded(game, result.events, GameOverReason.GOAL_REACHED)
@@ -58,7 +59,8 @@ class SprintTest {
                 board = Board.empty(),
                 active = null,
                 ghost = null,
-                score = 834,
+                // 17 rows of hard drop, a quad and the bonus for the empty board.
+                score = 2834,
                 lines = 4,
                 combo = 0,
                 backToBack = true,

@@ -287,8 +287,8 @@ input's turn comes in the next frame.
   describe what happened in one call, in order, for side effects that the snapshot cannot express
   (sounds, haptics, flashes). A T-spin emits `TSpin(kind, lines)` after
   `PieceLocked` and before `LinesCleared`; with no rows cleared it still scores, without a
-  `LinesCleared` event. A Zen game that would top out emits `BoardReset`. Nothing in the app reacts to
-  `TSpin` or `BoardReset`.
+  `LinesCleared` event. A clear that leaves the board empty emits `FullClear` after it.
+  A Zen game that would top out emits `BoardReset`. Nothing in the app reacts to `TSpin`, `FullClear` or `BoardReset`.
 - **Pausing.** `Game.pause()` releases every held input (both auto-shift directions and soft drop),
   so a paused game equals its saved and restored copy (#168). `Game.tick` drops inputs unless
   PLAYING, and `GameViewModel.resume()` clears the inputs queued around a pause. `GameScreen` calls

@@ -10,6 +10,16 @@ import kotlin.test.assertTrue
 
 class BoardTest {
 
+    @Test
+    fun onlyABoardWithoutASingleBlockIsEmpty() {
+        assertTrue(Board.empty().isEmpty())
+        for (y in listOf(0, Board.VISIBLE_HEIGHT, Board.HEIGHT - 1)) {
+            val rows = MutableList(Board.HEIGHT) { ".........." }
+            rows[Board.HEIGHT - 1 - y] = ".........X"
+            assertFalse(Board.fromText(rows.joinToString("\n")).isEmpty(), "a block at height $y")
+        }
+    }
+
     private val sample = """
         ..........
         ..........

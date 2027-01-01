@@ -629,11 +629,12 @@ class GameInputTest {
     @Test
     fun linesClearedEventReportsRowsPointsComboAndBackToBack() {
         // A vertical I in column 0 fills rows 0..3 (ENGINE.md 3: LEFT cells are column x + 1, and the I falls to
-        // row 0). ENGINE.md 12: a quad at level 1 scores 800 with no combo and no back-to-back.
+        // row 0). ENGINE.md 12: a quad at level 1 scores 800 with no combo and no back-to-back,
+        // and 2000 for the empty board.
         val cleared = quadWithVerticalI(restoredGame(quadBoardText())).events
             .filterIsInstance<GameEvent.LinesCleared>().single()
         assertEquals(listOf(0, 1, 2, 3), cleared.rows)
-        assertEquals(800, cleared.points)
+        assertEquals(2800, cleared.points)
         assertEquals(0, cleared.combo)
         assertFalse(cleared.backToBack)
     }
@@ -641,11 +642,12 @@ class GameInputTest {
     @Test
     fun linesClearedEventReportsBackToBackQuad() {
         // ENGINE.md 12 worked example, second quad: the chain is back-to-back and the combo is live (the first
-        // quad set it to 0). Base 800 x 3 / 2 = 1200, plus combo 1 x 50 x level 1 = 50, so 1250. Combo becomes 1.
+        // quad set it to 0). Base 800 x 3 / 2 = 1200, plus combo 1 x 50 x level 1 = 50, so 1250, and 3200 for
+        // the empty board. Combo becomes 1.
         val cleared = quadWithVerticalI(restoredGame(quadBoardText(), backToBack = true, combo = 0)).events
             .filterIsInstance<GameEvent.LinesCleared>().single()
         assertEquals(listOf(0, 1, 2, 3), cleared.rows)
-        assertEquals(1250, cleared.points)
+        assertEquals(4450, cleared.points)
         assertEquals(1, cleared.combo)
         assertTrue(cleared.backToBack)
     }

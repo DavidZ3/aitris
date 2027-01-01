@@ -250,6 +250,42 @@ class CheeseTest {
     }
 
     @Test
+    fun aFullClearThatTakesTheLastJunkRowIsPaidAndEndsTheGame() {
+        val game = cheeseGame(rowsOpenOnTheRight(3) + junkRows(9), cleared = 99)
+
+        val result = game.tick(0, quadKeys)
+
+        assertEquals(
+            listOf(
+                GameEvent.PieceLocked(PieceType.I, cells(9 to 0, 9 to 1, 9 to 2, 9 to 3)),
+                GameEvent.LinesCleared(listOf(0, 1, 2, 3), points = 2800, combo = 0, backToBack = false),
+                GameEvent.FullClear,
+                GameEvent.GameOver(GameOverReason.GOAL_REACHED),
+            ),
+            result.events.fromLock(),
+        )
+        assertEquals(Board.empty(), result.snapshot.board)
+    }
+
+    /** Only a game put together like this one gets there: in play, junk stays on the board until the last row. */
+    @Test
+    fun aFullClearIsReportedBeforeNewJunkComesIn() {
+        val game = cheeseGame(rowsOpenOnTheRight(4), cleared = 90)
+
+        val events = game.tick(0, quadKeys).events.fromLock()
+
+        assertEquals(
+            listOf(
+                GameEvent.LinesCleared(listOf(0, 1, 2, 3), points = 2800, combo = 0, backToBack = false),
+                GameEvent.FullClear,
+                GameEvent.JunkAdded(4),
+                GameEvent.Spawned(PieceType.O),
+            ),
+            events.drop(1),
+        )
+    }
+
+    @Test
     fun rowsOfPiecesDoNotReachTheGoal() {
         val game = cheeseGame(rowsOpenOnTheRight(4) + junkRow(0), cleared = 99)
 

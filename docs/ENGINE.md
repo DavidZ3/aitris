@@ -476,7 +476,7 @@ data class GameSnapshot(
     val stats: GameStats = GameStats(),  // file GameStats.kt
     val mode: GameMode = GameMode.MARATHON,        // config.mode (section 17)
     val gameOverReason: GameOverReason? = null,    // set exactly when status is GAME_OVER
-    val linesLeft: Int? = null,                    // lines still to clear in a mode with a goal, never below 0
+    val linesLeft: Int? = null,   // lines still to clear in a mode with a goal (section 17), else null
 )
 
 data class GameStats(val pieces: Int = 0, val singles: Int = 0, val doubles: Int = 0, val triples: Int = 0, val quads: Int = 0)

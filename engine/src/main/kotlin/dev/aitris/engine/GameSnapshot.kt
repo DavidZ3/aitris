@@ -10,7 +10,7 @@ package dev.aitris.engine
  * @property stats pieces locked and lines cleared by kind.
  * @property mode the rules the game is played by, [GameConfig.mode].
  * @property gameOverReason why the game ended; set exactly when [status] is [GameStatus.GAME_OVER].
- * @property linesLeft lines still to clear in a mode with a goal, never below 0; null in the other modes.
+ * @property linesLeft lines still to clear in a mode with a goal, never below 0; null in a mode without one.
  */
 data class GameSnapshot(
     val status: GameStatus,

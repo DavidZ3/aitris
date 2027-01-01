@@ -9,6 +9,7 @@ import dev.aitris.data.NoGameRecords
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameOverReason
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.engine.GameStatus
@@ -51,6 +52,14 @@ class GameViewModel(
     private var lastNanos = -1L
     private var remainderNanos = 0L
     private val _gameOverSummary = MutableStateFlow<GameOverSummary>(GameOverSummary.None)
+
+    /** The lines or junk rows that end the game; null in a mode without a goal. */
+    val goal: Int?
+        get() = when (game.config.mode) {
+            GameMode.SPRINT -> game.config.sprintGoal
+            GameMode.CHEESE -> game.config.cheeseGoal
+            GameMode.MARATHON, GameMode.ZEN -> null
+        }
 
     /** Latest snapshot, replaced every frame. */
     val state: StateFlow<GameSnapshot>

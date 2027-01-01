@@ -5,8 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -25,6 +26,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.ui.hudTimeText
 import dev.aitris.ui.theme.Palette
@@ -39,8 +42,8 @@ internal data class SideScore(val score: Long, val level: Int, val lines: Int, v
 internal fun GameSnapshot.toSideScore() = SideScore(score, level, lines, linesLeft)
 
 /**
- * The header of the side layout: the main number large (the score, or the running time of a game with
- * a goal) and the pause button in a place of its own above the column, left of the numbers when
+ * The header of the side layout, at the bottom of its band: the main number large (the score, or the
+ * running time of a game with a goal) and the pause button over the column, left of the number when
  * [pauseOnTheLeft]. The time is passed on unread, so that only its own text follows it.
  */
 @Composable
@@ -53,9 +56,14 @@ internal fun SideHeader(
     onPause: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier) {
+    Row(modifier.padding(horizontal = scale.dp(PAUSE_EDGE)), verticalAlignment = Alignment.Bottom) {
         if (pauseOnTheLeft) PauseCell(palette, scale, onPause)
-        Box(Modifier.weight(1f).fillMaxHeight().padding(start = scale.dp(15f), end = scale.dp(16f), top = scale.dp(10f))) {
+        Box(
+            Modifier
+                .weight(1f)
+                .height(scale.dp(HEADER_CONTENT))
+                .padding(start = scale.dp(if (pauseOnTheLeft) 4f else 7f), end = scale.dp(if (pauseOnTheLeft) 7f else 4f)),
+        ) {
             MainNumber(score, palette, scale, elapsedMs)
         }
         if (!pauseOnTheLeft) PauseCell(palette, scale, onPause)
@@ -89,8 +97,8 @@ private fun LargeNumber(value: String, palette: Palette, scale: SideScale, modif
         value,
         modifier = modifier,
         color = palette.text,
-        fontSize = scale.sp(32f),
-        lineHeight = scale.sp(40f),
+        fontSize = scale.sp(36f),
+        lineHeight = scale.sp(HEADER_CONTENT - 14f),
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         softWrap = false,
@@ -98,12 +106,14 @@ private fun LargeNumber(value: String, palette: Palette, scale: SideScale, modif
     )
 }
 
+/** The pause button. It is never lower than a touch target, also where the design is scaled down. */
 @Composable
 private fun PauseCell(palette: Palette, scale: SideScale, onPause: () -> Unit) {
     Box(
         Modifier
             .width(scale.dp(PAUSE_CELL_WIDTH))
-            .fillMaxHeight()
+            .height(scale.dp(HEADER_CONTENT))
+            .requiredHeight(max(48.dp, scale.dp(HEADER_CONTENT)))
             .testTag("pauseButton")
             .clickable { onPause() }
             .semantics { contentDescription = "Pause" },

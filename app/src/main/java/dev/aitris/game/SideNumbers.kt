@@ -1,7 +1,9 @@
 package dev.aitris.game
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -13,43 +15,35 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import dev.aitris.ui.theme.Palette
 
-/** Test tag of the two smaller numbers under the column. */
+/** Test tag of the last panel of the column, with a number. */
 internal const val SIDE_NUMBERS_TAG = "sideNumbers"
 
 /** One of the smaller numbers with its label. */
 internal data class SideNumber(val label: String, val value: String)
 
-/**
- * Two of the smaller numbers, one over the other. How the progress to the next
- * level will be shown is open; it belongs here, without anything else of the layout changing.
- */
+/** The last panel of the column: a number with its label. */
 @Composable
-internal fun SideNumbers(
-    first: SideNumber,
-    second: SideNumber,
-    palette: Palette,
-    scale: SideScale,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier.graphicsLayer().testTag(SIDE_NUMBERS_TAG),
-        verticalArrangement = Arrangement.SpaceEvenly,
-        horizontalAlignment = Alignment.CenterHorizontally,
+internal fun SideNumberPanel(number: SideNumber, palette: Palette, scale: SideScale, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .graphicsLayer()
+            .testTag(SIDE_NUMBERS_TAG)
+            .semantics(mergeDescendants = true) {},
+        contentAlignment = Alignment.Center,
     ) {
-        listOf(first, second).forEach { (label, value) ->
-            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-                SmallLabel(label, palette, scale)
-                Text(
-                    value,
-                    color = palette.text,
-                    fontSize = scale.sp(19f),
-                    lineHeight = scale.sp(23f),
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                )
-            }
+        Canvas(Modifier.fillMaxSize()) { drawPanel(palette, size.width / COLUMN_WIDTH) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            SmallLabel(number.label, palette, scale)
+            Text(
+                number.value,
+                color = palette.text,
+                fontSize = scale.sp(if (number.value.length > 5) 14f else 20f),
+                lineHeight = scale.sp(24f),
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
         }
     }
 }
@@ -62,7 +56,7 @@ internal fun SmallLabel(text: String, palette: Palette, scale: SideScale, design
         color = palette.textMuted,
         fontSize = scale.sp(design),
         lineHeight = scale.sp(14f),
-        letterSpacing = scale.sp(1f),
+        letterSpacing = scale.sp(0.5f),
         maxLines = 1,
         softWrap = false,
     )

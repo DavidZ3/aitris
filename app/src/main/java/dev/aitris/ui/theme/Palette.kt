@@ -2,6 +2,7 @@ package dev.aitris.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import dev.aitris.engine.Block
 import dev.aitris.engine.PieceType
@@ -28,12 +29,29 @@ data class Palette(
     /** The colour of the landing ghost of each piece (APP.md section 4), worked out once. */
     val ghosts: Map<PieceType, Color> = pieces.mapValues { ghostColor(it.value, wellBackground) }
 
+    /** The header and bottom bands and the panels beside the board, where the pieces stand there. */
+    val band: Color = lerp(background, wellBorder, BAND_MIX)
+
+    /** The rows of the well above the line at row 20. */
+    val bufferBackground: Color = lerp(wellBackground, background, BUFFER_MIX)
+
+    /** The part of the progress ring that is not filled yet. */
+    val ringTrack: Color = lerp(background, wellBorder, TRACK_MIX)
+
+    /** The outline around the first next piece beside the board. */
+    val firstOutline: Color = lerp(wellBorder, textMuted, OUTLINE_MIX)
+
     /** The colour of a locked [block]. */
     fun colorOf(block: Block): Color = when (block) {
         is PieceType -> pieces.getValue(block)
         Block.Junk -> junk
     }
 }
+
+private const val BAND_MIX = 0.38f
+private const val BUFFER_MIX = 0.5f
+private const val TRACK_MIX = 0.82f
+private const val OUTLINE_MIX = 0.7f
 
 private const val GHOST_ALPHA = 0.5f
 private const val GHOST_ALPHA_STEP = 0.01f

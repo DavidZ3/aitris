@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.aitris.data.GameSettings
 import dev.aitris.data.NextPieces
+import dev.aitris.engine.Board
 import dev.aitris.engine.GameEvent
 import dev.aitris.engine.GameStatus
 import dev.aitris.feedback.DeviceFeedback
@@ -171,15 +172,16 @@ fun GameScreen(
                 Modifier
             },
         )
-    val well: @Composable BoxScope.() -> Unit = {
+    val well: @Composable BoxScope.(rows: Int) -> Unit = { rows ->
         Playfield(
             snapshot = { snapshot.value },
             palette = palette,
             showGhost = settings.ghost,
+            rows = rows,
             flash = { lineFlash },
             flashAgeMs = { flashAgeMs },
             modifier = Modifier
-                .aspectRatio(0.5f, matchHeightConstraintsFirst = true)
+                .aspectRatio(Board.WIDTH.toFloat() / rows, matchHeightConstraintsFirst = true)
                 .onSizeChanged { cellPx = it.width / 10f },
         )
         countdown.number?.let { CountdownNumber(it, palette) }
@@ -210,17 +212,22 @@ fun GameScreen(
                         .fillMaxWidth()
                         .then(gestures),
                     contentAlignment = Alignment.Center,
-                    content = well,
-                )
+                ) {
+                    well(Board.VISIBLE_HEIGHT)
+                }
             }
         } else {
             SideLayout(
                 columnOnTheLeft = settings.nextPieces == NextPieces.LEFT,
                 palette = palette,
-                score = sideScore,
-                hold = sideHold,
-                next = sideNext,
-                elapsedMs = { snapshot.value.elapsedMs },
+                game = SideGame(
+                    mode = snapshot.value.mode,
+                    goal = viewModel.goal,
+                    score = sideScore,
+                    hold = sideHold,
+                    next = sideNext,
+                    elapsedMs = { snapshot.value.elapsedMs },
+                ),
                 onPause = pause,
                 gestures = gestures,
                 well = well,

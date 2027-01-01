@@ -295,6 +295,9 @@ class SideLayoutTest {
         val saved = game.save().copy(boardText = Board.fromText(rows).toText(rows = Board.HEIGHT))
         viewModel = GameViewModel(initialGame = saved)
         show()
+        // A continued game starts paused, and the pause overlay would dim the well.
+        composeRule.runOnUiThread { viewModel.resume() }
+        advance()
 
         val image = composeRule.onNodeWithTag(PLAYFIELD).captureToImage().toPixelMap()
         val cell = image.width / 10f

@@ -478,7 +478,7 @@ something speaks against them.
 | A stored result | A store interface, a repository over `JsonPreference`, `AppGraph`, `StoredGameRecords`, one test that pins the JSON | The constructor of `StoredGameRecords` |
 | A setting | `GameSettings`, `SettingsRepository`, `SettingsScreen`, and its user: `DeviceFeedback.apply` or `GameScreen` | Nothing. `SettingsWiringTest` is where the wiring is checked |
 | A sound or haptic | `soundFor` or `hapticFor`, the rank in `EffectPicker`, `soundLengthMs` | `EffectPicker.pick` for a new event |
-| A theme | A `Palette` in `ui/theme`. The first time also a `theme` setting (row "A setting"), read in `MainActivity` while the start screen stays. Needs step 2 of #259 first: until then the menu, the mode picker, the scores and the background shown while a game loads stay in Dusk | Every colour that is missing. That it can be played is for the palette test; dark themes only |
+| A theme | A `Palette` in `ui/theme`. The first time also a `theme` setting (row "A setting"), read in `MainActivity` while the start screen stays. Needs step 2 of #259 first: until then the mode picker, the scores and the background shown while a game loads stay in Dusk | Every colour that is missing. That it can be played is for the palette test; dark themes only |
 | A sound set | Eight files and a `SoundSet` in `feedback`. The first time also `soundFor`, `soundLengthMs` and the loading in `SoundEffects`, and a `sound_set` setting. No screen but Settings | Every effect that is missing. The test of the lengths has to run over the new set |
 | A music track | A file converted as in ASSETS.md, its row there, an entry of `MusicTrack`. The first time also the track in `Music` and `DeviceFeedback.apply`, and a `music_track` setting (#119). No screen but Settings | The file of a new entry |
 | State in the engine | ENGINE.md section 15, "State checklist" | Nothing; `SaveRestoreTest` finds most omissions |
@@ -504,8 +504,8 @@ Design positions:
   answers of two layers, that is the sign to look at the shape again.
 - **The look and the sound come from data, and each screen asks one place** (ADR 0025): the colours from the palette of the
   theme, everything heard from `GameFeedback`. A theme, a sound set and a track are three separate choices. New screens
-  read `LocalPalette.current`. From the end of step 2 nothing outside `ui/theme` names
-  `DuskPalette` or a literal colour, and a test checks it.
+  read `LocalPalette.current`. `ColorSourcesTest` reads the sources: it knows the screens that
+  still name `DuskPalette` (none at the end of step 2), the few colours that no theme changes, and the Material components in use.
 - **Modes stay conditions, not classes** (ADR 0017), until one changes gravity, the randomizer or scoring.
 - **`GameScreen` stays one composable.** Splitting it would move the order of its effects into the
   order of calls to other files, where it is harder to see.

@@ -20,12 +20,12 @@ keep the project's old name, because the installed app and the player's data han
 | Package | Contents |
 |---|---|
 | `dev.aitris` | `MainActivity` |
-| `dev.aitris.ui` | `TimeText.kt` (`timeText`, section 6) |
+| `dev.aitris.ui` | `TimeText.kt` (`timeText`, section 6), `CountText.kt` (`linesText`, `piecesText`) |
 | `dev.aitris.ui.theme` | `Theme.kt` (Material theme), `Palette.kt` (game colors, section 5) |
 | `dev.aitris.game` | `GameViewModel`, `GameScreen`, `Playfield`, `PiecePreview`, `Hud`, `BlockPainter`, `PauseOverlay`, `GameOverOverlay`, `GameOverText`, `newGameConfig` |
 | `dev.aitris.input` | `GestureController` and `FingerGestures` (pure Kotlin), `GestureModifier.kt`, `SwipeSensitivity`, `GestureThresholds` |
 | `dev.aitris.feedback` | `Haptics`, `SoundEffects`, `Music` |
-| `dev.aitris.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `SprintTimeStore`, `SprintTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
+| `dev.aitris.data` | `DataStore.kt`, `GameSettings`, `SettingsRepository`, `HighScore`, `HighScoreStore`, `HighScoreRepository`, `SavedGameStore`, `SavedGameRepository`, `GameRecords`, `StoredGameRecords`, `AppGraph`, `JsonPreference`, `BestTimeStore`, `BestTimesRepository`, `LifetimeStats` (with `StatsStore`), `StatsRepository` |
 | `dev.aitris.nav` | `AiTrisNavHost`, `Routes` |
 | `dev.aitris.ui.menu`, `.ui.scores`, `.ui.stats`, `.ui.settings` | One screen each (`MenuScreen`, `ScoresScreen`, `StatsScreen`, `SettingsScreen`); `ui.menu` also holds `ModePicker` |
 
@@ -156,12 +156,12 @@ interface GameRecords {                          // data/GameRecords.kt; NoGameR
 sealed interface GameOverSummary {
     data object None : GameOverSummary           // nothing to add, or not known yet
     data class Score(val rank: Int?) : GameOverSummary   // Marathon; rank null: not in the table
-    data class SprintPlace(val place: Int?) : GameOverSummary   // Sprint that reached its goal; null: not in the table
+    data class TimePlace(val place: Int?) : GameOverSummary   // Sprint or Cheese that reached its goal; null: not in the table
 }
 ```
 
 `GameOverOverlay` names a place ("New high score!", "2nd highest score") only for a `Score` with a rank, and ("New best time!", "2nd best time")
-only for a `SprintPlace` with a place (section 6).
+only for a `TimePlace` with a place (section 6).
 
 `withFrameNanos` needs a frame clock, so the loop is launched from the composable:
 `LaunchedEffect(viewModel) { viewModel.start(); viewModel.runFrameLoop() }` inside `GameScreen`
@@ -183,7 +183,7 @@ screen leaves composition the loop is cancelled and simulated time stops.
 - **Rule for every screen:** a value that changes every frame is read while drawing or in the
   smallest composable that shows it. A screen reads what it needs from the snapshot through
   `derivedStateOf` (the status, and `TopBarState` for the top bar), so a falling piece does not
-  recompose it. The running time of a Sprint is such a value: it is not part of `TopBarState`. `TopBar`
+  recompose it. The running time of a Sprint or a Cheese game is such a value: it is not part of `TopBarState`. `TopBar`
   takes it as a lambda, `elapsedMs`, and only the number under "TIME" reads it (section 6).
 - Geometry: `cell = size.width / 10f`. The Canvas has aspect ratio 1:2 (10 x 20 cells).
   Board row `y` (0..19) is drawn at screen row `19 - y`, so its top edge is
@@ -314,8 +314,10 @@ so they are right before the records have answered, and when the write fails.
 | Game | title | result | detail | note |
 |---|---|---|---|---|
 | Marathon, and Zen (which never gets here) | `Game over` | `12345` | `Level 4  ·  31 lines` (`1 line` for one, as everywhere) | `New high score!` for `Score(1)`, `3rd highest score` for `Score(3)` |
-| Sprint, `GOAL_REACHED` | `Sprint complete` | `1:01.23` | `40 lines` | `New best time!` for `SprintPlace(1)`, `2nd best time` for `SprintPlace(2)` |
+| Sprint, `GOAL_REACHED` | `Sprint complete` | `1:01.23` | `40 lines` | `New best time!` for `TimePlace(1)`, `2nd best time` for `TimePlace(2)` |
 | Sprint, any other reason | `Game over` | `27 lines` | `Goal not reached` | none |
+| Cheese, `GOAL_REACHED` | `Cheese complete` | `5:01.50` | `474 pieces` (`1 piece` for one) | as for Sprint |
+| Cheese, any other reason | `Game over` | `73 left`, the `linesLeft` of the snapshot, as in the HUD | `Goal not reached` | none |
 
 A time is written by `timeText(ms)` (`ui/TimeText.kt`) as `m:ss.cc`: minutes without a leading zero
 and without an upper limit, hundredths cut off, not rounded. It does not use `String.format`, which
@@ -342,11 +344,11 @@ The whole top bar (HOLD, the HUD in every mode, NEXT and the pause sign) is draw
 most 1, capped once in `TopBar`: a larger system font does not enlarge it, because the bar has no room,
 and a smaller one still shrinks it.
 
-In a Sprint "TIME" stands in place of "LEVEL". The value is `hudTimeText(elapsedMs)` (`ui/TimeText.kt`):
+In a game with a goal (`linesLeft` is not null) "TIME" stands in place of "LEVEL". The value is `hudTimeText(elapsedMs)` (`ui/TimeText.kt`):
 `m:ss.t` below ten minutes, then `m:ss`, cut off and not rounded. Tenths, so that the time is drawn
 again at most ten times a second (battery); the result and the score table keep hundredths. `Hud` shows the
-time when it gets `timeMs: (() -> Long)?`, and `TopBar` passes that only when `TopBarState.mode` is
-`SPRINT`. The number (testTag `"hudTime"`) is a composable of its own with its own graphics layer: a new
+time when it gets `timeMs: (() -> Long)?`, and `TopBar` passes that only when `TopBarState.linesLeft`
+is not null, so the bar does not know the mode. The number (testTag `"hudTime"`) is a composable of its own with its own graphics layer: a new
 time neither recomposes nor draws the top bar or the screen. It asks for no frames and changes
 only with the engine's time, so it stands still while paused, during the countdown and after the game.
 
@@ -582,7 +584,8 @@ The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards e
   `sfx_clear4`, `sfx_levelup`, `sfx_gameover`. `Moved` -> `sfx_move`; `Rotated` -> `sfx_rotate`;
   `PieceLocked` -> `sfx_lock`; `Held` -> `sfx_hold`; `LinesCleared` with 4 rows -> `sfx_clear4`,
   otherwise `sfx_clear`; `LevelUp` -> `sfx_levelup`; `GameOver` -> `sfx_gameover`, except that reaching
-  the Sprint goal is a win and plays `sfx_levelup`. Everything else is silent, soft drop included.
+  the goal of a Sprint or a Cheese game is a win and plays `sfx_levelup`. Everything else is silent and
+  without a vibration, soft drop and `JunkAdded` included.
   It never asks for the audio focus. `release()` is called when the game screen leaves.
 - **Which effects are heard.** One action makes one sound. When several fall together (a lock or a
   hold and what it brings), the first of these that applies plays: game over, four rows, level up,
@@ -621,7 +624,8 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `swipe_sensitivity` | String (name of a `SwipeSensitivity`, section 8) | `NORMAL` | SettingsRepository |
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
-| `sprint_times` | String (JSON list of `SprintResult`) | `[]` | SprintTimesRepository |
+| `sprint_times` | String (JSON list of `SprintResult`) | `[]` | BestTimesRepository |
+| `cheese_times` | String (JSON list of `CheeseResult`) | `[]` | BestTimesRepository |
 | `lifetime_stats` | String (JSON `LifetimeStats`) | every number 0 | StatsRepository |
 
 JSON uses `kotlinx.serialization` (`Json { ignoreUnknownKeys = true }`).
@@ -632,26 +636,29 @@ fall back to that key's default. A read failure of the whole file (`IOException`
 empty preferences. A damaged file is also replaced by an empty one (a `ReplaceFileCorruptionHandler`
 in `DataStore.kt`), so that values can be stored again.
 
-`SprintTimesRepository` and `StatsRepository` read and write their keys through
+`BestTimesRepository` and `StatsRepository` read and write their keys through
 `JsonPreference`
 (`data/JsonPreference.kt`), a
 helper for one JSON value: it follows the rules above, and `update` writes nothing when the new value
 equals the old one. A key that the app does not know, such as one that an earlier version wrote, is never
 read, written or removed.
 
-`SprintTimeStore` holds the ten best times of Sprints that reached their goal, ordered by `elapsedMs`,
-then `epochMillis`, then the entry that was there first. Times are compared in milliseconds, although
-the screen shows hundredths. `submit` returns the 1-based place, or null.
+`BestTimeStore<T : TimedResult>` holds the ten best times of games that reached their goal, one store for
+Sprint (`SprintResult(elapsedMs, epochMillis)`) and one for Cheese (`CheeseResult(elapsedMs, pieces,
+epochMillis)`), both a `BestTimesRepository` under their own key. They are
+ordered by `elapsedMs`, then `epochMillis`, then the entry that was there first. Times are compared in
+milliseconds, although the screen shows hundredths. `submit` returns the 1-based place, or null.
 
 `saved_game` is read and written through `SavedGameStore` (`data/SavedGameStore.kt`), which
 `SavedGameRepository` implements. There is one saved game, whatever its mode.
 
-Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, sprintTimes, stats, now)`
+Finished, paused and abandoned games are written by `StoredGameRecords(highScores, savedGames, sprintTimes, cheeseTimes, stats, now)`
 (`data/StoredGameRecords.kt`), the `GameRecords` of the app:
 
 - By `config.mode`: `MARATHON` submits `HighScore(score, level, lines, now())` and returns
   `Score(rank)`. `SPRINT` with `GOAL_REACHED` submits `SprintResult(elapsedMs, now())` and returns
-  `SprintPlace(place)`; with any other reason it records nothing and returns `None`. `ZEN` records
+  `TimePlace(place)`; with any other reason it records nothing and returns `None`. `CHEESE` does the same
+  with `CheeseResult(elapsedMs, stats.pieces, now())` in its own table. `ZEN` records
   nothing and returns `None`.
 - `onPaused` saves the game. `onGameOver` records the result, then `stats.record(config.mode, final)` in
   every mode and for every reason, then removes the saved game, also when a record failed. These are
@@ -661,14 +668,14 @@ Finished, paused and abandoned games are written by `StoredGameRecords(highScore
   it out of them. The result is written first and is not lost between the writes (ADR 0018).
 - `onAbandoned` loads the stored game. If its mode is `ZEN` and a piece has been placed in it, it records
   `Game.restore(saved).snapshot()`: a Zen game never ends by itself, so it counts when it is abandoned. A
-  Zen game without a placed piece does not count, and neither does an abandoned Marathon or Sprint game.
+  Zen game without a placed piece does not count, and neither does an abandoned game of any other mode.
   Then it removes the saved game, also when the statistics cannot be written. If that removal fails, or the
   process dies between the two writes, the same Zen game can rarely be counted twice. This is accepted.
 - Every call runs inside one mutex of the instance, so calls take effect in the order they were made.
 - Each write catches `IOException` (a full disk, for example) by itself, so one failing store does not
   stop the others. A failed score or time gives `None`; other exceptions propagate.
 
-`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes`, `stats` and
+`AppGraph(dataStore, now)` holds `settings`, `highScores`, `sprintTimes`, `cheeseTimes`, `stats` and
 `records`, and reads the saved game with `hasSavedGame` and `loadSavedGame()`. Both wait for the records made before them, so that the
 menu does not offer a game that has just ended and "Continue" does not load an older state.
 
@@ -687,13 +694,15 @@ the store has answered. Whole numbers are plain, without grouping. `playTimeText
 minutes, cut off: `34 min` below an hour, `12 h 34 min` from then on. `piecesPerSecondText` gives 2
 decimals with a point, rounded half up, and `-` for null. Neither follows the phone's language.
 
-`ScoresScreen(onBack, store, sprintTimes)` shows the high score table. When `sprintTimes` is given (the
-app gives `graph.sprintTimes`), a `PrimaryTabRow` under the title has the tabs "Marathon" and "Sprint".
+`ScoresScreen(onBack, store, sprintTimes, cheeseTimes)` shows the high score table. With `sprintTimes` or
+`cheeseTimes` (the app gives those of its graph), a `PrimaryTabRow` under the title has the tabs "Marathon",
+"Sprint" and "Cheese", each only with its store.
 It opens on Marathon, the choice survives recreation, and only the chosen tab is composed. A tab label
 stays on one line: it shrinks when the font is too large for its tab. A Sprint row is place, time
-(`timeText`) and local date; an empty table says "No times yet". Until a store has emitted, neither its
+(`timeText`) and local date, a Cheese row place, time, pieces (`474 pieces`) and local date; an empty table of
+either says "No times yet". Until a store has emitted, neither its
 rows nor its empty text are shown.
-Every cell of both tables stays on one line. When the widest texts of the columns do not fit side
+Every cell of every table stays on one line. When the widest texts of the columns do not fit side
 by side (a large system font), every column is cut by the same share and its texts shrink to fit
 (`TextAutoSize`), so the columns stay aligned. This is worked out before the rows are first shown.
 
@@ -702,7 +711,7 @@ by side (a large system font), every column is cut by the same share and its tex
 `AiTrisNavHost(navController: NavHostController = rememberNavController(), graph: AppGraph =
 LocalContext.current.appGraph(), createFeedback: (View) -> GameFeedback = ::DeviceFeedback)` (tests may
 pass their own controller, graph and feedback). Both game routes
-give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores` and `graph.sprintTimes`, `STATS` shows `graph.stats`. The routes are strings
+give their ViewModel `graph.records`, and `SCORES` shows `graph.highScores`, `graph.sprintTimes` and `graph.cheeseTimes`, `STATS` shows `graph.stats`. The routes are strings
 from `object Routes`: `MENU = "menu"`, `GAME = "game"`, `GAME_CONTINUE = "game/continue"`,
 `SCORES = "scores"`, `STATS = "stats"`, `SETTINGS = "settings"`. Start destination is `MENU`. Navigation taps are ignored
 until the screen has finished opening (only a `RESUMED` destination navigates), so the second tap of a
@@ -718,7 +727,7 @@ to be none, it starts a new game. "Quit to menu" keeps the saved game.
 "Settings". "Statistics" opens `STATS`, and "Back" returns to the menu.
 
 **Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
-window: "Choose a mode", "Marathon", "Sprint 40", "Zen" and "Back" (testTag `"modePicker"`), on the opaque background
+window: "Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen" and "Back" (testTag `"modePicker"`), on the opaque background
 color, so that nothing of the menu shows. Its buttons lie where
 "Play" was, so a press that goes down before the double tap timeout has passed never clicks, also when
 it ends later. Opening and closing it

@@ -2,11 +2,11 @@
 
 Status: Accepted
 
-References: ENGINE.md section 17, APP.md sections 3, 6 and 11, #186, #192, #49, #50, #256. See also ADR 0015.
+References: ENGINE.md section 17, APP.md sections 3, 6 and 11, #186, #192, #49, #50, #256, #257. See also ADR 0015.
 
 ## Context
 
-There are three modes: Marathon, Sprint and Zen. They share almost everything: the board, the pieces, the
+There are four modes: Marathon, Sprint, Zen and, since #257, Cheese. They share almost everything: the board, the pieces, the
 input, the scoring and the whole screen. They differ in whether the level rises, when the game ends,
 one value in the HUD, the words of the result, and what is stored. A paused game has to
 come back in its own mode, also after the process has died.
@@ -15,11 +15,12 @@ come back in its own mode, also after the process has died.
 
 - **The mode is a value in `GameConfig`** (`GameMode`), so it is saved and restored with the game. The snapshot
   repeats it, with `gameOverReason`, so that the screen needs nothing but the snapshot.
-- **The rules are plain conditions in `Game.kt`**, four of them: the level lock, the Sprint goal, and what a
+- **The rules are plain conditions in `Game.kt`**: the level lock, the goal, the junk of a Cheese game, and what a
   lock-out and a blocked spawn do.
 - **`GameViewModel` does not know modes.** `configFactory` gets the config of the game it replaces, and `newGameConfig`
   (`game/NewGameConfig.kt`) keeps its mode. So "Restart" and "Play again" are right after Continue too.
-- **`GameScreen` does not know modes.** `TopBar` shows the time in a Sprint, and `gameOverText` chooses the words.
+- **`GameScreen` does not know modes.** `TopBar` shows the time when the snapshot has
+  `linesLeft`, which is the case in a game with a goal, and `gameOverText` chooses the words.
 - **What a mode records** is decided in `StoredGameRecords` (ADR 0015).
 - **The mode picker is part of the menu screen**, and the chosen mode is a saveable value of `AiTrisNavHost`,
   not part of the route.
@@ -42,9 +43,9 @@ come back in its own mode, also after the process has died.
 
 ## Consequences
 
-- A fourth mode with Marathon's rules costs a name, a button, a branch in the records and a branch in the texts.
+- A mode with Marathon's rules costs a name, a button, a branch in the records and a branch in the texts.
 - The compiler asks only for the last two (`when` without `else` in `StoredGameRecords` and `GameOverText`). `Game.kt`,
-  `ModePicker`, `TopBar`, `newGameConfig` and `LifetimeStats` compare with single modes, so a new mode silently
+  `ModePicker`, `newGameConfig` and `LifetimeStats` compare with single modes, so a new mode silently
   gets Marathon's behaviour there. ARCHITECTURE.md section 11 lists the places.
 - The names of the enum entries are stored in the saved game. Renaming one loses the saved games of that mode.
-- `sprintGoal` is in every config and means something only in a Sprint. Accepted.
+- `sprintGoal` and `cheeseGoal` are in every config and mean something only in their own mode. Accepted.

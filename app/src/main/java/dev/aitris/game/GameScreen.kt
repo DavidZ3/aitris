@@ -35,6 +35,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -182,13 +184,16 @@ fun GameScreen(
             rows = rows,
             flash = { lineFlash },
             flashAgeMs = { flashAgeMs },
+            mode = mode,
             modifier = Modifier
                 .aspectRatio(Board.WIDTH.toFloat() / rows, matchHeightConstraintsFirst = true)
                 .onSizeChanged { cellPx = it.width / 10f },
         )
         countdown.number?.let { CountdownNumber(it, palette) }
     }
-    Box(Modifier.fillMaxSize().then(screenOn)) {
+    // A screen reader says the mode once, as this screen appears; the name on the well has no node.
+    val spokenMode = mode.name.lowercase().replaceFirstChar(Char::uppercase)
+    Box(Modifier.fillMaxSize().then(screenOn).semantics { paneTitle = spokenMode }) {
         if (settings.nextPieces == NextPieces.TOP) {
             Column(
                 Modifier

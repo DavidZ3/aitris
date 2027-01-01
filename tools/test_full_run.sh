@@ -10,7 +10,10 @@ trap 'rm -rf "$tmp"' EXIT
 failures=0
 current=""
 
-mkdir -p "$tmp/sdk/platform-tools"
+mkdir -p "$tmp/sdk/platform-tools" "$tmp/bin"
+# A timeout that notes the limit of each call, then does what the real one does.
+printf '#!/usr/bin/env bash\necho "$1 ${*:3}" >> "$FAKE/limits"\nexec "%s" "$@"\n' "$(command -v timeout)" > "$tmp/bin/timeout"
+chmod +x "$tmp/bin/timeout"
 # Files in $FAKE steer the fake: "list" and "half0"/"half1" are the am instrument output.
 cat > "$tmp/sdk/platform-tools/adb" <<'FAKE_ADB'
 #!/usr/bin/env bash
@@ -62,12 +65,12 @@ touch app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTes
 FAKE_GRADLE
     chmod +x "$repo/gradlew"
     { result a 0; result b 0; result c 0; ok_end 3; } > "$FAKE/list"
-    { result a 0; result b -3; ok_end 2; } > "$FAKE/half0"
+    { result a 0; result b 0; ok_end 2; } > "$FAKE/half0"
     { result c 0; ok_end 1; } > "$FAKE/half1"
 }
 environment() {
-    ${AS:-} env ANDROID_SDK_ROOT="$tmp/sdk" EMU_LOCK_BASE="$FAKE/locks" EMU_SKIP_BOOT=1 EMU_POLL_SECONDS=1 \
-        SECOND_SLOT_WAIT=0 OWNER=t "$@"
+    ${AS:-} env PATH="$tmp/bin:$PATH" ANDROID_SDK_ROOT="$tmp/sdk" EMU_LOCK_BASE="$FAKE/locks" EMU_SKIP_BOOT=1 EMU_POLL_SECONDS=1 \
+        SECOND_SLOT_WAIT="${WAIT-0}" OWNER="${NAME-t}" "$@"
 }
 run() {  # sets $status and $out
     environment bash "$repo/tools/full_run.sh" > "$FAKE/out" 2>&1
@@ -80,6 +83,7 @@ fail() {
 }
 equals() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; }
 contains() { [[ "$out" == *"$1"* ]] || fail "missing '$1' in: $out"; }
+contains_log() { grep -qF "$1" "$repo/build/full_run.log" || fail "not in the log: $1"; }
 count() { grep -c -- "$1" "$FAKE/calls"; }
 released() {
     equals "$(ls -A "$FAKE/locks")" "$1" "locks left"
@@ -105,6 +109,13 @@ equals "$(grep -vc '^-s emulator-555[46] ' "$FAKE/calls")" 0 "unpinned adb calls
 equals "$(count UNEXPECTED)" 0 "unknown adb calls"
 equals "$(wc -l < "$FAKE/gradle" | tr -d ' ')" 1 "Gradle runs"
 
+# The long limit is for the tests only: a wedged emulator must not hold a slot for long.
+equals "$(grep -c '^60 -s emulator-555[46] uninstall ' "$FAKE/limits")" 8 "short limits"
+equals "$(grep -c '^60 -s emulator-555[46] shell pm ' "$FAKE/limits")" 2 "short limits of pm"
+equals "$(grep -c '^300 .* install -r -t ' "$FAKE/limits")" 4 "install limits"
+equals "$(grep -c '^300 .* -e log true ' "$FAKE/limits")" 1 "list limit"
+equals "$(grep -c '^2400 .* shell am instrument .*shardIndex' "$FAKE/limits")" 2 "run limits"
+
 setup three_runs
 RUNS=3 run
 equals "$status" 0 status
@@ -115,11 +126,13 @@ equals "$(wc -l < "$FAKE/gradle" | tr -d ' ')" 1 "Gradle runs"
 setup no_runs
 RUNS=0 run
 equals "$status" 1 status
+contains "RUNS must be a number"
+contains_log "RUNS must be a number"
 
 setup one_slot
 mkdir "$FAKE/locks/.emulator-lock"
 echo "other now" > "$FAKE/locks/.emulator-lock/owner"
-{ result a 0; result b -3; result c 0; ok_end 3; } > "$FAKE/half0"
+{ result a 0; result b 0; result c 0; ok_end 3; } > "$FAKE/half0"
 run
 equals "$status" 0 status
 contains "only one slot is free: running everything on emulator-5556"
@@ -239,7 +252,7 @@ equals "$status" 1 status
 equals "$(count .)" 0 "adb calls"
 
 setup phone_serial
-sed -i 's/^serial="emulator-.*/serial=R3CX10LJ0WW/; s/^    serial="emulator-\$(_emu_port "\$slot")"/    serial=R3CX10LJ0WW/' "$repo/tools/emulator_slot.sh"
+sed -i 's/^    serial="emulator-\$(_emu_port "\$slot")"/    serial=R3CX10LJ0WW/' "$repo/tools/emulator_slot.sh"
 run
 equals "$status" 1 status
 contains "refusing serial 'R3CX10LJ0WW'"
@@ -277,6 +290,71 @@ while read -r half; do
     ! kill -0 "$half" 2>/dev/null || { fail "half $half still runs"; kill "$half"; }
 done < "$FAKE/hung"
 released ""
+
+setup hung_half
+touch "$FAKE/hang"
+start=$SECONDS
+FULLRUN_TIMEOUT=3 run
+[ $((SECONDS - start)) -lt 40 ] || fail "the time limit did not stop the halves"
+red 0 0
+contains "adb failed or timed out"
+
+# Skipped tests are named, and the run is not clean.
+setup ignored_test
+{ result a 0; result b -3; ok_end 2; } > "$FAKE/half0"
+run
+red 3 0
+contains "SKIPPED dev.T#b"
+
+setup assumption_failed
+{ result a -4 'org.junit.AssumptionViolatedException: not here'; result b 0; ok_end 2; } > "$FAKE/half0"
+run
+red 3 0
+contains "SKIPPED dev.T#a: org.junit.AssumptionViolatedException: not here"
+
+# The real slot script behind one that notes who asks and how long it may wait, and never waits.
+noting_slots() {
+    mv "$repo/tools/emulator_slot.sh" "$repo/tools/real_slot.sh"
+    printf '%s\n' 'echo "$1 $2 ${EMU_GIVE_UP_SECONDS-unset}" >> "$FAKE/slot_calls"' \
+        'EMU_GIVE_UP_SECONDS=0 exec bash tools/real_slot.sh "$@"' > "$repo/tools/emulator_slot.sh"
+}
+owners() { sed -n 's/^acquire \([^ ]*\) .*/\1/p' "$FAKE/slot_calls"; }
+hold() {  # $1 = slot lock suffix ("" or "-2"), $2 = owner
+    mkdir "$FAKE/locks/.emulator-lock$1"
+    echo "$2 now" > "$FAKE/locks/.emulator-lock$1/owner"
+}
+
+setup default_wait_and_owner
+noting_slots
+git -C "$repo" init -q
+WAIT= NAME= run
+equals "$status" 0 status
+contains " with uncommitted changes, building"
+equals "$(sed -n 's/^acquire .* //p' "$FAKE/slot_calls" | tr '\n' ' ')" "unset 120 " "waits for the two slots"
+first="$(owners)"
+[[ "$first" =~ ^fullrun-[0-9]+-a ]] || fail "owner without a process id: $first"
+: > "$FAKE/slot_calls"
+WAIT= NAME= run
+[ "$(owners)" != "$first" ] || fail "two runs with the same owners: $first"
+
+for holder in t t-a t-4711-b; do
+    setup "owner_in_use_$holder"
+    hold "" "$holder"
+    run
+    equals "$status" 1 status
+    contains "OWNER=t already holds a slot"
+    released .emulator-lock
+    [ ! -f "$FAKE/gradle" ] || fail "built although refused"
+    equals "$(count .)" 0 "adb calls"
+done
+
+# Another name that only starts the same is no reason to refuse.
+setup owner_alike
+hold "" t2-a
+{ result a 0; result b 0; result c 0; ok_end 3; } > "$FAKE/half0"
+run
+equals "$status" 0 status
+released .emulator-lock
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures failure(s)"

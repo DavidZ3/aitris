@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The full connected run, split over both emulator slots (#248, AGENTS.md section 4).
-#   bash tools/full_run.sh            RUNS=3 for several runs; OWNER=<name> for the slot owners
-# Log: build/full_run.log, raw output: build/full_run/. Status 0 only when every run is clean.
+#   bash tools/full_run.sh            RUNS=3 for several runs; OWNER=<name> names the slot owners
+# Log: build/full_run.log, raw output: build/full_run/. Status 0 only when every run is clean,
+# which a skipped test is not.
 # Gradle only builds the two APKs. Each half is an `am instrument` of one shard of them, because two
 # Gradle runs in one build directory get in each other's way.
 set -u
@@ -10,11 +11,12 @@ out=build/full_run
 log=build/full_run.log
 sdk="${LOCALAPPDATA:+$LOCALAPPDATA/Android/Sdk}"
 sdk="${ANDROID_SDK_ROOT:-${sdk:-$HOME/AppData/Local/Android/Sdk}}"
-owner="${OWNER:-fullrun-$$}"
+owner="${OWNER:-fullrun}-$$"  # unique for each run: two runs never share a slot or a lock
 runner=dev.stackfall.test/androidx.test.runner.AndroidJUnitRunner
 serials=()
 pids=()
 EXEC=""  # "exec" for a call that is to be stopped by its process id
+LIMIT=""  # seconds for one adb call, 60 unless set for the call
 
 say() { echo "$*" | tee -a "$log"; }
 die() { say "$*"; exit 1; }
@@ -22,7 +24,7 @@ adbs() {  # $1 = serial, rest = adb arguments. Never anything but an emulator: t
     [[ "$1" =~ ^emulator-[0-9]{4}$ ]] || { say "refusing serial '$1': not emulator-NNNN"; return 1; }
     local serial="$1"
     shift
-    $EXEC timeout "${FULLRUN_TIMEOUT:-2400}" "$sdk/platform-tools/adb" -s "$serial" "$@"
+    $EXEC timeout "${LIMIT:-60}" "$sdk/platform-tools/adb" -s "$serial" "$@"
 }
 cleanup() {
     trap '' INT TERM
@@ -50,7 +52,7 @@ prepare() {  # $1 = serial
     adbs "$1" uninstall dev.stackfall > /dev/null 2>&1
     [[ "$(adbs "$1" shell pm list packages dev.stackfall)" != *package:* ]] || return 1
     for apk in app-debug app-debug-androidTest; do
-        adbs "$1" install -r -t "$out/$apk.apk" 2>&1 | grep -q Success || return 1
+        LIMIT=300 adbs "$1" install -r -t "$out/$apk.apk" 2>&1 | grep -q Success || return 1
     done
 }
 # Prints "<status code> TAB <class#test> TAB <message>" for each result of `am instrument -r`.
@@ -77,14 +79,14 @@ one_run() {  # $1 = run number
     done
     if [ "$bad" = 0 ]; then
         # "log true" lists every test of the APK without running it: the number to reach.
-        adbs "${serials[0]}" shell am instrument -w -r -e log true "$runner" > "$res-list.txt" 2>&1
+        LIMIT=300 adbs "${serials[0]}" shell am instrument -w -r -e log true "$runner" > "$res-list.txt" 2>&1
         ended_ok "$res-list.txt" || { say "run $i: could not list the tests"; bad=1; }
         parse "$res-list.txt" | cut -f2 | sort > "$res-list.ids"
         for k in "${!serials[@]}"; do
             shard=""
             [ ${#serials[@]} = 1 ] || shard="-e numShards ${#serials[@]} -e shardIndex $k"
             # shellcheck disable=SC2086  # both are lists of words
-            EXEC=exec adbs "${serials[k]}" shell am instrument -w -r $args $shard "$runner" \
+            EXEC=exec LIMIT="${FULLRUN_TIMEOUT:-2400}" adbs "${serials[k]}" shell am instrument -w -r $args $shard "$runner" \
                 > "$res-$k.txt" 2>&1 &
             pids+=($!)
         done
@@ -108,6 +110,9 @@ one_run() {  # $1 = run number
             "$res.results" > "$res.failed"
         failed=$(wc -l < "$res.failed" | tr -d ' ')
         [ "$failed" = 0 ] || { tee -a "$log" < "$res.failed"; bad=1; }
+        # A skipped test checked nothing, so the run is not clean.
+        awk -F'\t' '$1 == "-3" || $1 == "-4" { print "SKIPPED " $2 ": " $3 }' "$res.results" > "$res.skipped"
+        [ ! -s "$res.skipped" ] || { tee -a "$log" < "$res.skipped"; bad=1; }
     fi
     for k in "${!serials[@]}"; do  # as Gradle does after a run
         adbs "${serials[k]}" uninstall dev.stackfall.test > /dev/null 2>&1
@@ -117,7 +122,6 @@ one_run() {  # $1 = run number
     return "$bad"
 }
 
-[[ "${RUNS:-1}" =~ ^[1-9][0-9]*$ ]] || { echo "RUNS must be a number from 1"; exit 1; }
 mkdir -p build
 mkdir build/full_run.lock 2>/dev/null \
     || { echo "a full run is active in this worktree; if not, remove build/full_run.lock"; exit 1; }
@@ -127,6 +131,14 @@ trap 'exit 143' TERM
 rm -rf "$out"
 mkdir -p "$out"
 : > "$log"
+[[ "${RUNS:-1}" =~ ^[1-9][0-9]*$ ]] || die "RUNS must be a number from 1"
+# A name that holds a slot is in use: refuse it before the build, and do not share.
+if [ -n "${OWNER:-}" ]; then
+    for file in "${EMU_LOCK_BASE:-/c/dev}"/.emulator-lock*/owner; do
+        [ -f "$file" ] && read -r holder _ < "$file" && [[ "$holder" =~ ^"$OWNER"(-[0-9]+)?(-[ab])?$ ]] \
+            && die "OWNER=$OWNER already holds a slot (${file%/owner}): release it, or leave OWNER unset"
+    done
+fi
 
 # The arguments Gradle would pass to the runner.
 args="$(sed -n 's/^ *testInstrumentationRunnerArguments\["\([^"]*\)"\] = "\([^" ]*\)"\r*$/-e \1 \2/p' app/build.gradle.kts | tr '\n' ' ')"
@@ -135,7 +147,9 @@ args="$(sed -n 's/^ *testInstrumentationRunnerArguments\["\([^"]*\)"\] = "\([^" 
 
 studio="/c/Program Files/Android/Android Studio/jbr"
 [ ! -d "$studio" ] || export JAVA_HOME="$studio"
-say "head $(git rev-parse --short HEAD 2>/dev/null), building"
+dirty=""
+[ -z "$(git status --porcelain 2>/dev/null)" ] || dirty=" with uncommitted changes"
+say "head $(git rev-parse --short HEAD 2>/dev/null)$dirty, building"
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --max-workers=2 --console=plain \
     > "$out/build.log" 2>&1 || die "build failed, see $out/build.log"
 cp app/build/outputs/apk/debug/app-debug.apk \

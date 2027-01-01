@@ -420,7 +420,8 @@ Notes:
 
 - The CI gate is `./gradlew test lint assembleDebug assembleDebugAndroidTest assembleRelease` (`.github/workflows/ci.yml`,
   `build` job: Ubuntu, Temurin 21, `gradle/actions/setup-gradle`). The job also runs
-  the tests of the scripts (`test_make_sfx.py`, `test_emulator_slot.sh` and `test_publish_release.sh` in `tools/`), and uploads the
+  the tests of the scripts (`test_make_sfx.py`, `test_emulator_slot.sh`, `test_full_run.sh` and
+  `test_publish_release.sh` in `tools/`), and uploads the
   lint report.
 - A guard in `app/build.gradle.kts` protects the owner's phone (#154): tasks whose names start with
   `connected`, `device`, `install` or `uninstall` refuse to run unless `ANDROID_SERIAL` names an

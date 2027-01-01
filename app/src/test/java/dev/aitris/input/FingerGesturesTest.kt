@@ -369,7 +369,7 @@ class FingerGesturesTest {
     }
 
     /** Points of a finger in the order of their times: its first one is the down, its last one the lift. */
-    private fun feed(points: List<Pair<Long, Point>>) {
+    private fun feed(points: List<Pair<Long, TouchPoint>>) {
         val left = points.groupingBy { it.first }.eachCount().toMutableMap()
         val seen = mutableSetOf<Long>()
         for ((finger, p) in points) {
@@ -382,16 +382,7 @@ class FingerGesturesTest {
         }
     }
 
-    private fun randomGesture(random: Random, startMs: Long): List<Point> {
-        var point = Point(random.nextFloat() * WIDTH, START_Y, startMs)
-        val dx = random.nextFloat() * 24f - 12f
-        val dy = random.nextFloat() * 30f - 10f
-        return List(random.nextInt(2, 25)) {
-            point.also { point = Point(it.x + dx, it.y + dy, it.timeMs + random.nextLong(4, 20)) }
-        }
-    }
-
-    private class Point(val x: Float, val y: Float, val timeMs: Long)
+    private fun randomGesture(random: Random, startMs: Long) = TouchTraces.drift(random, startMs, WIDTH, START_Y)
 
     /** A is 300 ms into a slow drop when B goes down at 400 ms. */
     private fun slowDropOfA() {

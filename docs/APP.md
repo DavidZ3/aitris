@@ -397,6 +397,11 @@ Constants (dp values are converted with `px = dp * density`):
 | AXIS_SWITCH_RATIO | 2.0 |
 | HEADING_DISTANCE_DP | 10 |
 
+To see what a change of one of these values does to every gesture, compare the table that
+`./gradlew :app:testDebugUnitTest --tests "*TouchSimulationTest*"` writes to
+`app/build/reports/touch-simulation.md` before and after: each row is one finger movement, each figure the per
+cent of simulated swipes in which the thing in its column happened.
+
 **Sensitivity (#158).** The setting "Swipe sensitivity" is
 `enum class SwipeSensitivity(val stepFactor: Float, val swipeFactor: Float)` with
 `LOW(1.3f, 1.3f)`, `NORMAL(1f, 1f)` and `HIGH(0.75f, 1f)`. The table above is NORMAL. Six values

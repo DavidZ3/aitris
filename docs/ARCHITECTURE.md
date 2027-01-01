@@ -403,6 +403,8 @@ Notes:
   `tools/emulator_slot.sh` (AGENTS.md section 4).
   A PR that adds or changes instrumented tests must pass three consecutive runs (AGENTS.md 5,
   REVIEWING.md 4).
+- `TouchSimulationTest` plays simulated swipes through the real classes, writes what each rule does to them to
+  `app/build/reports/touch-simulation.md`, and fails when a costly mistake becomes common.
 - Review is part of the test architecture: each PR gets a separate reviewer agent that does a
   written mutation pass of at least 8 plausible bugs (REVIEWING.md 3). For `:engine` it is
   backed by PIT (`./gradlew :engine:pitest`, run by hand, not part of `check`): reviewers compare a PR
@@ -441,7 +443,7 @@ Notes:
 
 | Risk | Where | Tracking |
 |---|---|---|
-| Feel and battery use have been judged on an emulator and in simulations, hardly on the phone. The gesture thresholds and rules come from synthetic traces (ADRs 0006, 0022, 0023) whose generators are not in the repository (#247), and PR #220 counted frames and CPU time on a loaded host. | `input/`, `game/DropGuard.kt` | #26 and #29 for the playtest |
+| Feel and battery use have been judged on an emulator and in simulations, hardly on the phone. The gesture thresholds and rules come from synthetic traces (ADRs 0006, 0022, 0023; `TouchSimulationTest` plays such traces against today's rules), and PR #220 counted frames and CPU time on a loaded host. | `input/`, `game/DropGuard.kt` | #26 and #29 for the playtest |
 | Scores, statistics and the saved game exist only on the phone | `AndroidManifest.xml` | #227 |
 | A crash on the phone leaves no trace, and the APK carries no build identity | `MainActivity.kt`, `app/build.gradle.kts` | #143 |
 | Instrumented tests only run locally on shared emulators; CI compiles them but cannot catch a UI regression. They hold what the owner cares about most: gestures in the real screen, drawing, pausing, Continue | `ci.yml` | Accepted (ADR 0013). A run of the full suite on the merged `main` before an APK goes to the owner is what covers it |
@@ -490,8 +492,7 @@ Design positions:
 - **The next step for battery is on the phone, not in the code**: a measurement of the non-debuggable build (ADR 0021). Only
   that can say whether asking for every display frame while PLAYING is worth changing (ADR 0016).
 
-Open issues that touch the structure: #247 (the touch simulation in the repository, before the thresholds are tuned),
-#248 (a shorter emulator run), #227 (backup), #143 (crash and build identity; edits the build files), #206 (which loss of
+Open issues that touch the structure: #248 (a shorter emulator run), #227 (backup), #143 (crash and build identity; edits the build files), #206 (which loss of
 attention pauses the game).
 
 ## 12. Code versus spec at the reviewed commit

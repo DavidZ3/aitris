@@ -12,8 +12,6 @@ import dev.aitris.engine.Input.SoftDropReleased
 import dev.aitris.input.SwipeSensitivity.HIGH
 import dev.aitris.input.SwipeSensitivity.LOW
 import dev.aitris.input.SwipeSensitivity.NORMAL
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -238,33 +236,17 @@ class GestureSensitivityTest {
         return c.onDown(0f, 0f, 0) + c.onMove(x, y, 100)
     }
 
-    private data class Point(val x: Float, val y: Float, val timeMs: Long)
-
-    private fun minJerk(s: Float) = s * s * s * (10f - 15f * s + 6f * s * s)
-
-    /** A minimum-jerk swipe straight down, then the finger stays for [holdMs]. */
-    private fun swipeDown(dp: Float, ms: Int, holdMs: Int = 0): List<Point> =
-        (0..ms + holdMs step SAMPLE_MS).map {
-            Point(0f, DENSITY * dp * minJerk(minOf(it, ms).toFloat() / ms), it.toLong())
-        }
-
-    /** A minimum-jerk swipe sideways whose heading flattens from [fromDeg] above or below level. */
-    private fun arc(dp: Float, ms: Int, fromDeg: Float, side: Float, up: Boolean): List<Point> {
-        var x = 0f
-        var y = 0f
-        var done = 0f
-        return listOf(Point(0f, 0f, 0)) + (1..ms / SAMPLE_MS).map {
-            val progress = minJerk(it.toFloat() / (ms / SAMPLE_MS))
-            val heading = Math.toRadians((fromDeg * (1f - (done + progress) / 2f)).toDouble())
-            val step = (progress - done) * dp * DENSITY
-            x += side * step * cos(heading).toFloat()
-            y += (if (up) -step else step) * sin(heading).toFloat()
-            done = progress
-            Point(x, y, it.toLong() * SAMPLE_MS)
-        }
+    /** A minimum-jerk swipe straight down without jitter, then the finger stays for [holdMs]. */
+    private fun swipeDown(dp: Float, ms: Int, holdMs: Int = 0) = TouchTraces.path(0f, 0f, jitter = false) {
+        swipe(dp, ms)
+        if (holdMs > 0) hold(holdMs)
     }
 
-    private fun play(level: SwipeSensitivity, points: List<Point>): List<Input> {
+    /** A minimum-jerk swipe sideways whose heading flattens from [fromDeg] above or below level, without jitter. */
+    private fun arc(dp: Float, ms: Int, fromDeg: Float, side: Float, up: Boolean) =
+        TouchTraces.arc(dp, ms, fromDeg, 0f, side, up, x = 0f, y = 0f, jitter = false)
+
+    private fun play(level: SwipeSensitivity, points: List<TouchPoint>): List<Input> {
         val c = controller(level, cellWidthPx = 102f, density = DENSITY)
         var out = c.onDown(points.first().x, points.first().y, points.first().timeMs)
         for (p in points.subList(1, points.size - 1)) out = out + c.onMove(p.x, p.y, p.timeMs)
@@ -274,8 +256,7 @@ class GestureSensitivityTest {
 
     private companion object {
         const val NUDGE = 0.01f
-        const val DENSITY = 3f
-        const val SAMPLE_MS = 8
+        const val DENSITY = TouchTraces.DENSITY
         const val SEED = 158
         const val SWIPES = 2000
         const val STEP_CELL = 80f

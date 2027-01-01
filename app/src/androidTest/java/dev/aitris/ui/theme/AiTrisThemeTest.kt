@@ -127,6 +127,7 @@ class AiTrisThemeTest {
         )
     }
 
+    /** Not the grid: its thin lines are blended with the well, so no pixel has their exact color. */
     @Test
     fun theGameScreenFollowsThePalette() {
         composeRule.mainClock.autoAdvance = false
@@ -142,7 +143,6 @@ class AiTrisThemeTest {
             colorsShown(),
             "background" to loud.background,
             "wellBackground" to loud.wellBackground,
-            "gridLine" to loud.gridLine,
             "wellBorder" to loud.wellBorder,
             "text" to loud.text,
         )

@@ -322,7 +322,7 @@ class ModesTest {
         showApp()
         val menu = boundsOf("AiTris", "Play", "High scores", "Settings")
         openPicker()
-        val picker = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")
+        val picker = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen", "Back")
         assertEquals("Continue before the store has answered", 0, count("Continue"))
 
         store.readGate.complete(Unit)
@@ -330,7 +330,7 @@ class ModesTest {
         composeRule.waitForIdle()
 
         assertEquals("the menu moved", menu, boundsOf("AiTris", "Play", "High scores", "Settings"))
-        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back"))
+        assertEquals("the picker moved", picker, boundsOf("Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen", "Back"))
         composeRule.onNodeWithText("Back").performClick()
         await("the picker closed") { pickers() == 0 }
         assertEquals("the menu moved", menu, boundsOf("AiTris", "Play", "High scores", "Settings"))
@@ -349,7 +349,7 @@ class ModesTest {
         val menu = boundsOf("AiTris", "Continue", "Play", "High scores", "Settings")
         openPicker()
         passTime()
-        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back") + levelControls()
+        val own = boundsOf("Choose a mode", "Marathon", "Zen", "Sprint 40", "Cheese 100", "Back") + levelControls()
         val group = composeRule.onNodeWithTag(LEVEL_GROUP_TAG).fetchSemanticsNode().boundsInRoot
         val corner = with(composeRule.density) { GROUP_CORNER.toPx() }
         val border = with(composeRule.density) { GROUP_BORDER.toPx() }

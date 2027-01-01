@@ -55,7 +55,7 @@ internal const val LEVEL_GROUP_TAG = "levelGroup"
 private val LEVEL_MODES = listOf(GameMode.MARATHON to "Marathon", GameMode.ZEN to "Zen")
 
 /** The modes that always start at level 1, below those. */
-private val OTHER_MODES = listOf(GameMode.SPRINT to "Sprint 40")
+private val OTHER_MODES = listOf(GameMode.SPRINT to "Sprint 40", GameMode.CHEESE to "Cheese 100")
 
 private val BUTTON_WIDTH = 240.dp
 private val STEP_SIZE = 56.dp

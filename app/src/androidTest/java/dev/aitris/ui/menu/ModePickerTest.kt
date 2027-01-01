@@ -148,10 +148,10 @@ class ModePickerTest {
         assertEquals("clicks behind", 0, clicksBehind)
     }
 
-    /** The title, the level and the four buttons, top to bottom, none over another. */
+    /** The title, the level and the five buttons, top to bottom, none over another. */
     private fun assertInOrder() {
         val items = listOf(bounds("Choose a mode"), levelBounds()) +
-            listOf("Marathon", "Zen", "Sprint 40", "Back").map { bounds(it) }
+            listOf("Marathon", "Zen", "Sprint 40", "Cheese 100", "Back").map { bounds(it) }
         items.zipWithNext().forEach { (above, below) ->
             assertTrue("out of order: $items", above.bottom <= below.top)
         }
@@ -165,16 +165,17 @@ class ModePickerTest {
         assertInOrder()
         composeRule.onNodeWithText("Marathon").assertWidthIsEqualTo(240.dp)
         composeRule.onNodeWithText("Sprint 40").assertWidthIsEqualTo(240.dp)
+        composeRule.onNodeWithText("Cheese 100").assertWidthIsEqualTo(240.dp)
         composeRule.onNodeWithText("Zen").assertWidthIsEqualTo(240.dp)
     }
 
-    /** Minus, plus, three modes and "Back" are all there is. */
+    /** Minus, plus, four modes and "Back" are all there is. */
     @Test
     fun offersNothingElse() {
         show()
 
         composeRule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(MODE_PICKER_TAG)))
-            .assertCountEquals(6)
+            .assertCountEquals(7)
     }
 
     @Test
@@ -195,6 +196,16 @@ class ModePickerTest {
         tap("Sprint 40")
 
         assertCalls(modes = listOf(GameMode.SPRINT), backs = 0)
+    }
+
+    @Test
+    fun cheeseChoosesCheeseOnce() {
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+
+        tap("Cheese 100")
+
+        assertCalls(modes = listOf(GameMode.CHEESE), backs = 0)
     }
 
     @Test
@@ -355,7 +366,7 @@ class ModePickerTest {
         show(width = 384)
 
         assertInOrder()
-        for (label in listOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")) {
+        for (label in listOf("Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen", "Back")) {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             assertEquals("lines of $label", 1, linesOf(label))
         }
@@ -369,7 +380,7 @@ class ModePickerTest {
 
         assertInOrder()
         composeRule.onNodeWithText("Choose a mode").assertIsDisplayed()
-        for (label in listOf("Marathon", "Sprint 40", "Zen", "Back")) {
+        for (label in listOf("Marathon", "Sprint 40", "Cheese 100", "Zen", "Back")) {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             assertEquals("lines of $label", 1, linesOf(label))
         }
@@ -487,7 +498,7 @@ class ModePickerTest {
     }
 
     @Test
-    fun theLevelStandsWithMarathonAndZenAndNotWithSprint() {
+    fun theLevelStandsWithMarathonAndZenAndNotWithSprintOrCheese() {
         show()
 
         val group = composeRule.onNodeWithTag(LEVEL_GROUP_TAG).fetchSemanticsNode().boundsInRoot
@@ -497,6 +508,7 @@ class ModePickerTest {
         assertTrue("Marathon", inside(bounds("Marathon")))
         assertTrue("Zen", inside(bounds("Zen")))
         assertTrue("Sprint is below the group", bounds("Sprint 40").top >= group.bottom)
+        assertTrue("Cheese is below the group", bounds("Cheese 100").top >= group.bottom)
         composeRule.onNodeWithText("Level", useUnmergedTree = true).assertExists()
     }
 
@@ -507,7 +519,7 @@ class ModePickerTest {
         for (button in listOf(lower(), raise())) {
             button.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         }
-        for (label in listOf("Marathon", "Zen", "Sprint 40")) {
+        for (label in listOf("Marathon", "Zen", "Sprint 40", "Cheese 100")) {
             composeRule.onNodeWithText(label).assertTouchHeightIsEqualTo(48.dp)
         }
     }
@@ -517,7 +529,7 @@ class ModePickerTest {
         level = 9
         show()
         advance(AFTER_DOUBLE_TAP_MS)
-        fun places() = listOf("Choose a mode", "Marathon", "Zen", "Sprint 40", "Back").map { bounds(it) } +
+        fun places() = listOf("Choose a mode", "Marathon", "Zen", "Sprint 40", "Cheese 100", "Back").map { bounds(it) } +
             listOf(levelBounds()) +
             listOf(lower(), raise()).map { it.fetchSemanticsNode().boundsInRoot }
         val before = places()
@@ -534,7 +546,7 @@ class ModePickerTest {
         show(width = 360, fontScale = 1.3f)
 
         assertInOrder()
-        for (label in listOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")) {
+        for (label in listOf("Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen", "Back")) {
             composeRule.onNodeWithText(label).assertIsDisplayed()
             assertEquals("lines of $label", 1, linesOf(label))
         }

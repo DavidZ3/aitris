@@ -3,7 +3,6 @@ package dev.aitris.game
 import dev.aitris.engine.ActivePiece
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
-import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.engine.PieceType
 import org.junit.Assert.assertEquals
@@ -33,7 +32,6 @@ class TopBarStateTest {
             score = 1234L,
             level = 5,
             lines = 42,
-            mode = GameMode.MARATHON,
         )
 
         assertEquals(expected, snapshot.toTopBarState())
@@ -46,13 +44,6 @@ class TopBarStateTest {
         assertEquals(null, state.hold)
         assertEquals(true, state.holdAvailable)
         assertEquals(listOf(PieceType.L), state.next)
-    }
-
-    @Test
-    fun takesTheMode() {
-        for (mode in GameMode.entries) {
-            assertEquals(mode, snapshot.copy(mode = mode).toTopBarState().mode)
-        }
     }
 
     @Test

@@ -98,7 +98,7 @@ class MenuScreenTest {
 
         assertFits(
             listOf(
-                "Choose a mode", "Marathon", "Zen", "Sprint 40", "Back",
+                "Choose a mode", "Marathon", "Zen", "Sprint 40", "Cheese 100", "Back",
             ),
         )
     }

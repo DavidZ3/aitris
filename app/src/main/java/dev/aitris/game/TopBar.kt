@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.engine.PieceType
 import dev.aitris.ui.theme.Palette
@@ -37,7 +36,6 @@ internal data class TopBarState(
     val score: Long,
     val level: Int,
     val lines: Int,
-    val mode: GameMode,
     val linesLeft: Int? = null,
 )
 
@@ -49,13 +47,13 @@ internal fun GameSnapshot.toTopBarState() = TopBarState(
     score = score,
     level = level,
     lines = lines,
-    mode = mode,
     linesLeft = linesLeft,
 )
 
 /**
- * HOLD on the left, the HUD in the middle, then the next pieces and the pause button. In a Sprint the
- * HUD shows the time: [elapsedMs] is passed on to it unread, so that the bar does not recompose with it.
+ * HOLD on the left, the HUD in the middle, then the next pieces and the pause button. In a game with
+ * a goal the HUD shows the time: [elapsedMs] is passed on to it unread, so that the bar does not recompose
+ * with it.
  *
  * Nothing in the bar grows with a font scale above 1, because the bar has no room for that.
  */
@@ -91,7 +89,7 @@ internal fun TopBar(
                 lines = state.lines,
                 palette = palette,
                 modifier = Modifier.weight(1f),
-                timeMs = elapsedMs.takeIf { state.mode == GameMode.SPRINT },
+                timeMs = elapsedMs.takeIf { state.linesLeft != null },
                 linesLeft = state.linesLeft,
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

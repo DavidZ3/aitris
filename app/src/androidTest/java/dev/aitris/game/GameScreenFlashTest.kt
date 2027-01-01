@@ -13,15 +13,18 @@ import dev.aitris.PLAYFIELD_TAG
 import dev.aitris.RecordingFeedback
 import dev.aitris.advanceFramesUntil
 import dev.aitris.awaitFullScreen
+import dev.aitris.engine.Board
+import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameEvent
+import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameStatus
 import dev.aitris.engine.Input
 import dev.aitris.engine.PieceType
+import dev.aitris.engine.SavedGame
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +35,7 @@ import org.junit.runner.RunWith
  *
  * With [SEED] the first pieces are an I and two of J, L and T, which are 4 + 3 + 3 columns wide, so
  * three hard drops side by side clear the bottom row. [SECOND_CLEAR] then fills the new bottom row.
+ * The Cheese test starts from a saved game with a board of its own.
  */
 @RunWith(AndroidJUnit4::class)
 class GameScreenFlashTest {
@@ -39,26 +43,34 @@ class GameScreenFlashTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val viewModel = GameViewModel(configFactory = { GameConfig(seed = SEED) })
+    private var viewModel = GameViewModel(configFactory = { GameConfig(seed = SEED) })
     private val feedback = RecordingFeedback()
 
-    @Before
-    fun openGame() {
+    private fun openMarathon() {
+        openGame()
+        assertFirstPieces()
+    }
+
+    /** Shows the game of [viewModel] and waits until it is played and the well has its final size. */
+    private fun openGame() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             GameScreen(onQuit = {}, viewModel = viewModel, createFeedback = { feedback })
         }
+        composeRule.advanceFramesUntil("a shown game") { status() != GameStatus.READY }
+        // A saved game comes back paused. Resumed here, it has no countdown.
+        composeRule.runOnUiThread { viewModel.resume() }
         composeRule.advanceFramesUntil("a playing game") { status() == GameStatus.PLAYING }
         // The bars hide once the window has focus, which takes real time, and only in a frame after
         // that, hence the clock step. Hiding them resizes the well, so two pictures from before and
         // after could not be compared.
         composeRule.awaitFullScreen(composeRule.activity)
         advance(SETTLE_MS)
-        assertFirstPieces()
     }
 
     @Test
     fun aClearedRowIsLitRightAfterTheClear() {
+        openMarathon()
         clear(FIRST_CLEAR, clears = 1)
         advance(TWO_FRAMES_MS)
         val lit = bottomRow()
@@ -70,6 +82,7 @@ class GameScreenFlashTest {
 
     @Test
     fun theFlashFadesAsItAges() {
+        openMarathon()
         clear(FIRST_CLEAR, clears = 1)
         advance(TWO_FRAMES_MS)
         val early = bottomRow()
@@ -81,6 +94,7 @@ class GameScreenFlashTest {
 
     @Test
     fun theFlashFadesWhileTheGameStaysPaused() {
+        openMarathon()
         clear(FIRST_CLEAR, clears = 1)
         composeRule.runOnUiThread { viewModel.pause() }
         advance(TWO_FRAMES_MS)
@@ -105,6 +119,7 @@ class GameScreenFlashTest {
 
     @Test
     fun aSecondClearOfTheSameRowStartsTheFlashAgain() {
+        openMarathon()
         clear(FIRST_CLEAR, clears = 1)
         val firstAt = composeRule.mainClock.currentTime
         advance(BETWEEN_CLEARS_MS)
@@ -120,6 +135,51 @@ class GameScreenFlashTest {
 
         assertBrighter(lit, bottomRow())
     }
+
+    /**
+     * The lock that clears a row in Cheese also lets a junk row in from below, so the board moves up
+     * under the flash. The flash stays at the height the cleared row had.
+     */
+    @Test
+    fun theFlashStaysWhereTheRowWasWhenJunkPushesTheBoardUp() {
+        viewModel = savedCheese().let { saved -> GameViewModel({ saved.config }, initialGame = saved) }
+        openGame()
+        assertEquals("the row to clear", CHEESE_ROWS.reversed()[CHEESE_CLEARED], wellRow(CHEESE_CLEARED))
+        val rowAbove = CHEESE_ROWS.reversed()[CHEESE_CLEARED + 1]
+
+        composeRule.runOnUiThread { listOf(Input.RotateCw, Input.HardDrop).forEach(viewModel::onInput) }
+        composeRule.advanceFramesUntil("the clear") { clearedRows().isNotEmpty() }
+        assertEquals(listOf(listOf(CHEESE_CLEARED)), clearedRows())
+        val risen = composeRule.runOnUiThread { feedback.events.filterIsInstance<GameEvent.JunkAdded>().map { it.rows } }
+        assertEquals("rows that came in with the clear", listOf(1), risen)
+        // One row less and one row more: what lay on the cleared row is as high as before.
+        assertEquals(rowAbove.replaceRange(5, 6, "I"), wellRow(CHEESE_CLEARED + 1))
+        assertEquals("the row from below the clear", CHEESE_ROWS.reversed()[CHEESE_CLEARED - 1], wellRow(CHEESE_CLEARED))
+
+        advance(TWO_FRAMES_MS)
+        val lit = wellPicture()
+        advance(FADED_MS)
+        val faded = wellPicture()
+
+        for (y in 0..CHEESE_CLEARED + 2) {
+            if (y == CHEESE_CLEARED) {
+                assertBrighter(lit.row(y), faded.row(y))
+            } else {
+                assertSamePicture(faded.row(y), lit.row(y))
+            }
+        }
+    }
+
+    /** A Cheese game with [CHEESE_ROWS] at the bottom and an I to place, the first piece of its seed. */
+    private fun savedCheese(): SavedGame {
+        val saved = Game(GameConfig(seed = CHEESE_SEED, mode = GameMode.CHEESE)).also { it.start() }.save()
+        val empty = List(Board.HEIGHT - CHEESE_ROWS.size) { ".".repeat(Board.WIDTH) }
+        return saved.copy(boardText = (empty + CHEESE_ROWS).joinToString("\n"))
+    }
+
+    /** The cells of row [y] of the board, 0 at the bottom, as [Board.toText] writes them. */
+    private fun wellRow(y: Int): String =
+        composeRule.runOnUiThread { viewModel.state.value.board.toText() }.lines().reversed()[y]
 
     private fun assertFirstPieces() {
         val snapshot = composeRule.runOnUiThread { viewModel.state.value }
@@ -147,11 +207,19 @@ class GameScreenFlashTest {
     }
 
     /** The pixels of the bottom row of the well, as drawn on screen (with any overlay above it). */
-    private fun bottomRow(): IntArray {
-        val well: Bitmap = composeRule.onNodeWithTag(PLAYFIELD_TAG).captureToImage().asAndroidBitmap()
-        val cell = well.width / 10
-        val pixels = IntArray(well.width * cell)
-        well.getPixels(pixels, 0, well.width, 0, well.height - cell, well.width, cell)
+    private fun bottomRow(): IntArray = wellPicture().row(0)
+
+    private fun wellPicture(): Bitmap = composeRule.onNodeWithTag(PLAYFIELD_TAG).captureToImage().asAndroidBitmap()
+
+    /**
+     * The pixels of row [y] of a picture of the well, 0 at the bottom: the middle half of its height,
+     * which the edges of the rows next to it do not reach.
+     */
+    private fun Bitmap.row(y: Int): IntArray {
+        val cell = width / Board.WIDTH.toFloat()
+        val top = (height - (y + 0.75f) * cell).toInt()
+        val pixels = IntArray(width * (cell / 2).toInt())
+        getPixels(pixels, 0, width, 0, top, width, pixels.size / width)
         return pixels
     }
 
@@ -197,6 +265,22 @@ class GameScreenFlashTest {
 
         /** The next four pieces: together they complete the bottom row once more, and no other row. */
         val SECOND_CLEAR = listOf(Drop(0, -5), Drop(0, 1), Drop(0, 4), Drop(1, -1))
+
+        const val CHEESE_SEED = 42L
+
+        /** An upright I fills the hole of the topmost junk row, and no other hole. */
+        val CHEESE_ROWS = listOf(
+            "ZZ........",
+            ".ZZ....OO.",
+            "LLL....OO.",
+            "XXXXX.XXXX",
+            "X.XXXXXXXX",
+            "XXXXXXX.XX",
+            "XXX.XXXXXX",
+        )
+
+        /** The height of that row. */
+        const val CHEESE_CLEARED = 3
 
         /** A few frames, for the screen to react. */
         const val SETTLE_MS = 100L

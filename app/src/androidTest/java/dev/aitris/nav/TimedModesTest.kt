@@ -23,6 +23,7 @@ import dev.aitris.RecordingFeedback
 import dev.aitris.awaitFullScreen
 import dev.aitris.awaitSystemBars
 import dev.aitris.chooseMode
+import dev.aitris.closeAppStore
 import dev.aitris.data.AppGraph
 import dev.aitris.data.LifetimeStats
 import dev.aitris.engine.Game
@@ -30,6 +31,7 @@ import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameOverReason
 import dev.aitris.engine.GameSnapshot
+import dev.aitris.engine.GameStats
 import dev.aitris.engine.GameStatus
 import dev.aitris.engine.Input
 import dev.aitris.engine.SavedGame
@@ -44,7 +46,6 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -72,17 +73,17 @@ private const val IN_COUNTDOWN_MS = 900L
 /** More than enough hard drops to stack the spawn columns to the top. */
 private const val HARD_DROPS = 60
 
-/** The time of the saved Sprint that lacks one line. */
+/** The time of a saved game that lacks one line. */
 private const val SAVED_MS = 61_230L
 
 private const val OVERLAY_TAG = "gameOverOverlay"
 
 /**
- * Sprint through the navigation host, with a DataStore in a temporary file, one per test, and a
- * manual frame clock: the timer, a finished and a missed goal, and the table of times.
+ * Sprint and Cheese through the navigation host, with a DataStore in a temporary file, one per test,
+ * and a manual frame clock: the timer, a finished and a missed goal, and the tables of times.
  */
 @RunWith(AndroidJUnit4::class)
-class SprintTest {
+class TimedModesTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -94,13 +95,13 @@ class SprintTest {
     @Before
     fun createStore() {
         // A new file for each test: a file may have only one live DataStore per process.
-        file = File(composeRule.activity.cacheDir, "sprint-${UUID.randomUUID()}.preferences_pb")
+        file = File(composeRule.activity.cacheDir, "timed-${UUID.randomUUID()}.preferences_pb")
         graph = AppGraph(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file })
     }
 
     @After
     fun closeStore() {
-        runBlocking { withTimeout(TIMEOUT_MS) { job.cancelAndJoin() } }
+        composeRule.closeAppStore(graph, job)
         file.delete()
     }
 
@@ -117,7 +118,7 @@ class SprintTest {
     fun theTimerRunsOnlyWhilePlayingAndRestartStartsASprintAgain() {
         showApp()
         playSprint()
-        assertSprintHud()
+        assertTimedHud(left = 40)
         val first = shownTime()
 
         await("the timer to run") { snapshot(Routes.GAME).elapsedMs >= 1_500 && shownTime() != first }
@@ -141,7 +142,7 @@ class SprintTest {
             snapshot(Routes.GAME).let { it.status == GameStatus.PLAYING && it.elapsedMs < paused }
         }
         assertEquals(GameMode.SPRINT, snapshot(Routes.GAME).mode)
-        assertSprintHud()
+        assertTimedHud(left = 40)
         pause()
         val restarted = snapshot(Routes.GAME).elapsedMs
         assertTrue("restarted at $restarted, was $paused", restarted < paused - 500)
@@ -195,6 +196,67 @@ class SprintTest {
     }
 
     @Test
+    fun aCheeseGameShowsTheTimeAndTheJunkThatIsLeftAndHasNoTimeAfterATopOut() {
+        showApp()
+        play("Cheese 100", GameMode.CHEESE)
+        assertTimedHud(left = 100)
+        val game = viewModel(Routes.GAME)
+
+        composeRule.runOnUiThread { repeat(HARD_DROPS) { game.onInput(Input.HardDrop) } }
+        await("game over") { snapshot(Routes.GAME).status == GameStatus.GAME_OVER }
+
+        await("the result") { inOverlay("Goal not reached") == 1 }
+        val final = snapshot(Routes.GAME)
+        assertEquals(1, inOverlay("${final.linesLeft} left"))
+        leaveResult()
+        assertCountedInStatistics(final)
+        openScores()
+        composeRule.onNodeWithText("Cheese").performClick()
+        await("the empty table") { count("No times yet") == 1 }
+        assertEquals(0, rows())
+    }
+
+    @Test
+    fun aFinishedCheeseGameIsTimedRecordedAndListedApartFromTheSprints() {
+        runBlocking { withTimeout(TIMEOUT_MS) { graph.records.onPaused(oneJunkRowLeft()) } }
+        showApp()
+        await("Continue") { count("Continue") == 1 }
+        composeRule.onNodeWithText("Continue").performClick()
+        awaitRoute(Routes.GAME_CONTINUE)
+        awaitGame()
+        assertEquals("the time goes on where it stopped", hudTimeText(SAVED_MS), shownTime())
+        assertEquals("one junk row left", 1, count("1"))
+
+        composeRule.onNodeWithText("Resume").performClick()
+        await("a running game") { snapshot(Routes.GAME_CONTINUE).status == GameStatus.PLAYING }
+        val game = viewModel(Routes.GAME_CONTINUE)
+        composeRule.runOnUiThread {
+            game.onInput(Input.RotateCw)
+            game.onInput(Input.HardDrop)
+        }
+        await("the goal") { snapshot(Routes.GAME_CONTINUE).status == GameStatus.GAME_OVER }
+
+        val final = snapshot(Routes.GAME_CONTINUE)
+        assertEquals(GameOverReason.GOAL_REACHED, final.gameOverReason)
+        await("the place") { inOverlay("New best time!") == 1 }
+        assertEquals(1, inOverlay("Cheese complete"))
+        assertEquals(1, inOverlay(timeText(final.elapsedMs)))
+        assertEquals(1, inOverlay("474 pieces"))
+
+        leaveResult()
+        assertCountedInStatistics(final)
+        openScores()
+        composeRule.onNodeWithText("Cheese").performClick()
+        await("the row") { rows() == 1 }
+        composeRule.onNodeWithTag(SCORE_ROW_TAG).assertTextContains(timeText(final.elapsedMs))
+        composeRule.onNodeWithTag(SCORE_ROW_TAG).assertTextContains("474 pieces")
+
+        composeRule.onNodeWithText("Sprint").performClick()
+        await("the Sprint table") { count("No times yet") == 1 }
+        assertEquals(0, rows())
+    }
+
+    @Test
     fun aSprintThatTopsOutHasNoTime() {
         showApp()
         playSprint()
@@ -242,19 +304,35 @@ class SprintTest {
         return game.save().copy(lines = 39, elapsedMs = SAVED_MS, boardText = board)
     }
 
-    private fun playSprint() {
-        composeRule.chooseMode("Sprint 40")
-        awaitRoute(Routes.GAME)
-        awaitGame()
-        assertEquals(GameMode.SPRINT, snapshot(Routes.GAME).mode)
+    /** A paused Cheese game with 99 rows cleared. An upright I, which seed 42 deals first, fits the last hole. */
+    private fun oneJunkRowLeft(): SavedGame {
+        val game = Game(GameConfig(seed = 42, mode = GameMode.CHEESE))
+        game.start()
+        game.pause()
+        val saved = game.save()
+        return saved.copy(
+            elapsedMs = SAVED_MS,
+            boardText = List(39) { ".........." }.plus("XXXXX.XXXX").joinToString("\n"),
+            junk = checkNotNull(saved.junk).copy(cleared = 99),
+            stats = GameStats(pieces = 473),
+        )
     }
 
-    private fun assertSprintHud() {
+    private fun playSprint() = play("Sprint 40", GameMode.SPRINT)
+
+    private fun play(label: String, mode: GameMode) {
+        composeRule.chooseMode(label)
+        awaitRoute(Routes.GAME)
+        awaitGame()
+        assertEquals(mode, snapshot(Routes.GAME).mode)
+    }
+
+    private fun assertTimedHud(left: Int) {
         assertEquals("TIME", 1, count("TIME"))
         assertEquals("LEVEL", 0, count("LEVEL"))
         assertEquals("LEFT", 1, count("LEFT"))
         assertEquals("LINES", 0, count("LINES"))
-        assertEquals("lines left", 1, count("40"))
+        assertEquals("lines left", 1, count("$left"))
     }
 
     private fun shownTime(): String =

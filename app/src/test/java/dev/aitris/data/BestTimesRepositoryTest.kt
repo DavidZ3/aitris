@@ -16,7 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class SprintTimesRepositoryTest {
+class BestTimesRepositoryTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -33,7 +33,7 @@ class SprintTimesRepositoryTest {
         val store = newDataStore()
         store.edit { it[key] = """[{"elapsedMs":61230,"epochMillis":1700000000000}]""" }
 
-        val times = SprintTimesRepository(store).times.first()
+        val times = sprintTimesRepository(store).times.first()
 
         assertEquals(listOf(SprintResult(61_230, 1_700_000_000_000)), times)
     }
@@ -43,7 +43,7 @@ class SprintTimesRepositoryTest {
     fun anUnknownFieldIsIgnoredAndItsEntrySurvivesASubmit() = runTest {
         val store = newDataStore()
         store.edit { it[key] = """[{"elapsedMs":61230,"epochMillis":1700000000000,"later":1}]""" }
-        val repository = SprintTimesRepository(store)
+        val repository = sprintTimesRepository(store)
         val old = SprintResult(61_230, 1_700_000_000_000)
 
         assertEquals(listOf(old), repository.times.first())
@@ -56,7 +56,7 @@ class SprintTimesRepositoryTest {
     fun aSubmittedResultIsStoredAsThatText() = runTest {
         val store = newDataStore()
 
-        val place = SprintTimesRepository(store).submit(SprintResult(61_230, 1_700_000_000_000))
+        val place = sprintTimesRepository(store).submit(SprintResult(61_230, 1_700_000_000_000))
 
         assertEquals(1, place)
         assertEquals("""[{"elapsedMs":61230,"epochMillis":1700000000000}]""", store.data.first()[key])
@@ -64,7 +64,7 @@ class SprintTimesRepositoryTest {
 
     @Test
     fun concurrentSubmitsAreAllStoredWithPlacesThatFit() = runTest {
-        val repository = SprintTimesRepository(newDataStore())
+        val repository = sprintTimesRepository(newDataStore())
 
         // In this order: 300; 100 above it; 500 last; 200 between 100 and 300; 400 before 500.
         val places = listOf(300L, 100L, 500L, 200L, 400L)
@@ -75,10 +75,28 @@ class SprintTimesRepositoryTest {
         assertEquals(listOf(100L, 200L, 300L, 400L, 500L), repository.times.first().map { it.elapsedMs })
     }
 
+    /** Byte for byte, and under a key of its own: a stored table must still load after an update. */
+    @Test
+    fun aCheeseResultIsStoredWithItsPiecesAndApartFromTheSprintTimes() = runTest {
+        val store = newDataStore()
+        val sprint = sprintTimesRepository(store)
+        val cheese = cheeseTimesRepository(store)
+        sprint.submit(SprintResult(61_230, 1_700_000_000_000))
+
+        assertEquals(1, cheese.submit(CheeseResult(301_500, pieces = 474, epochMillis = 1_700_000_000_001)))
+
+        assertEquals(
+            """[{"elapsedMs":301500,"pieces":474,"epochMillis":1700000000001}]""",
+            store.data.first()[stringPreferencesKey("cheese_times")],
+        )
+        assertEquals(listOf(CheeseResult(301_500, 474, 1_700_000_000_001)), cheeseTimesRepository(store).times.first())
+        assertEquals(listOf(SprintResult(61_230, 1_700_000_000_000)), sprint.times.first())
+    }
+
     @Test
     fun aTimeOutsideTheTableReturnsNullAndWritesNothing() = runTest {
         val store = newDataStore()
-        val repository = SprintTimesRepository(store)
+        val repository = sprintTimesRepository(store)
         repeat(10) { repository.submit(SprintResult((it + 1) * 100L, 1)) }
         val before = store.data.first()[key]
 

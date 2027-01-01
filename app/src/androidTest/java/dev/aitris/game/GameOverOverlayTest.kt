@@ -31,6 +31,7 @@ import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameOverReason
+import dev.aitris.engine.GameStats
 import dev.aitris.ui.theme.DuskPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -122,7 +123,7 @@ class GameOverOverlayTest {
             composeRule.mainClock.advanceTimeByFrame()
             assertOneLine("10th highest score")
 
-            summary = GameOverSummary.SprintPlace(10)
+            summary = GameOverSummary.TimePlace(10)
             snapshot = sprint(GameOverReason.GOAL_REACHED, lines = 40)
             composeRule.mainClock.advanceTimeByFrame()
             assertOneLine("10th best time")
@@ -158,7 +159,7 @@ class GameOverOverlayTest {
         assertTopToBottom("Sprint complete", "1:01.23", "40 lines")
         composeRule.onNodeWithText("best time", substring = true).assertDoesNotExist()
 
-        summary = GameOverSummary.SprintPlace(1)
+        summary = GameOverSummary.TimePlace(1)
         composeRule.mainClock.advanceTimeByFrame()
 
         assertTopToBottom("Sprint complete", "1:01.23", "40 lines", "New best time!")
@@ -175,6 +176,30 @@ class GameOverOverlayTest {
         composeRule.onNodeWithText("New", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("best", substring = true).assertDoesNotExist()
     }
+
+    @Test
+    fun showsTheTextsOfACheeseGameEachOnOneLineAlsoWithALargeFont() {
+        for (scale in listOf(1f, 2f)) {
+            fontScale = scale
+            snapshot = cheese(GameOverReason.GOAL_REACHED, linesLeft = 0)
+            summary = GameOverSummary.TimePlace(1)
+            composeRule.mainClock.advanceTimeByFrame()
+            val reached = listOf("Cheese complete", "1:01.23", "474 pieces", "New best time!")
+            assertTopToBottom(*reached.toTypedArray())
+            reached.forEach(::assertOneLine)
+
+            snapshot = cheese(GameOverReason.BLOCK_OUT, linesLeft = 100)
+            summary = GameOverSummary.None
+            composeRule.mainClock.advanceTimeByFrame()
+            val missed = listOf("Game over", "100 left", "Goal not reached")
+            assertTopToBottom(*missed.toTypedArray())
+            missed.forEach(::assertOneLine)
+        }
+    }
+
+    private fun cheese(reason: GameOverReason, linesLeft: Int) =
+        Game(GameConfig(seed = 1L, mode = GameMode.CHEESE)).snapshot()
+            .copy(gameOverReason = reason, linesLeft = linesLeft, elapsedMs = 61_230L, stats = GameStats(pieces = 474))
 
     private fun sprint(reason: GameOverReason, lines: Int) =
         Game(GameConfig(seed = 1L, mode = GameMode.SPRINT)).snapshot()

@@ -1049,7 +1049,19 @@ class SaveRestoreTest {
     @Test
     fun restoreRejectsJunkThatDoesNotGoWithTheMode() {
         assertRejected(savedCheese(0, 9).copy(junk = null))
+        // Without junk rows on the board, so that only the missing counter can be the reason.
+        assertRejected(savedCheese(0, 0).copy(junk = null))
         assertRejected(validSaved().copy(junk = JunkState(0, 1L)))
+    }
+
+    @Test
+    fun restoreRejectsJunkCellsOnTheBoardOfAnotherMode() {
+        for (mode in GameMode.entries.filter { it != GameMode.CHEESE }) {
+            val saved = validSaved().let { it.copy(config = it.config.copy(mode = mode)) }
+            val empty = List(Board.HEIGHT - 1) { ".........." }
+            assertRestoresAndTicks(saved.copy(boardText = (empty + "###.######").joinToString("\n")))
+            assertRejected(saved.copy(boardText = (empty + "###.#####X").joinToString("\n")))
+        }
     }
 
     @Test

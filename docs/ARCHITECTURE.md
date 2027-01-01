@@ -88,8 +88,8 @@ Sources under `app/src/main/java/dev/aitris/`.
 |---|---|---|
 | `dev.aitris` | `MainActivity.kt` | Single activity; `setContent { AiTrisTheme { AiTrisNavHost() } }`. The home screen icon starts it through the alias `dev.stackfall.MainActivity` in the manifest, which never changes: home screens remember an icon by that name |
 | `dev.aitris.nav` | `AiTrisNavHost.kt`, `Routes.kt`, `GameRouteViewModel.kt`, `ResumedOnly.kt` | Navigation graph with six string routes, starting on the menu. It takes the `AppGraph`, hands its members to the screens, and builds the `GameViewModel`. `GameRouteViewModel` loads the saved game once and notices a game lost with the process (ADR 0020). `whenResumed` ignores the second tap of a double tap (#172) |
-| `dev.aitris.ui.menu` | `MenuScreen.kt`, `ModePicker.kt` | Continue, Play, High scores, Statistics, Settings; the picker for the four modes, a cover over the menu |
-| `dev.aitris.ui.scores` | `ScoresScreen.kt` | Three tabs: Marathon, Sprint, Daily, each over its own store |
+| `dev.aitris.ui.menu` | `MenuScreen.kt`, `ModePicker.kt` | Continue, Play, High scores, Statistics, Settings; the picker for the three modes, a cover over the menu |
+| `dev.aitris.ui.scores` | `ScoresScreen.kt` | Two tabs: Marathon and Sprint, each over its own store |
 | `dev.aitris.ui.stats` | `StatsScreen.kt` | The lifetime totals |
 | `dev.aitris.ui.settings` | `SettingsScreen.kt` | Haptics, sound, music, ghost piece and swipe sensitivity, saved at once |
 | `dev.aitris.ui` | `TimeText.kt`, `LinesText.kt` | Times and line counts as text, for the HUD, the result and the tables |
@@ -102,7 +102,7 @@ Sources under `app/src/main/java/dev/aitris/`.
 | `dev.aitris.feedback` | `GameFeedback.kt` (also `DeviceFeedback`), `Haptics.kt`, `Music.kt`, `SoundPlayer.kt`, `SoundEffects.kt`, `EffectPicker.kt` | The one seam for what the player hears and feels (#169), and what is behind it |
 | `dev.aitris.data` | `DataStore.kt`, `JsonPreference.kt`, `AppGraph.kt` | The one preferences file, one JSON value in it, and the one place that builds the stores |
 | | `GameRecords.kt`, `StoredGameRecords.kt` | What a finished, paused or abandoned game leaves behind (ADRs 0015 and 0018) |
-| | `GameSettings.kt`, `SettingsRepository.kt`; `HighScore*.kt`; `SprintTime*.kt`; `DailyScore*.kt`; `LifetimeStats.kt`, `StatsRepository.kt`; `SavedGame*.kt` | The stores (section 5.2) |
+| | `GameSettings.kt`, `SettingsRepository.kt`; `HighScore*.kt`; `SprintTime*.kt`; `LifetimeStats.kt`, `StatsRepository.kt`; `SavedGame*.kt` | The stores (section 5.2) |
 
 ### 2.3 Dependency rules
 
@@ -262,17 +262,17 @@ input's turn comes in the next frame.
   `elapsedMs`, `stats`, `gameOverReason`, and `lastActionWasRotation` and `lastKickIndex` for T-spins). The
   lifecycle is `GameStatus` READY -> PLAYING <-> PAUSED, and PLAYING -> GAME_OVER.
   `tick` is a no-op unless PLAYING; `start` throws unless READY.
-- **Modes.** `GameConfig.mode` is MARATHON, SPRINT, ZEN or DAILY. It is saved with the game and shown in the
-  snapshot. There is one engine, one screen and one ViewModel for all four (ADR 0017):
+- **Modes.** `GameConfig.mode` is MARATHON, SPRINT or ZEN. It is saved with the game and shown in the
+  snapshot. There is one engine, one screen and one ViewModel for all three (ADR 0017):
 
-  | | Marathon | Sprint | Daily | Zen |
-  |---|---|---|---|---|
-  | Level | rises every 10 lines | fixed | as Marathon | fixed |
-  | Ends | top-out | 40 lines, or top-out | as Marathon | never: the board is emptied |
-  | Seed | clock | clock | the local day (ADR 0019) | clock |
-  | HUD | level | time | level | level |
-  | Result goes to | `high_scores` | `sprint_times`, if the goal was reached | `daily_scores` | nowhere |
-  | Counts in the statistics | when it ends | when it ends | when it ends | when it is given up, if a piece was placed; never as best score |
+  | | Marathon | Sprint | Zen |
+  |---|---|---|---|
+  | Level | rises every 10 lines | fixed | fixed |
+  | Ends | top-out | 40 lines, or top-out | never: the board is emptied |
+  | Seed | clock | clock | clock |
+  | HUD | level | time | level |
+  | Result goes to | `high_scores` | `sprint_times`, if the goal was reached | nowhere |
+  | Counts in the statistics | when it ends | when it ends | when it is given up, if a piece was placed; never as best score |
 
 - **Counters.** `GameSnapshot.stats` counts locked pieces and clears by size (#189). No rule reads them. They
   live in the engine because only saved state survives Continue; the lifetime statistics add them up.
@@ -308,7 +308,6 @@ backup (#227).
 | `saved_game` | One paused game of any mode, as `SavedGameDto` | `StoredGameRecords` through `SavedGameRepository` |
 | `high_scores` | The ten best Marathon scores | `StoredGameRecords` through `HighScoreRepository` |
 | `sprint_times` | The ten best Sprint times | `StoredGameRecords` through `SprintTimesRepository` |
-| `daily_scores` | The best score of each of the last 60 days played | `StoredGameRecords` through `DailyScoreRepository` |
 | `lifetime_stats` | Totals over all games that count | `StoredGameRecords` through `StatsRepository` |
 
 - **Save and restore.** `Game.save()` returns `SavedGame`, plain data with every field needed to
@@ -319,7 +318,7 @@ backup (#227).
   (kotlinx `SerializationException` is a subclass).
 - **No schema version.** Tests pin the JSON of every key that holds JSON. A new field needs a default that means the
   old behavior, in the saved game (the "State checklist" in ENGINE.md section 15) and just as much in the
-  tables: `HighScore`, `SprintResult` and `DailyScore` have no defaults today, a list with one entry that does not
+  tables: `HighScore` and `SprintResult` have no defaults today, a list with one entry that does not
   decode reads as empty, and the next result then replaces it.
 
 ## 6. Determinism and randomness
@@ -336,8 +335,8 @@ backup (#227).
   (`ScriptedInputs.kt`) twice.
 - The app supplies the nondeterminism: `GameViewModel`'s default `configFactory` uses
   `GameConfig(seed = System.nanoTime())`, frame times come from the display, and gestures from
-  the user. The nav host passes `newGameConfig` in its place, which seeds a daily game with the day
-  (ADR 0019). Recording `(seed, dtMs, inputs)` would be enough for replays (dropped: #51).
+  the user. The nav host passes `newGameConfig` in its place, which keeps the mode of the
+  game it replaces. Recording `(seed, dtMs, inputs)` would be enough for replays (dropped: #51).
 - Save and restore keep determinism across process death: `rngState` and `bagRemaining` are saved,
   and the restore contract says a restored game ticks identically to the original.
 
@@ -385,7 +384,7 @@ Notes:
 - The frame loop requests frames while the game is PLAYING, so Compose is not idle then. Every instrumented test that
   shows `GameScreen` sets `composeRule.mainClock.autoAdvance = false` and advances the clock by hand
   (APP.md section 12). Tests that depend on the first piece must check it and restart (bounded),
-  because the seed of the screen is random, except in a daily game.
+  because the seed of the screen is random.
 - A test that touches the board first waits until the window has the focus and the system bars are gone,
   because the board moves when they go: `awaitFullScreen` in `SystemBars.kt`. `RecordingFeedback` is the one fake of
   `GameFeedback` (#208). Two branches can still merge without a conflict and not compile, so build the tests after
@@ -412,7 +411,7 @@ Notes:
   written mutation pass of at least 8 plausible bugs (REVIEWING.md 3). For `:engine` it is
   backed by PIT (`./gradlew :engine:pitest`, run by hand, not part of `check`): reviewers compare a PR
   with `main` (REVIEWING.md 7), and `docs/MUTATION.md` holds the baseline, 538 of 563 mutants
-  detected (95.6%), measured before Daily was added.
+  detected (95.6%), measured before the later modes were added.
 - The sound effect generator has its own tests: `tools/test_make_sfx.py`, run in CI with
   `python3`.
 
@@ -504,7 +503,7 @@ attention pauses the game).
 | Spec says | Code at `a81ed2c` | Status |
 |---|---|---|
 | APP.md 9 calls the game state "phase", and so does the parameter of `Music.update` | The type is `GameStatus` | Wording only |
-| APP.md 1 lists what each package contains | 13 files are missing there: `DropGuard`, `TopBar`, `HideSystemBars`, `LineFlash`, `ResumeCountdown` (`game`); `GameFeedback`, `SoundPlayer`, `EffectPicker` (`feedback`); `DailyScore`, `DailyScoreRepository` (`data`); `GameRouteViewModel`, `ResumedOnly` (`nav`); `LinesText` (`ui`). Section 2.2 above is complete | Gap in the list only |
+| APP.md 1 lists what each package contains | 11 files are missing there: `DropGuard`, `TopBar`, `HideSystemBars`, `LineFlash`, `ResumeCountdown` (`game`); `GameFeedback`, `SoundPlayer`, `EffectPicker` (`feedback`); `GameRouteViewModel`, `ResumedOnly` (`nav`); `LinesText` (`ui`). Section 2.2 above is complete | Gap in the list only |
 
 ## Review log
 
@@ -514,5 +513,5 @@ attention pauses the game).
 | 2026-12-27 | `c33f437` | Changes since `c2fd55e`: main menu and navigation (#146), T-spins (#150), save validation (#151), classic colors (#120), DataStore test fix (#133), PIT (#134), emulator slots (#131, #153), device guard (#163), config and ViewModel tests (#147, #148); open PRs #161, #162, #164 and the new feature issues #156 to #160, #165, #167 | Updated ADRs 0001, 0007, 0008, 0010, 0012, 0013; filed #168 and #169 (split from #141); amended #140, #141, #142, #33, #36, #39, #53, #157, #158 |
 | 2026-12-28 | `8642a6b` | Changes since `c33f437`: swipe rules (#162, #176, #179), pause releases inputs (#173), save checkpoints (#177), music (#164, #180), bigger board and full screen (#170), high scores screen (#178), double tap guard (#181), dip at a turn (#185), well pixel tests (#161), emulator slots (#175); the branches of #33, #34, #169 and #186 | Updated ADRs 0001, 0003, 0005, 0008, 0010, 0012; rewrote #142, #57, #53, #160, #114, #141; filed #189 (split from #53); amended #36, #49, #50, #158, #159 |
 | 2026-12-29 | `fa01021` | Changes since `8642a6b`: feedback seam (#183), launcher icon and splash screen (#191), signing leftovers (#193), Sprint, Zen and counters in the engine (#194, #196, #199), headphones during a call (#197), shared engine test helpers (#201), pause (#198), settings screen (#195), game over (#200); the branches of #142, #36, #114, #202, #57 and #159, merged in pairs as a trial | Updated ADRs 0001, 0007, 0010 and 0013; rewrote #49 (now in two parts) and #50 (now with the mode picker); amended #53, #141 and #160; filed #208 |
-| 2027-01-01 | `045011f` | Changes since `fa01021`: board resize (#203), records and app graph (#204), settings in the game (#210), line flash (#207), countdown (#216), taps at the end of a game (#215), Continue (#214), swipe sensitivity (#211), Sprint (#213, #221), sounds (#212), no recomposition per frame (#218), battery (#220), mode picker and Zen (#219), statistics (#222), daily challenge (#223), the name Airis (#225) | Rewrote sections 2 to 5, 7 and 10 to 12; added ADRs 0016 to 0020; updated ADRs 0001 to 0004, 0007 to 0009, 0014 and 0015; filed #226 and #227 |
+| 2027-01-01 | `045011f` | Changes since `fa01021`: board resize (#203), records and app graph (#204), settings in the game (#210), line flash (#207), countdown (#216), taps at the end of a game (#215), Continue (#214), swipe sensitivity (#211), Sprint (#213, #221), sounds (#212), no recomposition per frame (#218), battery (#220), mode picker and Zen (#219), statistics (#222), the mode of #223, the name Airis (#225) | Rewrote sections 2 to 5, 7 and 10 to 12; added ADRs 0016 to 0020; updated ADRs 0001 to 0004, 0007 to 0009, 0014 and 0015; filed #226 and #227 |
 | 2027-01-01 | `a81ed2c` | Changes since `045011f`: the name AiTris (#234, #244), landing page (#235), shared test fakes (#236), result texts and ghosts (#239), text sizes (#238), non-debuggable phone build (#241), drops that end with their piece (#240), one release per build (#243), second thumb (#245) | Added section 3.1; rewrote the gesture positions in section 11 and the test notes in section 8; updated ADRs 0002, 0006, 0013, 0014, 0021 and 0022; filed #247 and #248 |

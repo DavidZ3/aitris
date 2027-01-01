@@ -32,6 +32,8 @@ case "$*" in
         cat "$FAKE/half$k"
         [ ! -f "$FAKE/adb_fails$k" ] || { rm "$FAKE/adb_fails$k"; exit 1; } ;;  # once
     "shell am force-stop dev.stackfall") ;;
+    "shell for s in window_animation transition_animation animator_duration; do settings put global \${s}_scale 1; done")
+        echo "$serial $(ls -A "$FAKE/locks" | wc -l | tr -d ' ')" >> "$FAKE/restored" ;;
     *) echo "UNEXPECTED $*" >> "$FAKE/calls"; exit 1 ;;
 esac
 FAKE_ADB
@@ -85,6 +87,9 @@ equals() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; }
 contains() { [[ "$out" == *"$1"* ]] || fail "missing '$1' in: $out"; }
 contains_log() { grep -qF "$1" "$repo/build/full_run.log" || fail "not in the log: $1"; }
 count() { grep -c -- "$1" "$FAKE/calls"; }
+# The scales were set back on each emulator of the run, while its slot was still held.
+restored() { equals "$(sort "$FAKE/restored" 2>/dev/null | tr '\n' ' ')" "$1" "scales set back (serial, locks held)"; }
+both="emulator-5554 2 emulator-5556 2 "
 released() {
     equals "$(ls -A "$FAKE/locks")" "$1" "locks left"
     [ ! -d "$repo/build/full_run.lock" ] || fail "worktree lock left"
@@ -103,6 +108,9 @@ contains "emulators=2"
 released ""
 equals "$(count '^-s emulator-5554 .*-e listener dev.Clear -e numShards 2 -e shardIndex 0 dev.stackfall.test/')" 1 "first half"
 equals "$(count '^-s emulator-5556 .*-e listener dev.Clear -e numShards 2 -e shardIndex 1 dev.stackfall.test/')" 1 "second half"
+equals "$(count ' shell am instrument -w -r --no-window-animation -e listener .*shardIndex')" 2 "halves without window animations"
+equals "$(count no-window-animation)" 2 "no window animations for the halves only"
+restored "$both"
 equals "$(count ' install -r -t ')" 4 installs
 equals "$(count ' uninstall dev.stackfall$')" 4 "uninstalls before and after"
 equals "$(grep -vc '^-s emulator-555[46] ' "$FAKE/calls")" 0 "unpinned adb calls"
@@ -135,6 +143,7 @@ echo "other now" > "$FAKE/locks/.emulator-lock/owner"
 run
 equals "$status" 0 status
 contains "only one slot is free: running everything on emulator-5556"
+restored "emulator-5556 2 "
 contains "emulators=1"
 equals "$(count numShards)" 0 "shard arguments"
 released .emulator-lock
@@ -145,6 +154,7 @@ setup failing_test
 run
 red 3 1
 contains "FAILED dev.T#a: java.lang.AssertionError: expected 1 but was 2"
+restored "$both"
 [[ "$out" != *"T.kt:1"* ]] || fail "stack trace in the message"
 
 # The result of the test counts, whatever the last line says.
@@ -274,6 +284,9 @@ for signal in INT TERM; do
     [ "$status" != 0 ] || fail "status 0"
     [ $((SECONDS - start)) -lt 30 ] || fail "the halves went on"
     equals "$(count 'force-stop dev.stackfall')" 2 "force-stops"
+    restored "$both"
+    [ "$(grep -n 'force-stop' "$FAKE/calls" | tail -n 1 | cut -d: -f1)" -lt "$(grep -n 'settings put' "$FAKE/calls" | head -n 1 | cut -d: -f1)" ] \
+        || fail "scales set back before the halves were stopped"
     released ""
 done
 
@@ -297,6 +310,7 @@ FULLRUN_TIMEOUT=3 run
 [ $((SECONDS - start)) -lt 40 ] || fail "the time limit did not stop the halves"
 red 0 0
 contains "adb failed or timed out"
+restored "$both"
 
 # Skipped tests are named, and the run is not clean.
 setup ignored_test

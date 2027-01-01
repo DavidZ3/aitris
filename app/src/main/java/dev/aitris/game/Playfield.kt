@@ -1,6 +1,7 @@
 package dev.aitris.game
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -10,18 +11,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.aitris.engine.ActivePiece
 import dev.aitris.engine.Board
+import dev.aitris.engine.GameMode
 import dev.aitris.engine.GameSnapshot
 import dev.aitris.ui.theme.Palette
 
 /**
- * The well: the bottom [rows] rows of the board, drawn in one [Canvas]. Rows above [Board.VISIBLE_HEIGHT]
- * (the side layout shows two) lie on a darker ground over a line.
+ * The well: the bottom [rows] rows of the board. Rows above [Board.VISIBLE_HEIGHT] (the side layout shows
+ * two) lie on a darker ground over a line. What no piece changes, with the name of [mode], is drawn by
+ * [WellGround]; the blocks, the border and the flash are drawn by one [Canvas] over it.
  * The draw lambda reads only the [WellState] of the snapshot, and the flash and its age, so a new
  * snapshot that looks the same draws nothing, and nothing here recomposes. See APP.md section 4.
  */
@@ -34,45 +37,46 @@ fun Playfield(
     rows: Int = Board.VISIBLE_HEIGHT,
     flash: () -> LineFlash?,
     flashAgeMs: () -> Float,
+    mode: GameMode? = null,
+    onNameLayout: () -> Unit = {},
+    onGroundDraw: () -> Unit = {},
 ) {
     val latestSnapshot by rememberUpdatedState(snapshot)
     // Invalidates the drawing only when the result differs, not with every new snapshot.
     val well by remember { derivedStateOf { latestSnapshot().toWellState() } }
-    Canvas(modifier.testTag("playfield")) {
-        val cell = size.width / Board.WIDTH
-        drawRect(palette.wellBackground)
-        val above = (rows - Board.VISIBLE_HEIGHT) * cell
-        if (above > 0f) drawRect(palette.bufferBackground, size = Size(size.width, above))
-        drawGrid(cell, palette, rows)
-        if (above > 0f) drawLine(palette.wellBorder, Offset(0f, above), Offset(size.width, above), 2.dp.toPx())
-        visibleCells(well, cell, palette, showGhost, rows).forEach {
-            if (it.ghost) {
-                drawGhost(it.origin.x, it.origin.y, cell, it.color)
-            } else {
-                drawBlock(it.origin.x, it.origin.y, cell, it.color)
+    Box(modifier.testTag("playfield")) {
+        WellGround(mode, palette, rows, Modifier.matchParentSize(), onNameLayout, onGroundDraw)
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
+            val cell = size.width / Board.WIDTH
+            visibleCells(well, cell, palette, showGhost, rows).forEach {
+                if (it.ghost) {
+                    drawGhost(it.origin.x, it.origin.y, cell, it.color)
+                } else {
+                    drawBlock(it.origin.x, it.origin.y, cell, it.color)
+                }
             }
-        }
-        drawRect(
-            color = palette.wellBorder,
-            style = Stroke(width = 2.dp.toPx()),
-        )
-        val current = flash()
-        val age = flashAgeMs()
-        flashRows(current, age, cell, rows).forEach {
             drawRect(
-                color = Color.White,
-                topLeft = Offset(0f, it.top),
-                size = Size(size.width, it.height),
-                alpha = it.alpha,
+                color = palette.wellBorder,
+                style = Stroke(width = 2.dp.toPx()),
             )
-        }
-        val borderAlpha = quadBorderAlpha(current, age)
-        if (borderAlpha > 0f) {
-            drawRect(
-                color = palette.accent,
-                style = Stroke(width = 4.dp.toPx()),
-                alpha = borderAlpha,
-            )
+            val current = flash()
+            val age = flashAgeMs()
+            flashRows(current, age, cell, rows).forEach {
+                drawRect(
+                    color = Color.White,
+                    topLeft = Offset(0f, it.top),
+                    size = Size(size.width, it.height),
+                    alpha = it.alpha,
+                )
+            }
+            val borderAlpha = quadBorderAlpha(current, age)
+            if (borderAlpha > 0f) {
+                drawRect(
+                    color = palette.accent,
+                    style = Stroke(width = 4.dp.toPx()),
+                    alpha = borderAlpha,
+                )
+            }
         }
     }
 }
@@ -144,22 +148,3 @@ internal fun ghostCells(
 /** Screen position of the top-left corner of board cell `(x, y)`. Row 0 is at the floor. */
 internal fun cellOrigin(x: Int, y: Int, cellSize: Float, rows: Int = Board.VISIBLE_HEIGHT): Offset =
     Offset(x * cellSize, (rows - 1 - y) * cellSize)
-
-private fun DrawScope.drawGrid(cell: Float, palette: Palette, rows: Int) {
-    for (i in 1 until Board.WIDTH) {
-        drawLine(
-            color = palette.gridLine,
-            start = Offset(i * cell, 0f),
-            end = Offset(i * cell, size.height),
-            strokeWidth = 1f,
-        )
-    }
-    for (j in 1 until rows) {
-        drawLine(
-            color = palette.gridLine,
-            start = Offset(0f, j * cell),
-            end = Offset(size.width, j * cell),
-            strokeWidth = 1f,
-        )
-    }
-}

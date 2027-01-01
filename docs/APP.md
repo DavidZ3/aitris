@@ -174,7 +174,8 @@ screen leaves composition the loop is cancelled and simulated time stops.
 
 ## 4. Rendering rules
 
-- The well is drawn by one composable, `Playfield`, using a single `Canvas`. It shows the bottom `rows`
+- The well is drawn by one composable, `Playfield`, in two layers that lie on each other: `WellGround`
+  (`game/WellGround.kt`) with what no piece changes, and over it one `Canvas` with the rest. It shows the bottom `rows`
   rows of the board: 20, or 22 in the side layouts (section 6); row `y` is drawn `rows - 1 - y` rows down.
 - **Read game state only inside the draw lambda** so that a change redraws without
   recomposing: `Playfield(snapshot: () -> GameSnapshot, ...)`, and in the caller
@@ -193,7 +194,9 @@ screen leaves composition the loop is cancelled and simulated time stops.
 - Geometry: `cell = size.width / 10f`. The Canvas has aspect ratio 1:2 (10 x 20 cells).
   Board row `y` (0..19) is drawn at screen row `19 - y`, so its top edge is
   `(19 - y) * cell`. Cells with `y >= 20` are never drawn.
-- Draw order: well background, grid lines (1 px, `gridLine` color, every cell boundary),
+- Draw order. `WellGround`: well background (with the darker ground of the rows above 20 and the line
+  under it), grid lines (1 px, `gridLine` color, every cell boundary), the name of the mode (section 6).
+  The `Canvas` over it:
   locked cells, ghost piece, active piece, well border (2 dp stroke, `wellBorder`), then the
   line-clear flash (#30) last: white rows, and on a 4-row clear the border again in `accent`.
 - The flash fades over 250 ms of the Compose frame clock, whatever the game does: it also ends
@@ -427,6 +430,16 @@ there: locked blocks, the falling piece, the ghost and the line flash. The rules
 gesture area is everything under the header band, the column included. Swipe steps follow the cell
 width as before (30 dp at full size, about 35 dp in the top layout on the same screen), so a column
 takes a slightly shorter swipe.
+
+### The name of the mode
+
+MARATHON, SPRINT, CHEESE or ZEN stands in capitals on the top two rows the well shows, centered over
+the width and over the two rows, in all three layouts (`game/WellGround.kt`). The text is 0.84 of a
+cell high in every system font size, bold, with 0.23 of that between the letters. Its color
+(`Palette.modeName`) is faint and lets the ground through. It lies over the ground and the grid and
+under every block, the ghost, the line flash and the overlays, so it hides nothing. It is laid out
+once for each size and mode and is not drawn again as pieces move or the time runs. A screen reader
+hears the mode once, as the game screen appears; the drawn word is not a node of its own.
 
 ## 7. Button controls
 

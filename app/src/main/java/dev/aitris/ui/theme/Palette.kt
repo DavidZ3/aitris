@@ -44,6 +44,9 @@ data class Palette(
     /** The outline around the first next piece beside the board. */
     val firstOutline: Color = lerp(wellBorder, textMuted, OUTLINE_MIX)
 
+    /** The name of the mode on the top rows of the well: faint, and over whichever ground lies there. */
+    val modeName: Color = lerp(wellBorder, button, MODE_NAME_MIX).copy(alpha = MODE_NAME_ALPHA)
+
     /** The colour of a locked [block]. */
     fun colorOf(block: Block): Color = when (block) {
         is PieceType -> pieces.getValue(block)
@@ -56,6 +59,8 @@ private const val SKYLINE_MIX = 0.63f
 private const val BUFFER_MIX = 0.5f
 private const val TRACK_MIX = 0.82f
 private const val OUTLINE_MIX = 0.7f
+private const val MODE_NAME_MIX = 0.05f
+private const val MODE_NAME_ALPHA = 0.55f
 
 private const val GHOST_ALPHA = 0.5f
 private const val GHOST_ALPHA_STEP = 0.01f

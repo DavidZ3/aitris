@@ -99,7 +99,7 @@ Sources under `app/src/main/java/dev/aitris/`.
 | `dev.aitris.ui.theme` | `Theme.kt`, `Palette.kt` | The palette: every color of the app, and the ghost colors worked out from them once. `AiTrisTheme` hands it to the screens (`LocalPalette`) and to the Material buttons (ADR 0025) |
 | `dev.aitris.game` | `GameViewModel.kt`, `DropGuard.kt`, `NewGameConfig.kt` | Owns the `Game` and the frame loop; leaves out drops meant for a piece that has locked (section 3.1); mode, start level and seed of the next game |
 | | `GameScreen.kt`, `TopBar.kt`, `Hud.kt`, `HideSystemBars.kt` | Layout and wiring of the one game screen, full screen during play (the layout with the next pieces on top) |
-| | `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt` | Drawing |
+| | `Playfield.kt`, `WellGround.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt` | Drawing |
 | | `SideLayout.kt`, `SideMetrics.kt`, `SideHeader.kt`, `SideColumn.kt`, `SideRing.kt`, `SideNumbers.kt`, `LabelOverNumber.kt`, `SideBackground.kt` | The layout with the next pieces beside the board (APP.md section 6) |
 | | `PauseOverlay.kt`, `ResumeCountdown.kt`, `GameOverOverlay.kt`, `GameOverText.kt` | What lies over the board while the game stands still |
 | `dev.aitris.input` | `GestureController.kt`, `FingerGestures.kt`, `GestureThresholds.kt`, `SwipeSensitivity.kt` (all pure), `GestureModifier.kt` | Touch to `Input`; which of several fingers counts (section 3.1) |
@@ -352,7 +352,8 @@ backup (#227).
 
 - One `Canvas` per drawn thing: `Playfield` (the well), `PiecePreview` (hold and next in the top bar),
   and in the side layouts one for each panel, the ring and the background. No
-  Views, no `SurfaceView`, no game engine (ADR 0004). Draw order in the well: background, grid, locked
+  Views, no `SurfaceView`, no game engine (ADR 0004). The well has two: `WellGround` for what no piece changes, and over it
+  `Playfield`'s. Draw order: background, grid, name of the mode, locked
   cells, ghost, active piece, border, line flash rows, quad border.
 - **Who reads what.** The snapshot differs in every frame while PLAYING. `GameScreen` hands it on as a `State`
   or a lambda, and each reader takes only its part, through `derivedStateOf` (ADR 0016, APP.md section 4):

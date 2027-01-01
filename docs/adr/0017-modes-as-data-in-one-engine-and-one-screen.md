@@ -2,13 +2,13 @@
 
 Status: Accepted
 
-References: ENGINE.md section 17, APP.md sections 3, 6 and 11, #186, #192, #49, #50, #160. See also ADRs 0015 and 0019.
+References: ENGINE.md section 17, APP.md sections 3, 6 and 11, #186, #192, #49, #50, #256. See also ADR 0015.
 
 ## Context
 
-There are four modes: Marathon, Sprint, Zen and Daily. They share almost everything: the board, the pieces, the
+There are three modes: Marathon, Sprint and Zen. They share almost everything: the board, the pieces, the
 input, the scoring and the whole screen. They differ in whether the level rises, when the game ends,
-where the seed comes from, one value in the HUD, the words of the result, and what is stored. A paused game has to
+one value in the HUD, the words of the result, and what is stored. A paused game has to
 come back in its own mode, also after the process has died.
 
 ## Decision
@@ -16,7 +16,7 @@ come back in its own mode, also after the process has died.
 - **The mode is a value in `GameConfig`** (`GameMode`), so it is saved and restored with the game. The snapshot
   repeats it, with `gameOverReason`, so that the screen needs nothing but the snapshot.
 - **The rules are plain conditions in `Game.kt`**, four of them: the level lock, the Sprint goal, and what a
-  lock-out and a blocked spawn do. Daily has no condition: its rules are Marathon's.
+  lock-out and a blocked spawn do.
 - **`GameViewModel` does not know modes.** `configFactory` gets the config of the game it replaces, and `newGameConfig`
   (`game/NewGameConfig.kt`) keeps its mode. So "Restart" and "Play again" are right after Continue too.
 - **`GameScreen` does not know modes.** `TopBar` shows the time in a Sprint, and `gameOverText` chooses the words.
@@ -32,9 +32,6 @@ come back in its own mode, also after the process has died.
 - **Flags in `GameConfig`** (`levelLocked`, `endless`, `goalLines`) and no mode. Any mix is possible, and the
   engine would not need to know names. But the app needs the name for the texts and the records, and it would
   have to work it out from the flags or store it beside the game.
-- **Daily as an app matter only**: a Marathon with a flag. Keeps an app idea out of the engine. The flag would then
-  need its own place in the saved game and its own way to the texts and the records. The enum entry costs one
-  line in the engine and no rule.
 - **A screen or ViewModel per mode.** Each could be simple, but pausing, touches, sound, the countdown and
   Continue would be repeated or need a base class.
 - **The mode in the route** (`game/{mode}`). The destination would describe itself. But the route strings are part of
@@ -45,7 +42,7 @@ come back in its own mode, also after the process has died.
 
 ## Consequences
 
-- A fifth mode with Marathon's rules costs a name, a button, a branch in the records and a branch in the texts.
+- A fourth mode with Marathon's rules costs a name, a button, a branch in the records and a branch in the texts.
 - The compiler asks only for the last two (`when` without `else` in `StoredGameRecords` and `GameOverText`). `Game.kt`,
   `ModePicker`, `TopBar`, `newGameConfig` and `LifetimeStats` compare with single modes, so a new mode silently
   gets Marathon's behaviour there. ARCHITECTURE.md section 11 lists the places.

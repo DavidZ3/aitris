@@ -51,12 +51,12 @@ class TopBarFontScaleTest {
     )
 
     private val sprint = Bar(
-        state(score = 99_999, level = 1, lines = 40, mode = GameMode.SPRINT),
+        state(score = 99_999, level = 1, lines = 0, mode = GameMode.SPRINT, linesLeft = 40),
         elapsedMs = 59_999_999,
-        texts = listOf("HOLD", "SCORE", "99999", "TIME", "999:59", "LINES", "40", "NEXT", "II"),
+        texts = listOf("HOLD", "SCORE", "99999", "TIME", "999:59", "LEFT", "40", "NEXT", "II"),
     )
 
-    private fun state(score: Long, level: Int, lines: Int, mode: GameMode) = TopBarState(
+    private fun state(score: Long, level: Int, lines: Int, mode: GameMode, linesLeft: Int? = null) = TopBarState(
         hold = PieceType.I,
         holdAvailable = true,
         next = listOf(PieceType.O, PieceType.T, PieceType.S),
@@ -64,6 +64,7 @@ class TopBarFontScaleTest {
         level = level,
         lines = lines,
         mode = mode,
+        linesLeft = linesLeft,
     )
 
     private fun show(bar: Bar) {

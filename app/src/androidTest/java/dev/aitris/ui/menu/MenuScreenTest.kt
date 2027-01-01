@@ -42,7 +42,6 @@ class MenuScreenTest {
                         onSettings = {},
                         hasSavedGame = true,
                         onContinue = {},
-                        dailyBest = { "Best today: 99999999" },
                     )
                 }
             }
@@ -97,7 +96,7 @@ class MenuScreenTest {
 
         assertFits(
             listOf(
-                "Choose a mode", "Marathon", "Sprint 40", "Daily challenge", "Best today: 99999999", "Zen", "Back",
+                "Choose a mode", "Marathon", "Sprint 40", "Zen", "Back",
             ),
         )
     }

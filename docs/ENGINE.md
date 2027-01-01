@@ -469,6 +469,7 @@ data class GameSnapshot(
     val stats: GameStats = GameStats(),  // file GameStats.kt
     val mode: GameMode = GameMode.MARATHON,        // config.mode (section 17)
     val gameOverReason: GameOverReason? = null,    // set exactly when status is GAME_OVER
+    val linesLeft: Int? = null,   // lines still to clear in a mode with a goal (section 17), else null
 )
 
 data class GameStats(val pieces: Int = 0, val singles: Int = 0, val doubles: Int = 0, val triples: Int = 0, val quads: Int = 0)
@@ -782,7 +783,7 @@ In `lockActive()`, `TSpinDetector.detect` runs with the board before the lock. A
 File: `GameMode.kt`. `GameConfig.mode` picks the rules of a game.
 
 ```kotlin
-enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
+enum class GameMode { MARATHON, SPRINT, ZEN }
 ```
 
 - **MARATHON** (default): the rules of sections 1 to 16. `sprintGoal` is ignored.
@@ -790,6 +791,8 @@ enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
   `IllegalArgumentException` for a `sprintGoal` below 1, in every mode.
   - The level never increases (`Scoring(levelLocked = true)`): gravity and point values stay at
     `startLevel`, and there is no `LevelUp` event.
+  - `GameSnapshot.linesLeft` is `max(0, sprintGoal - lines)`, so a quad with 2 left gives 0. It is null
+    in every mode without a goal.
   - When `lines >= sprintGoal` after a lock, the game ends with `GameOver(GOAL_REACHED)`, emitted
     after `PieceLocked` and `LinesCleared` (section 14.4). No new piece spawns. The result is
     `elapsedMs`, which does not advance after the game ends.
@@ -816,10 +819,6 @@ enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
     and leaves with the board. No rows are cleared or counted, and there is no `TSpin` or
     `LinesCleared`, even if rows were full (hard drop and soft drop points stay). A Zen lock-out is a
     lock, so hold is available again afterwards, as after every lock.
-
-- **DAILY**: the daily challenge. Exactly the rules of MARATHON: the level rises and a top-out ends
-  the game. The engine does not know the day; the app passes it as `config.seed` (APP.md section 11),
-  so all games of one day get the same piece order.
 
 ## 18. Not in v1
 

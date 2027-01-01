@@ -54,8 +54,13 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             stats = stats,
             mode = config.mode,
             gameOverReason = gameOverReason,
+            linesLeft = linesLeft(),
         )
     }
+
+    /** [GameSnapshot.linesLeft]: only a Sprint has a goal. */
+    private fun linesLeft(): Int? =
+        if (config.mode == GameMode.SPRINT) maxOf(0, config.sprintGoal - scoring.lines) else null
 
     /**
      * Captures the complete state of a PLAYING or PAUSED game as plain data. Rebuild it with [restore].

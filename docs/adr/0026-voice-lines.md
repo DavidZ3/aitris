@@ -82,11 +82,11 @@ Expected, to be confirmed when there is something to hear:
 - **Files:** mono, 16 bit, 44.1 kHz, in the APK, at most about 1.5 s. A longer one still talks when the game
   has moved on. `SoundPool` keeps at most about 1 MB of decoded sound of one file, which is 11 s. Ten files of a second are 0.9 MB in memory. A test compares the length `say` returns with the
   file, as for the effects. Where the recordings come from needs a decision like ADR 0011.
-- **The voice is its own choice,** not part of a sound set (this is decided): a setting `voice` beside Sound and Music. A sound set has beeps in another style, a voice has a
-  speaker and a language, and someone may want the one without the other. Whether there is a choice of voices, and the default, is open.
-- **Where the switch goes in.** `Speaker` gets a `var enabled: Boolean`, as `SoundPlayer` has, and `DeviceFeedback.apply` one line that sets it
-  from the setting. That line belongs to the switch and not here, because there is no setting yet that it could read. Turned on for the first time, the speaker
-  loads its files, so nothing is loaded while the voice is off. Turned off, it is cut off, as Sound is.
+- **The voice is its own choice,** not part of a sound set (this is decided): a setting `voice` beside Sound and Music. A sound
+  set has beeps in another style, a voice has a speaker and a language, and someone may want the one without the other. Whether there is a choice of voices, and the default, is open.
+- **Where the switch goes in.** `Speaker` gets a `var enabled: Boolean`, as `SoundPlayer` has, and `DeviceFeedback.apply` the same two
+  lines as for Sound: set it, and cut off when it is off. They belong to the switch and not here, because there is no setting yet
+  that they could read. Turned on for the first time, the speaker loads its files, so nothing is loaded while the voice is off.
 - **Volume:** the music is not turned down for the voice unless it cannot be understood. That can only be heard.
 - **The rule itself** is a first version made without hearing it. If minis without rows turn out to be too much, a voice can leave them out
   (`say` returns 0).
@@ -107,7 +107,7 @@ Expected, to be confirmed when there is something to hear:
 
 ## Consequences
 
-- A voice is one class that implements `Speaker`, its files, and a setting with `enabled` and its line in `apply`. `GameEvent`, `CalloutPicker`, the
+- A voice is one class that implements `Speaker`, its files, and a setting with `enabled` and its two lines in `apply`. `GameEvent`, `CalloutPicker`, the
   rest of `DeviceFeedback` and every screen but Settings do not change. A `when` over `Feat`
   without `else` makes the compiler ask for every line.
 - `CalloutPicker` and the branch in `DeviceFeedback` run only in tests until then.

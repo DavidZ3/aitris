@@ -34,7 +34,8 @@ import dev.aitris.ui.theme.LocalPalette
  * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores, Statistics
  * and Settings.
  * "Play" opens the mode picker over the menu, and [onPlay] gets the chosen mode. The picker shows
- * [startLevel] and gives a changed one to [onStartLevel]. See APP.md section 11.
+ * [startLevel], gives each changed one to [onStartLevel] and the one to keep to [onSaveStartLevel]. See
+ * APP.md section 11.
  *
  * @param leaving true while another screen is opening over the menu. If the menu comes back before
  *   that has finished, the picker is closed.
@@ -50,6 +51,7 @@ fun MenuScreen(
     startLevel: Int?,
     onStartLevel: (Int) -> Unit,
     leaving: Boolean = false,
+    onSaveStartLevel: (Int) -> Unit = {},
 ) {
     // Not saveable: navigation would restore it, and the picker would be open again after a game.
     var picking by remember { mutableStateOf(false) }
@@ -63,7 +65,13 @@ fun MenuScreen(
     Box(Modifier.fillMaxSize()) {
         MenuButtons(hasSavedGame, onContinue, onPlay = { picking = true }, onScores, onStats, onSettings)
         if (picking) {
-            ModePicker(startLevel, onStartLevel, onMode = onPlay, onBack = { picking = false })
+            ModePicker(
+                startLevel,
+                onStartLevel,
+                onMode = onPlay,
+                onBack = { picking = false },
+                onSaveLevel = onSaveStartLevel,
+            )
         }
     }
 }

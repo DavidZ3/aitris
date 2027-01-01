@@ -17,8 +17,8 @@ private const val BLEED = 200f
 
 /** The skyline at the bottom: how many blocks high it is in each of its columns, across the screen. */
 private val SKYLINE = listOf(2, 2, 2, 2, 1, 1, 1, 0, 0, 1, 1, 2, 1, 2, 2, 2)
-private const val BLOCK_GAP = 1f
-private const val BLOCK_CORNER = 4f
+private const val SKYLINE_GAP = 1f
+private const val SKYLINE_CORNER = 4f
 
 /**
  * The header band and the low band under the board, each closed by a line, with a faint skyline of
@@ -45,9 +45,9 @@ internal fun SideBackground(fit: SideFit, palette: Palette) {
 /** The skyline, standing on the bottom edge, as many of its rows as fit under the line at [band]. */
 private fun DrawScope.drawSkyline(band: Float, palette: Palette) {
     val block = size.width / SKYLINE.size
-    val gap = BLOCK_GAP.dp.toPx()
+    val gap = SKYLINE_GAP.dp.toPx()
     val rows = ((size.height - band) / block).toInt()
-    val corner = CornerRadius(BLOCK_CORNER.dp.toPx())
+    val corner = CornerRadius(SKYLINE_CORNER.dp.toPx())
     SKYLINE.forEachIndexed { column, height ->
         for (row in 0 until minOf(height, rows)) {
             val topLeft = Offset(column * block + gap, size.height - (row + 1) * block + gap)

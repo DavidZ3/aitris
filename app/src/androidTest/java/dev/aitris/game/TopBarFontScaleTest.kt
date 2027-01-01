@@ -16,9 +16,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,7 @@ class TopBarFontScaleTest {
     private var fontScale by mutableFloatStateOf(1f)
     private var barWidth by mutableStateOf(BAR_WIDTH)
     private var densityOverride by mutableStateOf<Float?>(null)
+    private var pauses = 0
 
     /** The labels, the values and the pause sign of one kind of game. */
     private class Bar(val state: TopBarState, val elapsedMs: Long, val texts: List<String>)
@@ -88,7 +91,13 @@ class TopBarFontScaleTest {
             val density = densityOverride ?: LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 Box(Modifier.width(barWidth).height(TOP_BAR_HEIGHT).testTag("host")) {
-                    TopBar(bar.state, DuskPalette, Modifier.fillMaxSize(), elapsedMs = { bar.elapsedMs })
+                    TopBar(
+                        bar.state,
+                        DuskPalette,
+                        Modifier.fillMaxSize(),
+                        elapsedMs = { bar.elapsedMs },
+                        onPause = { pauses++ },
+                    )
                 }
             }
         }
@@ -153,6 +162,10 @@ class TopBarFontScaleTest {
                     assertTrue("$text is cut off below $at", !layout.didOverflowHeight)
                 }
                 val rects = bar.texts.filter { it != "II" }.map { it to drawn(node(it)) } + tags.map { it to drawn(tagged(it)) }
+                // A scaled bar must fill the height, not float at the top of it.
+                listOf("holdPreview", "next0", "next1", "next2").forEach {
+                    assertEquals("bottom of $it $at", host.bottom, drawn(tagged(it)).bottom, 1f)
+                }
                 rects.forEachIndexed { index, (name, rect) ->
                     val inside = rect.left >= host.left - 0.5f && rect.right <= host.right + 0.5f &&
                         rect.top >= host.top - 0.5f && rect.bottom <= host.bottom + 0.5f
@@ -173,6 +186,26 @@ class TopBarFontScaleTest {
 
     @Test
     fun aCheeseBarFitsOnANarrowScreen() = assertFitsWhenNarrow(longCheese)
+
+    @Test
+    fun pauseKeepsItsTouchTargetOnANarrowScreen() {
+        show(longCheese)
+        for (width in NARROW_BAR_WIDTHS) {
+            composeRule.runOnUiThread { barWidth = width }
+            composeRule.waitForIdle()
+            val button = tagged("pauseButton")
+            val least = with(composeRule.density) { 48.dp.toPx() }
+            val touch = button.touchBoundsInRoot
+            assertTrue("touched width in $width: ${touch.width}", touch.width >= least - 0.5f)
+            assertTrue("touched height in $width: ${touch.height}", touch.height >= least - 0.5f)
+
+            val before = pauses
+            composeRule.onNodeWithTag("pauseButton").performTouchInput {
+                click(Offset(-3.dp.toPx(), centerY))
+            }
+            composeRule.runOnIdle { assertEquals("taps beside the button in $width", before + 1, pauses) }
+        }
+    }
 
     @Test
     fun theBarOfTheOwnersPhoneIsNotScaled() {

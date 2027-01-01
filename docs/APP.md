@@ -355,6 +355,13 @@ The whole top bar (HOLD, the HUD in every mode, NEXT and the pause sign) is draw
 most 1, capped once in `TopBar`: a larger system font does not enlarge it, because the bar has no room,
 and a smaller one still shrinks it.
 
+Where HOLD, the HUD and NEXT have less than 318 dp (a bar narrower than 366 dp, that is a screen
+narrower than 382 dp), the three are laid out 318 dp wide and drawn scaled down together, text and
+previews alike (about 0.81 on a 320 dp screen, 0.93 on a 360 dp one). The pause button is not scaled
+and keeps its 48 dp touch target. The bar stays 60 dp high, so the board does not change, and what is
+scaled sits on its bottom edge. 318 dp is HOLD (44), NEXT (112), two gaps (16) and 146 dp for the
+HUD, whose longest values (Cheese with 999999 points, 999:59 and 100 left) need 144 dp.
+
 In a game with a goal (`linesLeft` is not null) "TIME" stands in place of "LEVEL". The value is `hudTimeText(elapsedMs)` (`ui/TimeText.kt`):
 `m:ss.t` below ten minutes, then `m:ss`, cut off and not rounded. Tenths, so that the time is drawn
 again at most ten times a second (battery); the result and the score table keep hundredths. `Hud` shows the

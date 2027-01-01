@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.aitris.engine.GameSnapshot
@@ -59,8 +60,9 @@ internal fun GameSnapshot.toTopBarState() = TopBarState(
  * a goal the HUD shows the time: [elapsedMs] is passed on to it unread, so that the bar does not recompose
  * with it.
  *
- * Nothing in the bar grows with a font scale above 1, because the bar has no room for that. A bar
- * narrower than [FULL_BAR_WIDTH] is drawn smaller as a whole.
+ * Nothing in the bar grows with a font scale above 1, because the bar has no room for that. Where the
+ * bar is too narrow, HOLD, the HUD and NEXT are drawn smaller; the pause button keeps its size and
+ * with it its touch target.
  */
 @Composable
 internal fun TopBar(
@@ -72,46 +74,52 @@ internal fun TopBar(
 ) {
     WithoutLargerFonts {
         Row(
-            modifier.shrunkToFit(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(BAR_GAP),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Column(Modifier.width(HOLD_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
-                TopBarLabel("HOLD", palette)
-                PiecePreview(
-                    type = state.hold,
+            Row(
+                Modifier.weight(1f).shrunkToFit(),
+                horizontalArrangement = Arrangement.spacedBy(BAR_GAP),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(Modifier.width(HOLD_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+                    TopBarLabel("HOLD", palette)
+                    PiecePreview(
+                        type = state.hold,
+                        palette = palette,
+                        dimmed = !state.holdAvailable,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .testTag("holdPreview"),
+                    )
+                }
+                Hud(
+                    score = state.score,
+                    level = state.level,
+                    lines = state.lines,
                     palette = palette,
-                    dimmed = !state.holdAvailable,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .testTag("holdPreview"),
+                    modifier = Modifier.weight(1f),
+                    timeMs = elapsedMs.takeIf { state.linesLeft != null },
+                    linesLeft = state.linesLeft,
                 )
-            }
-            Hud(
-                score = state.score,
-                level = state.level,
-                lines = state.lines,
-                palette = palette,
-                modifier = Modifier.weight(1f),
-                timeMs = elapsedMs.takeIf { state.linesLeft != null },
-                linesLeft = state.linesLeft,
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TopBarLabel("NEXT", palette)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    NEXT_PREVIEW_SIZES.forEachIndexed { index, size ->
-                        PiecePreview(
-                            type = state.next.getOrNull(index),
-                            palette = palette,
-                            dimmed = false,
-                            modifier = Modifier
-                                .size(size)
-                                .testTag("next$index"),
-                        )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TopBarLabel("NEXT", palette)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(NEXT_GAP),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        NEXT_PREVIEW_SIZES.forEachIndexed { index, size ->
+                            PiecePreview(
+                                type = state.next.getOrNull(index),
+                                palette = palette,
+                                dimmed = false,
+                                modifier = Modifier
+                                    .size(size)
+                                    .testTag("next$index"),
+                            )
+                        }
                     }
                 }
             }
@@ -121,11 +129,12 @@ internal fun TopBar(
 }
 
 /**
- * Lays the bar out at least [FULL_BAR_WIDTH] wide and, where there is less room, scales it down to
- * the room there is. One measure pass, as without it; a wider bar is left as it is.
+ * Lays its content out at least [UNSCALED_WIDTH] wide and, where there is less room, scales it down
+ * to the room there is, at the bottom of the height it has. One measure pass, as without it; where
+ * there is room, the content is left as it is.
  */
 private fun Modifier.shrunkToFit() = layout { measurable, constraints ->
-    val full = FULL_BAR_WIDTH.roundToPx()
+    val full = UNSCALED_WIDTH.roundToPx()
     val scale = (constraints.maxWidth.toFloat() / full).coerceAtMost(1f)
     val placeable = measurable.measure(
         if (scale < 1f) {
@@ -179,10 +188,21 @@ private fun TopBarLabel(text: String, palette: Palette) {
 /** Height of the top bar, set by the screen. */
 internal val TOP_BAR_HEIGHT = 60.dp
 
-/** The width that holds the longest values of every mode; the HUD gets what HOLD, NEXT and pause leave. */
-private val FULL_BAR_WIDTH = 366.dp
+private val BAR_GAP = 8.dp
+private val NEXT_GAP = 4.dp
 private val HOLD_WIDTH = 44.dp
 private val PAUSE_BUTTON_SIZE = 40.dp
 
 /** Edge lengths of the next previews: the piece that spawns next is the largest. */
 private val NEXT_PREVIEW_SIZES = listOf(44.dp, 30.dp, 30.dp)
+
+private val NEXT_WIDTH = NEXT_PREVIEW_SIZES.fold(NEXT_GAP * (NEXT_PREVIEW_SIZES.size - 1), Dp::plus)
+
+/**
+ * Room for the longest values of every mode: a Cheese game with a score of 999999, a time of 999:59
+ * and 100 rows left needs 144.dp, and this leaves 2.dp over.
+ */
+private val LONGEST_HUD_WIDTH = 146.dp
+
+/** The least width in which HOLD, the HUD and NEXT are drawn at their own sizes. */
+private val UNSCALED_WIDTH = HOLD_WIDTH + BAR_GAP + LONGEST_HUD_WIDTH + BAR_GAP + NEXT_WIDTH

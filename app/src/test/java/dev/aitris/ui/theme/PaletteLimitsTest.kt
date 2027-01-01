@@ -8,18 +8,42 @@ import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** What every theme must fulfil to be playable. The limits and the reason for each are in ADR 0025. */
+/**
+ * What every theme must fulfil to be playable. The limits and the reason for each are in ADR 0025.
+ * Every test but the first takes a palette just past one limit, and that limit alone must find it.
+ */
 class PaletteLimitsTest {
 
     /** Every palette of the app. A new theme goes in here. */
     private val palettes = mapOf("Dusk" to DuskPalette)
+
+    /** As light as a theme can be: on this grey, white and black both have 4.5 to 1. */
+    private val lightest = Palette(
+        background = Color(0xFF767676),
+        wellBackground = Color(0xFF767676),
+        gridLine = Color.Black,
+        wellBorder = Color.Black,
+        text = Color.Black,
+        textMuted = Color.Black,
+        accent = Color.Black,
+        button = Color.Black,
+        buttonText = Color.White,
+        pieces = mapOf(
+            PieceType.I to Color(0xFF00FFFF),
+            PieceType.O to Color(0xFFFFFF00),
+            PieceType.T to Color(0xFF0000A0),
+            PieceType.S to Color(0xFF00FF00),
+            PieceType.Z to Color(0xFF500000),
+            PieceType.J to Color.Black,
+            PieceType.L to Color.White,
+        ),
+    )
 
     @Test
     fun everyPaletteKeepsEveryLimit() {
         for ((name, palette) in palettes) assertEquals(emptyList(), brokenLimits(palette), name)
     }
 
-    /** Each of the palettes below is just past one limit, so the limit is checked, and by itself. */
     @Test
     fun aPieceTooDarkForTheWellIsFound() {
         // 2.9 to 1
@@ -59,33 +83,11 @@ class PaletteLimitsTest {
     }
 
     @Test
-    fun aLightBackgroundIsFound() {
-        val palette = DuskPalette.copy(
-            background = Color(0xFF7C7C7C),
-            text = Color.Black,
-            textMuted = Color.Black,
-            accent = Color.Black,
-            button = Color.Black,
-            buttonText = Color.White,
-        )
-        assertEquals(listOf("white on the background"), brokenLimits(palette))
-    }
-
-    @Test
-    fun aLightWellIsFound() {
-        val palette = DuskPalette.copy(
-            wellBackground = Color(0xFF7C7C7C),
-            pieces = mapOf(
-                PieceType.I to Color(0xFF00FFFF),
-                PieceType.O to Color(0xFFFFFF00),
-                PieceType.T to Color(0xFF0000A0),
-                PieceType.S to Color(0xFF00FF00),
-                PieceType.Z to Color(0xFF500000),
-                PieceType.J to Color.Black,
-                PieceType.L to Color.White,
-            ),
-        )
-        assertEquals(listOf("white on the well"), brokenLimits(palette))
+    fun aLighterBackgroundOrWellIsFound() {
+        val lighter = Color(0xFF7C7C7C)
+        assertEquals(emptyList(), brokenLimits(lightest))
+        assertEquals(listOf("white on the background"), brokenLimits(lightest.copy(background = lighter)))
+        assertEquals(listOf("white on the well"), brokenLimits(lightest.copy(wellBackground = lighter)))
     }
 
     @Test

@@ -9,11 +9,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/marathon.png" width="30%" alt="Marathon: a colorful stack, with the piece on hold and the next five pieces beside the board">
+  <img src="docs/images/marathon.png" width="30%" alt="Marathon: a tidy stack with one open column, and a long cyan piece falling into it to clear four rows">
   &nbsp;
-  <img src="docs/images/sprint.png" width="30%" alt="Sprint: the running time at the top and the lines left in a ring beside the board">
+  <img src="docs/images/sprint.png" width="30%" alt="Sprint: the running time at the top, and 17 lines left in the ring beside the board">
   &nbsp;
-  <img src="docs/images/cheese.png" width="30%" alt="Cheese: gray rows of junk with one hole each, and colored pieces on top">
+  <img src="docs/images/cheese.png" width="30%" alt="Cheese: gray rows of junk with one hole each, colored pieces on top, and 58 rows left">
 </p>
 
 ## Modes

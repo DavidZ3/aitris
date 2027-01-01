@@ -104,12 +104,10 @@ class Board private constructor(private val cells: Array<Block?>) {
     fun toText(rows: Int = VISIBLE_HEIGHT, shapeOnly: Boolean = false): String =
         (rows - 1 downTo 0).joinToString("\n") { y ->
             (0 until WIDTH).joinToString("") { x ->
-                val block = cells[y * WIDTH + x]
-                when {
-                    block == null -> EMPTY_CHAR.toString()
-                    shapeOnly -> FILLED_CHAR.toString()
-                    block is PieceType -> block.name
-                    else -> JUNK_CHAR.toString()
+                when (val block = cells[y * WIDTH + x]) {
+                    null -> EMPTY_CHAR.toString()
+                    is PieceType -> if (shapeOnly) FILLED_CHAR.toString() else block.name
+                    Block.Junk -> if (shapeOnly) FILLED_CHAR.toString() else JUNK_CHAR.toString()
                 }
             }
         }

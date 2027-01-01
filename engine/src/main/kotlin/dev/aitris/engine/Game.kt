@@ -435,7 +435,11 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             require((saved.junk != null) == (saved.config.mode == GameMode.CHEESE)) {
                 "junk belongs to a CHEESE game and to no other, was ${saved.junk} in ${saved.config.mode}"
             }
-            val cleared = saved.junk?.cleared ?: return
+            val cleared = saved.junk?.cleared
+            if (cleared == null) {
+                require(board.junkRowCount() == 0) { "junk cells belong on the board of a CHEESE game only" }
+                return
+            }
             val goal = saved.config.cheeseGoal
             require(cleared in 0 until goal) { "junk.cleared must be in 0 until $goal, was $cleared" }
             require(board.junkRowCount() <= goal - cleared) {

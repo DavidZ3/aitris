@@ -1053,6 +1053,16 @@ class SaveRestoreTest {
     }
 
     @Test
+    fun restoreRejectsJunkCellsOnTheBoardOfAnotherMode() {
+        for (mode in GameMode.entries.filter { it != GameMode.CHEESE }) {
+            val saved = validSaved().let { it.copy(config = it.config.copy(mode = mode)) }
+            val empty = List(Board.HEIGHT - 1) { ".........." }
+            assertRestoresAndTicks(saved.copy(boardText = (empty + "###.######").joinToString("\n")))
+            assertRejected(saved.copy(boardText = (empty + "###.#####X").joinToString("\n")))
+        }
+    }
+
+    @Test
     fun restoreRejectsAClearedCountOutsideTheGoal() {
         assertRejected(savedCheese(cleared = -1, junkRowsOnBoard = 0))
         assertRejected(savedCheese(cleared = 20, junkRowsOnBoard = 0))

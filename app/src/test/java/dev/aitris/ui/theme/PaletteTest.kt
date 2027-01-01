@@ -1,6 +1,7 @@
 package dev.aitris.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import dev.aitris.engine.Block
 import dev.aitris.engine.PieceType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -81,6 +82,17 @@ class PaletteTest {
     @Test
     fun lPieceIsOrange() {
         assertEquals(Color(0xFFF0A000), DuskPalette.pieces.getValue(PieceType.L))
+    }
+
+    @Test
+    fun junkIsGrey() {
+        assertEquals(Color(0xFF8E8E98), DuskPalette.junk)
+    }
+
+    @Test
+    fun aBlockHasTheColourOfItsPieceOrOfJunk() {
+        for (type in PieceType.entries) assertEquals(DuskPalette.pieces.getValue(type), DuskPalette.colorOf(type))
+        assertEquals(DuskPalette.junk, DuskPalette.colorOf(Block.Junk))
     }
 
     @Test

@@ -218,6 +218,7 @@ data class Palette(
     val background: Color, val wellBackground: Color, val gridLine: Color, val wellBorder: Color,
     val text: Color, val textMuted: Color, val accent: Color,
     val pieces: Map<PieceType, Color>,
+    val junk: Color,                  // a junk cell (ENGINE.md section 17, CHEESE)
 )
 ```
 
@@ -239,6 +240,9 @@ data class Palette(
 | Z | #F00000 |
 | J | #2060FF |
 | L | #F0A000 |
+| junk | #8E8E98 |
+
+`Palette.colorOf(block)` is the color of a locked cell: `pieces` for a piece, `junk` for junk.
 
 ## 6. Game screen layout (portrait)
 

@@ -77,18 +77,23 @@ data class ActivePiece(val type: PieceType, val rotation: Rotation, val x: Int, 
 
 `Board` is **immutable**. Every change returns a new `Board`.
 
+What fills a cell is a `Block` (file `Block.kt`, ADR 0024): a `PieceType`, or junk (section 17, CHEESE), which
+no piece has put there. A free cell is null.
+
 ```kotlin
-class Board private constructor(private val cells: Array<PieceType?>) {   // index = y * WIDTH + x
+sealed interface Block { data object Junk : Block }   // enum class PieceType implements Block
+
+class Board private constructor(private val cells: Array<Block?>) {   // index = y * WIDTH + x
     companion object {
         const val WIDTH = 10
         const val HEIGHT = 40
         const val VISIBLE_HEIGHT = 20
         fun empty(): Board
         fun fromText(text: String): Board
-        internal fun fromCells(cells: List<PieceType?>): Board   // size WIDTH * HEIGHT, index y * WIDTH + x; copies the list
+        internal fun fromCells(cells: List<Block?>): Board   // size WIDTH * HEIGHT, index y * WIDTH + x; copies the list
     }
     fun isInside(x: Int, y: Int): Boolean            // 0 <= x < WIDTH && 0 <= y < HEIGHT
-    operator fun get(x: Int, y: Int): PieceType?     // throws IndexOutOfBoundsException if !isInside
+    operator fun get(x: Int, y: Int): Block?         // throws IndexOutOfBoundsException if !isInside
     fun isFree(x: Int, y: Int): Boolean              // isInside && get == null
     fun lock(piece: ActivePiece): Board              // sets every piece cell to piece.type; throws IllegalArgumentException if any cell is outside or occupied
     fun toText(rows: Int = VISIBLE_HEIGHT, shapeOnly: Boolean = false): String
@@ -102,12 +107,12 @@ Text format (used by `fromText`, `toText`, and all tests):
 
 - One line per row, **top row first**, last line is y = 0.
 - Each line is exactly 10 characters: `.` empty, `I O T S Z J L` a cell of that type,
-  `#` a filled cell whose type does not matter (stored as `PieceType.I`).
+  `X` a junk cell, `#` a filled cell whose type does not matter (stored as `PieceType.I`).
 - `fromText` first applies `trimIndent()`, then drops blank lines. N lines fill rows
   y = N-1 down to 0; rows above are empty. Throws `IllegalArgumentException` if a line is
   not exactly 10 characters, contains another character, or N > 40.
 - `toText(rows, shapeOnly)` prints rows y = rows-1 down to 0, joined with `\n`, no trailing
-  newline. Letters for typed cells, or `#` for every filled cell when `shapeOnly = true`.
+  newline. Letters for cells of a piece and `X` for junk, or `#` for every filled cell when `shapeOnly = true`.
 
 Example: this board has an O at the bottom-left and a T to its right.
 
@@ -144,13 +149,13 @@ fun Board.clearRows(rows: List<Int>): Board   // remove those rows; every row ab
 - `fun isLockOut(cells: List<Cell>): Boolean` is true when the list is not empty and **every**
   cell has `y >= Board.VISIBLE_HEIGHT` (an empty list returns false).
 
-A game tops out in exactly two ways (Sprint also ends with `GOAL_REACHED`, a third way, section 17;
+A game tops out in exactly two ways (Sprint and Cheese also end with `GOAL_REACHED`, a third way, section 17;
 Zen never tops out, it clears the board instead, section 17):
 
 - **Block out**: a newly spawned piece (from the queue or from hold) does not fit
   (`!board.canPlace(spawned)`).
 - **Lock out**: a piece locks with every cell above the visible area (`isLockOut`).
-  Checked before clearing lines. In Sprint, a lock that also reaches the goal is not a lock out
+  Checked before clearing lines. In Sprint and Cheese, a lock that also reaches the goal is not a lock out
   (section 17).
 
 ## 7. Randomness
@@ -376,7 +381,7 @@ data class LockScore(val points: Int, val linesCleared: Int, val combo: Int, val
   val points = base + comboPoints
   score += points
   lines += linesCleared
-  if (!levelLocked) level = startLevel + lines / 10   // levelLocked: Sprint, section 17
+  if (!levelLocked) level = startLevel + lines / 10   // levelLocked: section 17
   return LockScore(points, linesCleared, combo, b2b, level > levelBefore)
   ```
 
@@ -419,6 +424,7 @@ data class GameConfig(
     val previewSize: Int = 5,
     val mode: GameMode = GameMode.MARATHON,   // section 17
     val sprintGoal: Int = 40,                 // section 17
+    val cheeseGoal: Int = 100,                // section 17
 )
 
 enum class GameStatus { READY, PLAYING, PAUSED, GAME_OVER }
@@ -448,6 +454,7 @@ sealed interface GameEvent {
     data class TSpin(val kind: TSpinKind, val lines: Int) : GameEvent  // section 16
     data class LinesCleared(val rows: List<Int>, val points: Int, val combo: Int, val backToBack: Boolean) : GameEvent
     data class LevelUp(val level: Int) : GameEvent
+    data class JunkAdded(val rows: Int) : GameEvent                     // section 17
     data object BoardReset : GameEvent                                  // section 17
     data class GameOver(val reason: GameOverReason) : GameEvent
 }
@@ -469,6 +476,7 @@ data class GameSnapshot(
     val stats: GameStats = GameStats(),  // file GameStats.kt
     val mode: GameMode = GameMode.MARATHON,        // config.mode (section 17)
     val gameOverReason: GameOverReason? = null,    // set exactly when status is GAME_OVER
+    val linesLeft: Int? = null,                    // lines still to clear in a mode with a goal, never below 0
 )
 
 data class GameStats(val pieces: Int = 0, val singles: Int = 0, val doubles: Int = 0, val triples: Int = 0, val quads: Int = 0)
@@ -489,7 +497,7 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {   // i
 including a lock that ends the game or resets a Zen board. A held piece is not counted. The clear
 counters agree with `lines`: a clear is counted exactly when its rows are added to `lines`, so a
 lock-out (also one that resets a Zen board) counts one piece and no clear even if rows were full,
-while a lock that reaches the Sprint goal is counted even
+while a lock that reaches the goal is counted even
 if it would also have locked out (section 17).
 
 `pause()` (PLAYING only) releases every held input: both auto-shift directions and soft drop.
@@ -503,7 +511,8 @@ Construction uses `initialBoard` as the board and creates `PieceQueue(BagRandomi
 `AutoShift(config.dasMs, config.arrMs)`. Status is READY, nothing is spawned yet.
 
 `start()` when not READY throws `IllegalStateException`. Otherwise status = PLAYING,
-`spawnNext(queue.take())`, returns the snapshot plus events (`Spawned`).
+`addJunk(clearedLines = false)` (only in CHEESE, section 17), `spawnNext(queue.take())`, returns the snapshot
+plus events (`Spawned`, in CHEESE after `JunkAdded`).
 
 ### 14.1 tick
 
@@ -569,7 +578,10 @@ lockActive():
     board = board.lock(piece); softDropHeld = false; emit PieceLocked(piece.type, piece.cells())
     stats.pieces += 1                                    // also on a lock that ends the game
     rows = board.fullRows()
-    goalReached = config.mode == SPRINT && scoring.lines + rows.size >= config.sprintGoal   // section 17
+    junkRows = number of rows that are junk              // section 17, 0 in every mode but CHEESE
+    goalReached = SPRINT: scoring.lines + rows.size >= config.sprintGoal
+                  CHEESE: junk.cleared + junkRows >= config.cheeseGoal      // section 17
+                  other modes: false
     if (!goalReached && Spawner.isLockOut(piece.cells())) {
         if (config.mode != ZEN) { gameOver(LOCK_OUT); return }
         resetBoard(); holdSlot.onPieceLocked(); spawnNext(queue.take()); return
@@ -578,10 +590,13 @@ lockActive():
     if (rows.isNotEmpty()) board = board.clearRows(rows)
     ls = scoring.onLock(rows.size, tSpin)
     count rows.size (1..4) in stats.singles / doubles / triples / quads   // together with lines
+    junk.cleared += junkRows
     if (rows.isNotEmpty()) emit LinesCleared(rows, ls.points, ls.combo, ls.backToBack)
     if (ls.levelUp) emit LevelUp(scoring.level)
     holdSlot.onPieceLocked()
-    if (goalReached) gameOver(GOAL_REACHED) else spawnNext(queue.take())
+    if (goalReached) { gameOver(GOAL_REACHED); return }
+    addJunk(clearedLines = rows.isNotEmpty())            // CHEESE only, section 17; may emit JunkAdded
+    spawnNext(queue.take())
 
 spawnNext(type):
     piece = Spawner.spawn(type)
@@ -646,6 +661,7 @@ the randomizer and queue).
 | `lockTimerMs`, `lockResets` | `LockDelay.timerMs`, `LockDelay.resets` |
 | `lastActionWasRotation`, `lastKickIndex` | the T-spin state of the active piece (section 16.2); default `false` and `0` |
 | `stats` | the `GameStats` counters; default all zero |
+| `junk` | `JunkState(cleared, rngState)` of a CHEESE game (section 17): the cleared junk rows and the state of the generator of the holes; null in every other mode, which is the default |
 
 - `Game.save()`: throws `IllegalStateException` unless the status is PLAYING or PAUSED.
 - `Game.restore(saved)` (companion): builds a game from `saved.config` and the board, then
@@ -662,7 +678,7 @@ the randomizer and queue).
   |---|---|
   | `config.previewSize` | 1 to 100 |
   | `config.startLevel` | 1 or more |
-  | `config.sprintGoal` | 1 or more (`GameConfig` itself refuses less) |
+  | `config.sprintGoal`, `config.cheeseGoal` | 1 or more (`GameConfig` itself refuses less) |
   | `boardText` | no full row (a full row is cleared by the lock that fills it) |
   | `active` | not null (a saved game is always PLAYING or PAUSED, which always has a piece), and every cell of it is inside the 10 x 40 board and free |
   | `level` | 1 or more |
@@ -675,6 +691,8 @@ the randomizer and queue).
   | `elapsedMs` | 0 or more |
   | each counter of `stats` | 0 or more (not checked against `lines`: an older save has lines and no counters) |
   | `lastKickIndex` | 0 to 4 (the kick tests of section 9) |
+  | `junk` | set in a CHEESE game, null in every other |
+  | `junk.cleared` | 0 to `config.cheeseGoal - 1`, and together with the junk rows on the board at most `config.cheeseGoal` |
 
   Board text that does not parse, an empty `preview` and a `bagRemaining` of more than seven
   pieces or with duplicates are rejected by their own parsers.
@@ -683,6 +701,7 @@ the randomizer and queue).
   A Sprint game with `lines >= sprintGoal`, which `save()` never produces, is accepted: its next lock
   ends it with `GOAL_REACHED`.
   A stored game written before the counters has no `stats` and restores with all of them zero.
+  One written before CHEESE has no `junk` and no `cheeseGoal`, and no `X` on its board; it restores as it is.
   Not guarded: a `score` or `lines` at its type's maximum overflows in later play (accepted).
 - Not saved: held keys. A restored game has no direction held for auto-shift and soft drop
   released (`pause()` releases them; a resumed player presses again).
@@ -696,8 +715,8 @@ the randomizer and queue).
   `mode: String = "MARATHON"`) so saves written before the change still decode; and add a test that
   saves in the state the new field describes and checks the restored game continues identically.
   `restoreAtManyCheckpointsContinuesIdentically` (`SaveRestoreTest`) compares the saved state and the
-  private state of both games by reflection, at 684 save points: 340 in each of two scripts, and four
-  fixture states after line clears, a level-2 combo with back-to-back, a kicked rotation and a Sprint game. It finds a
+  private state of both games by reflection, at 685 save points: 340 in each of two scripts, and five
+  fixture states after line clears, a level-2 combo with back-to-back, a kicked rotation, a Sprint and a Cheese game. It finds a
   field that was not saved only when the scripts change that field before a save point. A field that
   only matters in a state the scripts do not reach needs its own test, or new save points.
   Exception: the reason of a game over (`GameSnapshot.gameOverReason`) is not saved. `save()` works only
@@ -782,7 +801,7 @@ In `lockActive()`, `TSpinDetector.detect` runs with the board before the lock. A
 File: `GameMode.kt`. `GameConfig.mode` picks the rules of a game.
 
 ```kotlin
-enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
+enum class GameMode { MARATHON, SPRINT, ZEN, CHEESE, DAILY }
 ```
 
 - **MARATHON** (default): the rules of sections 1 to 16. `sprintGoal` is ignored.
@@ -817,9 +836,88 @@ enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
     `LinesCleared`, even if rows were full (hard drop and soft drop points stay). A Zen lock-out is a
     lock, so hold is available again afterwards, as after every lock.
 
+- **CHEESE**: clear `config.cheeseGoal` junk rows (default 100), which come in from below. `GameConfig` throws
+  `IllegalArgumentException` for a `cheeseGoal` below 1, in every mode. Section 17.1 has the rules.
+
 - **DAILY**: the daily challenge. Exactly the rules of MARATHON: the level rises and a top-out ends
   the game. The engine does not know the day; the app passes it as `config.seed` (APP.md section 11),
   so all games of one day get the same piece order.
+
+### 17.1 CHEESE
+
+Files: `JunkSupply.kt` (how many rows, which holes, the count), `JunkRows.kt` (junk on the board), `JunkState.kt`.
+
+**Junk rows.** A junk row comes in as nine `Block.Junk` cells and one free cell, its hole. A row is a junk row
+when it has a junk cell. Pieces fill only free cells, so that stays true when the hole is filled, until the row is
+cleared, and the board alone tells it: nothing else is kept or saved for it. Junk blocks a piece, fills a row, and
+counts as a filled corner for T-spins like any other block.
+
+**How many.** `addJunk(clearedLines)` runs at the start with `false`, and after every lock that does not end the game,
+after the clear and before the next piece:
+
+```
+left   = cheeseGoal - junk.cleared                  // on the board and to come: linesLeft
+wanted = min(if (clearedLines) 4 else 9, left)
+rows   = max(0, wanted - junk rows on the board)
+if (rows > 0) { push in rows junk rows; emit JunkAdded(rows) }
+```
+
+`clearedLines` is true for any cleared row, also when it was a row of pieces only. So a combo digs down to 4
+rows, and the last rows of the goal are followed by nothing. The numbers 9 and 4 are constants in
+`JunkSupply`. A hold brings no junk.
+
+**Holes.** They come from a generator of their own, `Rng(seed xor 0x6A756E6B20726F77)`, so the pieces of a seed are
+those of every other mode. The rows come in one after another, each below the last. `p` is the column of the hole
+in the row just above, which is the bottom row of the board for the first of them:
+
+```
+hole = no junk row above: nextInt(10)
+       otherwise: c = nextInt(9); if (c < p) c else c + 1
+```
+
+So each row takes one number, every column but `p` is as likely, and two neighbours never have their hole in the
+same column, also across two refills. The row above is always there in a real game: a clear leaves at least 3
+junk rows while there are rows to come. Golden values, the first 14 holes in the order the rows come in:
+
+| Seed | Holes |
+|---|---|
+| 42 | 5 1 3 7 6 3 2 5 0 9 5 3 0 3 |
+| 7 | 8 2 6 2 1 5 6 1 5 4 5 6 1 5 |
+| 0 | 7 3 7 6 8 4 8 2 6 3 8 1 6 5 |
+
+**Coordinates.** `PieceLocked.cells` and `LinesCleared.rows` are heights on the board on which the piece locked,
+before the clear and before the rise, as in every mode. `JunkAdded(rows)` then says that everything on the board
+moved up by `rows`. `Spawned` and the snapshot are after the rise. The order in one lock is `PieceLocked`, `TSpin`,
+`LinesCleared`, `JunkAdded`, `Spawned` (or `GameOver(BLOCK_OUT)`).
+
+**Count and end.** Only cleared junk rows count toward the goal. `snapshot.linesLeft` is the goal minus their number,
+also before the start. `lines`, the score and `stats` count every row as usual. The level never rises, as in Sprint.
+The lock that clears the last junk row ends the game with `GameOver(GOAL_REACHED)` after `LinesCleared`, with no
+new junk and no new piece, and wins over a lock-out. Because neighbours have different holes and a hole has junk
+beside it, a piece can reach only the top junk row: a lock clears at most one.
+
+**Top-out.** As in Marathon, and without a result. Junk rises only while no piece is in play, so the rise can end the game
+only by leaving no room for the next piece: `BLOCK_OUT`, after `JunkAdded`. A lock-out brings no junk and counts
+nothing. Each piece starts afresh on the risen board (`lowestY`, lock delay, gravity, T-spin state).
+
+**Top edge.** Cells pushed above row 39 are gone. A real game does not get there: a piece that does not lock out has no
+cell above row 22, and the rise adds at most 9 rows to that.
+
+Worked examples. The holes are written top row first.
+
+| # | Situation | Lock | Then |
+|---|---|---|---|
+| C1 | seed 42, `start()` | | `JunkAdded(9)`, `Spawned(I)`; holes 5 1 3 7 6 3 2 5 0 in rows 8 to 0; `linesLeft` 100 |
+| C2 | C1 | hard drop: the I lies on row 9 | no `JunkAdded`, 9 rows stay |
+| C3 | 4 junk rows, 100 left | clears nothing, `PieceLocked` at y = 4 | `JunkAdded(5)`; the piece is at y = 9 |
+| C4 | 4 junk rows, 100 left | clears the top one, `LinesCleared([3])` | `linesLeft` 99, `JunkAdded(1)`, 4 rows |
+| C5 | 5 junk rows | clears the top one | no `JunkAdded`, 4 rows |
+| C6 | 6 junk rows, a row of pieces above | clears the row of pieces only | `lines` + 1, `linesLeft` unchanged, no `JunkAdded` |
+| C7 | 6 junk rows, three rows of pieces above | clears four rows, one of them junk | `lines` + 4, `linesLeft` - 1, no `JunkAdded` |
+| C8 | 3 junk rows, 5 left | clears nothing | `JunkAdded(2)`, 5 rows |
+| C9 | 2 junk rows, 2 left | clears the top one | no `JunkAdded`, 1 row, `linesLeft` 1 |
+| C10 | 1 junk row, 1 left | clears it | `LinesCleared`, `GameOver(GOAL_REACHED)`, `linesLeft` 0 |
+| C11 | 4 junk rows, a block at (4, 13) | clears nothing, the next piece is O | `JunkAdded(5)`, `GameOver(BLOCK_OUT)` |
 
 ## 18. Not in v1
 

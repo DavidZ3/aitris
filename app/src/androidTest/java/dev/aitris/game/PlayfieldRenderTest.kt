@@ -128,6 +128,19 @@ class PlayfieldRenderTest {
         assertNear(WELL_BACKGROUND, pixel(well, corner), TOLERANCE, "rounded-off block corner")
     }
 
+    /** A junk row with a T in its hole, on a well that holds nothing else. */
+    @Test
+    fun junkIsGreyAndAPieceInItsHoleKeepsItsColour() {
+        val well = capture(snapshotOf(board = Board.fromText("XXXTXXXXX.")))
+
+        for (col in listOf(0, 2, 4, 8)) {
+            assertNear(JUNK, pixel(well, centre(well, col, 19)), TOLERANCE, "junk in column $col")
+        }
+        assertNear(PIECE_T, pixel(well, centre(well, 3, 19)), TOLERANCE, "the T in the junk row")
+        assertNear(WELL_BACKGROUND, pixel(well, centre(well, 9, 19)), TOLERANCE, "the free cell of the row")
+        assertNear(WELL_BACKGROUND, pixel(well, centre(well, 0, 18)), TOLERANCE, "above the junk")
+    }
+
     @Test
     fun highlightBandUsesTheSpecAlpha() {
         val well = capture(snapshotOf(board = lockedO(x = 4, y = 4)))
@@ -351,8 +364,10 @@ class PlayfieldRenderTest {
         val GRID_LINE = Rgb(0x26 / 255f, 0x29 / 255f, 0x3D / 255f)
         val WELL_BORDER = Rgb(0x3A / 255f, 0x3F / 255f, 0x5C / 255f)
 
-        /** APP.md section 5, classic O piece color. */
+        /** APP.md section 5, classic O and T piece colors, and junk. */
         val PIECE_O = Rgb(0xF0 / 255f, 0xF0 / 255f, 0x00 / 255f)
+        val PIECE_T = Rgb(0xA0 / 255f, 0x00 / 255f, 0xF0 / 255f)
+        val JUNK = Rgb(0x8E / 255f, 0x8E / 255f, 0x98 / 255f)
         val WHITE = Rgb(1f, 1f, 1f)
 
         /** APP.md section 4: the highlight is white at 0.18, the ghost outline is its colour at 0.5. */

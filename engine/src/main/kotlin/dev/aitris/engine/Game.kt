@@ -55,9 +55,13 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
             stats = stats,
             mode = config.mode,
             gameOverReason = gameOverReason,
-            linesLeft = junk?.linesLeft,
+            linesLeft = linesLeft(),
         )
     }
+
+    /** [GameSnapshot.linesLeft]: a Sprint counts every line toward its goal, a CHEESE game only the junk rows. */
+    private fun linesLeft(): Int? =
+        if (config.mode == GameMode.SPRINT) maxOf(0, config.sprintGoal - scoring.lines) else junk?.linesLeft
 
     /**
      * Captures the complete state of a PLAYING or PAUSED game as plain data. Rebuild it with [restore].
@@ -283,10 +287,8 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         stats = stats.copy(pieces = stats.pieces + 1)
         val rows = board.fullRows()
         val junkRows = rows.count { board.isJunkRow(it) }
-        val goalReached = when (config.mode) {
-            GameMode.SPRINT -> scoring.lines + rows.size >= config.sprintGoal
-            else -> junk?.let { junkRows >= it.linesLeft } ?: false
-        }
+        val towardGoal = if (junk == null) rows.size else junkRows
+        val goalReached = linesLeft()?.let { towardGoal >= it } ?: false
         if (!goalReached && Spawner.isLockOut(piece.cells())) {
             if (config.mode != GameMode.ZEN) {
                 gameOver(GameOverReason.LOCK_OUT)

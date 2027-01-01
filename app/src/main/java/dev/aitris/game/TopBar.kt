@@ -38,6 +38,7 @@ internal data class TopBarState(
     val level: Int,
     val lines: Int,
     val mode: GameMode,
+    val linesLeft: Int? = null,
 )
 
 /** The part of this snapshot that the top bar shows. */
@@ -49,6 +50,7 @@ internal fun GameSnapshot.toTopBarState() = TopBarState(
     level = level,
     lines = lines,
     mode = mode,
+    linesLeft = linesLeft,
 )
 
 /**
@@ -90,6 +92,7 @@ internal fun TopBar(
                 palette = palette,
                 modifier = Modifier.weight(1f),
                 timeMs = elapsedMs.takeIf { state.mode == GameMode.SPRINT },
+                linesLeft = state.linesLeft,
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 TopBarLabel("NEXT", palette)

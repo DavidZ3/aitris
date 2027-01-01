@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -122,6 +123,27 @@ class HudTest {
         )
         assertTrue("every gap must be positive, was $gaps", gaps.all { it > 0f })
         assertTrue("gaps must be equal, were $gaps", gaps.max() - gaps.min() <= 1f)
+    }
+
+    @Test
+    fun countsDownTheLinesLeftInPlaceOfTheLines() {
+        var linesLeft by mutableStateOf<Int?>(40)
+        composeRule.setContent {
+            Hud(score = 1234, level = 3, lines = 25, palette = DuskPalette, linesLeft = linesLeft)
+        }
+
+        composeRule.onNodeWithText("LINES").assertDoesNotExist()
+        composeRule.onNodeWithText("25").assertDoesNotExist()
+        assertValueUnderLabel(label = "LEFT", value = "40")
+        assertEquals("color of the label", DuskPalette.textMuted, styleOf("LEFT").color)
+        assertEquals("size of the value", 18.sp, styleOf("40").fontSize)
+
+        composeRule.runOnUiThread { linesLeft = 0 }
+        assertValueUnderLabel(label = "LEFT", value = "0")
+
+        composeRule.runOnUiThread { linesLeft = null }
+        composeRule.onNodeWithText("LEFT").assertDoesNotExist()
+        assertValueUnderLabel(label = "LINES", value = "25")
     }
 
     @Test

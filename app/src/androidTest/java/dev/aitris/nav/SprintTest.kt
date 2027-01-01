@@ -159,6 +159,8 @@ class SprintTest {
         awaitRoute(Routes.GAME_CONTINUE)
         awaitGame()
         assertEquals("the time goes on where it stopped", hudTimeText(SAVED_MS), shownTime())
+        assertEquals("LEFT", 1, count("LEFT"))
+        assertEquals("one line left at once", 1, count("1"))
 
         composeRule.onNodeWithText("Resume").performClick()
         await("a running game") { snapshot(Routes.GAME_CONTINUE).status == GameStatus.PLAYING }
@@ -250,6 +252,9 @@ class SprintTest {
     private fun assertSprintHud() {
         assertEquals("TIME", 1, count("TIME"))
         assertEquals("LEVEL", 0, count("LEVEL"))
+        assertEquals("LEFT", 1, count("LEFT"))
+        assertEquals("LINES", 0, count("LINES"))
+        assertEquals("lines left", 1, count("40"))
     }
 
     private fun shownTime(): String =

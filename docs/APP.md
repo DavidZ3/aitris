@@ -346,6 +346,9 @@ too. A new game, "Restart" and "Play again" have no countdown.
 
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).
+When `GameSnapshot.linesLeft` is not null (a Sprint or a Cheese game), the third value is "LEFT" with `linesLeft` (40 at
+the start, 0 at the end) in place of "LINES" with `lines`: same place, size and colors. `TopBarState`
+carries the value, and the `Hud` does not know the mode for it. The game over screen does not change.
 
 The whole top bar (HOLD, the HUD in every mode, NEXT and the pause sign) is drawn at a font scale of at
 most 1, capped once in `TopBar`: a larger system font does not enlarge it, because the bar has no room,

@@ -809,6 +809,8 @@ enum class GameMode { MARATHON, SPRINT, ZEN, CHEESE, DAILY }
   `IllegalArgumentException` for a `sprintGoal` below 1, in every mode.
   - The level never increases (`Scoring(levelLocked = true)`): gravity and point values stay at
     `startLevel`, and there is no `LevelUp` event.
+  - `GameSnapshot.linesLeft` is `max(0, sprintGoal - lines)`, so a quad with 2 left gives 0. It is null
+    in every mode without a goal.
   - When `lines >= sprintGoal` after a lock, the game ends with `GameOver(GOAL_REACHED)`, emitted
     after `PieceLocked` and `LinesCleared` (section 14.4). No new piece spawns. The result is
     `elapsedMs`, which does not advance after the game ends.

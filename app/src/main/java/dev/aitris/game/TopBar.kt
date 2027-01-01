@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
 
 /**
  * What the top bar shows, and nothing that changes in every frame: two equal states draw the same
- * bar. `next` holds only the pieces that have a preview here: none when they stand beside the board.
+ * bar. `next` holds only the pieces that have a preview. Where the pieces stand beside the board, the
+ * bar has neither a hold piece nor a next one.
  */
 internal data class TopBarState(
     val hold: PieceType?,
@@ -45,10 +46,10 @@ internal data class TopBarState(
 )
 
 /** The part of this snapshot that the top bar shows. */
-internal fun GameSnapshot.toTopBarState(showNext: Boolean = true) = TopBarState(
-    hold = hold,
-    holdAvailable = holdAvailable,
-    next = if (showNext) next.take(NEXT_PREVIEW_SIZES.size) else emptyList(),
+internal fun GameSnapshot.toTopBarState(showPieces: Boolean = true) = TopBarState(
+    hold = hold.takeIf { showPieces },
+    holdAvailable = !showPieces || holdAvailable,
+    next = if (showPieces) next.take(NEXT_PREVIEW_SIZES.size) else emptyList(),
     score = score,
     level = level,
     lines = lines,
@@ -56,8 +57,10 @@ internal fun GameSnapshot.toTopBarState(showNext: Boolean = true) = TopBarState(
 )
 
 /**
- * HOLD on the left, the HUD in the middle, then the next pieces (unless [showNext] is false) and the
- * pause button. In a game with
+ * HOLD on the left, the HUD in the middle, then the next pieces and the pause button. Without
+ * [showPieces], which is for a screen that has them beside the board, it is the HUD and the pause
+ * button alone, in a slim row.
+ * In a game with
  * a goal the HUD shows the time: [elapsedMs] is passed on to it unread, so that the bar does not recompose
  * with it.
  *
@@ -72,16 +75,31 @@ internal fun TopBar(
     modifier: Modifier = Modifier,
     elapsedMs: () -> Long = { 0L },
     onPause: () -> Unit = {},
-    showNext: Boolean = true,
+    showPieces: Boolean = true,
 ) {
     WithoutLargerFonts {
+        if (!showPieces) {
+            Row(modifier, horizontalArrangement = Arrangement.spacedBy(BAR_GAP), verticalAlignment = Alignment.CenterVertically) {
+                Hud(
+                    score = state.score,
+                    level = state.level,
+                    lines = state.lines,
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    timeMs = elapsedMs.takeIf { state.linesLeft != null },
+                    linesLeft = state.linesLeft,
+                )
+                PauseButton(palette, onPause)
+            }
+            return@WithoutLargerFonts
+        }
         Row(
             modifier,
             horizontalArrangement = Arrangement.spacedBy(BAR_GAP),
             verticalAlignment = Alignment.Bottom,
         ) {
             Row(
-                Modifier.weight(1f).shrunkToFit(if (showNext) UNSCALED_WIDTH else UNSCALED_WIDTH_WITHOUT_NEXT),
+                Modifier.weight(1f).shrunkToFit(),
                 horizontalArrangement = Arrangement.spacedBy(BAR_GAP),
                 verticalAlignment = Alignment.Bottom,
             ) {
@@ -106,23 +124,21 @@ internal fun TopBar(
                     timeMs = elapsedMs.takeIf { state.linesLeft != null },
                     linesLeft = state.linesLeft,
                 )
-                if (showNext) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        TopBarLabel("NEXT", palette)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(NEXT_GAP),
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            NEXT_PREVIEW_SIZES.forEachIndexed { index, size ->
-                                PiecePreview(
-                                    type = state.next.getOrNull(index),
-                                    palette = palette,
-                                    dimmed = false,
-                                    modifier = Modifier
-                                        .size(size)
-                                        .testTag("next$index"),
-                                )
-                            }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TopBarLabel("NEXT", palette)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(NEXT_GAP),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        NEXT_PREVIEW_SIZES.forEachIndexed { index, size ->
+                            PiecePreview(
+                                type = state.next.getOrNull(index),
+                                palette = palette,
+                                dimmed = false,
+                                modifier = Modifier
+                                    .size(size)
+                                    .testTag("next$index"),
+                            )
                         }
                     }
                 }
@@ -137,8 +153,8 @@ internal fun TopBar(
  * to the room there is, at the bottom of the height it has. One measure pass, as without it; where
  * there is room, the content is left as it is.
  */
-private fun Modifier.shrunkToFit(unscaledWidth: Dp) = layout { measurable, constraints ->
-    val full = unscaledWidth.roundToPx()
+private fun Modifier.shrunkToFit() = layout { measurable, constraints ->
+    val full = UNSCALED_WIDTH.roundToPx()
     val scale = (constraints.maxWidth.toFloat() / full).coerceAtMost(1f)
     val placeable = measurable.measure(
         if (scale < 1f) {
@@ -162,7 +178,7 @@ private fun Modifier.shrunkToFit(unscaledWidth: Dp) = layout { measurable, const
 
 /** Shows [content] at a font scale of at most 1. A smaller scale stays as it is. */
 @Composable
-private fun WithoutLargerFonts(content: @Composable () -> Unit) {
+internal fun WithoutLargerFonts(content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val capped = Density(density.density, density.fontScale.coerceAtMost(1f))
     CompositionLocalProvider(LocalDensity provides capped, content = content)
@@ -192,6 +208,9 @@ private fun TopBarLabel(text: String, palette: Palette) {
 /** Height of the top bar, set by the screen. */
 internal val TOP_BAR_HEIGHT = 60.dp
 
+/** Height of the bar without the pieces: as high as the touch target of the pause button. */
+internal val SLIM_BAR_HEIGHT = 48.dp
+
 private val BAR_GAP = 8.dp
 private val NEXT_GAP = 4.dp
 private val HOLD_WIDTH = 44.dp
@@ -208,8 +227,6 @@ private val NEXT_WIDTH = NEXT_PREVIEW_SIZES.fold(NEXT_GAP * (NEXT_PREVIEW_SIZES.
  */
 private val LONGEST_HUD_WIDTH = 146.dp
 
-/** The same where the next pieces stand beside the board: HOLD and the HUD. */
-private val UNSCALED_WIDTH_WITHOUT_NEXT = HOLD_WIDTH + BAR_GAP + LONGEST_HUD_WIDTH
 
 /** The least width in which HOLD, the HUD and NEXT are drawn at their own sizes. */
-private val UNSCALED_WIDTH = UNSCALED_WIDTH_WITHOUT_NEXT + BAR_GAP + NEXT_WIDTH
+private val UNSCALED_WIDTH = HOLD_WIDTH + BAR_GAP + LONGEST_HUD_WIDTH + BAR_GAP + NEXT_WIDTH

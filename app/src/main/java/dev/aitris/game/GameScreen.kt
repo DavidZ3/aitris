@@ -69,9 +69,9 @@ fun GameScreen(
     // with it. The well reads it while drawing, the rest reads what is derived from it (APP.md section 4).
     val snapshot = viewModel.state.collectAsStateWithLifecycle()
     val status by remember(snapshot) { derivedStateOf { snapshot.value.status } }
-    val nextInBar = settings.nextPieces == NextPieces.TOP
-    val topBar = remember(snapshot, nextInBar) { derivedStateOf { snapshot.value.toTopBarState(nextInBar) } }
-    val nextColumn = remember(snapshot) { derivedStateOf { snapshot.value.next.take(NEXT_COLUMN_PIECES) } }
+    val piecesInBar = settings.nextPieces == NextPieces.TOP
+    val topBar = remember(snapshot, piecesInBar) { derivedStateOf { snapshot.value.toTopBarState(piecesInBar) } }
+    val sidePieces = remember(snapshot) { derivedStateOf { snapshot.value.toSidePieces() } }
     val summary by viewModel.gameOverSummary.collectAsStateWithLifecycle()
     var cellPx by remember { mutableFloatStateOf(0f) }
     var lineFlash by remember { mutableStateOf<LineFlash?>(null) }
@@ -156,19 +156,20 @@ fun GameScreen(
                 .fillMaxSize()
                 .background(palette.background)
                 .safeDrawingPadding()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                // The slim bar has room above its numbers, so nothing more is needed under the cutout.
+                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = if (piecesInBar) 8.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(if (piecesInBar) 8.dp else 4.dp),
         ) {
             LiveTopBar(
                 state = topBar,
                 palette = palette,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(TOP_BAR_HEIGHT)
+                    .height(if (piecesInBar) TOP_BAR_HEIGHT else SLIM_BAR_HEIGHT)
                     .testTag("topBar"),
                 elapsedMs = { snapshot.value.elapsedMs },
                 onPause = pause,
-                showNext = nextInBar,
+                showPieces = piecesInBar,
             )
             Box(
                 Modifier
@@ -207,13 +208,13 @@ fun GameScreen(
                     )
                     countdown.number?.let { CountdownNumber(it, palette) }
                 }
-                if (nextInBar) {
+                if (piecesInBar) {
                     well()
                 } else {
-                    WellWithNext(
+                    WellWithColumn(
                         onTheLeft = settings.nextPieces == NextPieces.LEFT,
                         well = well,
-                        column = { LiveNextColumn(nextColumn, palette) },
+                        column = { LiveSideColumn(sidePieces, palette) },
                     )
                 }
             }
@@ -257,9 +258,9 @@ private fun LiveTopBar(
     modifier: Modifier,
     elapsedMs: () -> Long,
     onPause: () -> Unit,
-    showNext: Boolean,
+    showPieces: Boolean,
 ) {
-    TopBar(state.value, palette, modifier, elapsedMs, onPause, showNext)
+    TopBar(state.value, palette, modifier, elapsedMs, onPause, showPieces)
 }
 
 /**

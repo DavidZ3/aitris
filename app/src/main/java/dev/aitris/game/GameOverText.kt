@@ -16,8 +16,8 @@ internal data class GameOverText(val title: String, val result: String, val deta
  */
 internal fun gameOverText(snapshot: GameSnapshot, summary: GameOverSummary): GameOverText =
     when (snapshot.mode) {
-        // A Zen game never ends.
-        GameMode.MARATHON, GameMode.ZEN -> marathonText(snapshot, summary)
+        // A Zen game never ends, and CHEESE gets its own texts with the app part of #257.
+        GameMode.MARATHON, GameMode.ZEN, GameMode.CHEESE -> marathonText(snapshot, summary)
         GameMode.SPRINT -> sprintText(snapshot, summary)
     }
 

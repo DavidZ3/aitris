@@ -14,6 +14,7 @@ package dev.aitris.engine
  * @property lastActionWasRotation true when the active piece's last successful action was a rotation (T-spins).
  * @property lastKickIndex kick test index (0..4) of the active piece's last rotation (T-spins).
  * @property stats the piece and clear counters; all zero for a game saved before they existed.
+ * @property junk the junk counter and generator of a [GameMode.CHEESE] game; null in every other mode.
  */
 data class SavedGame(
     val config: GameConfig,
@@ -37,4 +38,5 @@ data class SavedGame(
     val lastActionWasRotation: Boolean = false,
     val lastKickIndex: Int = 0,
     val stats: GameStats = GameStats(),
+    val junk: JunkState? = null,
 )

@@ -62,6 +62,7 @@ class AiTrisThemeTest {
         button = Color(0xFFFF8001),
         buttonText = Color(0xFF000080),
         pieces = DuskPalette.pieces,
+        junk = Color(0xFFC0C0C0),
     )
 
     private val colorsOfDusk = with(DuskPalette) {

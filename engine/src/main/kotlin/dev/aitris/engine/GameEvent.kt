@@ -8,7 +8,7 @@ enum class GameOverReason {
     /** A piece locked with every cell above the visible area. */
     LOCK_OUT,
 
-    /** A [GameMode.SPRINT] game cleared [GameConfig.sprintGoal] lines. */
+    /** A [GameMode.SPRINT] or [GameMode.CHEESE] game reached its goal. */
     GOAL_REACHED,
 }
 
@@ -45,6 +45,14 @@ sealed interface GameEvent {
      * another quad), not the chain state in the snapshot.
      */
     data class LinesCleared(val rows: List<Int>, val points: Int, val combo: Int, val backToBack: Boolean) : GameEvent
+
+    /**
+     * [rows] junk rows came in from below and pushed everything on the board up by as many rows. Emitted at the
+     * start of a [GameMode.CHEESE] game and after a lock, just before the next [Spawned] (or the [GameOver] when
+     * that piece does not fit). Heights in the events before it ([PieceLocked], [LinesCleared]) are those before
+     * the rise (ENGINE.md section 17).
+     */
+    data class JunkAdded(val rows: Int) : GameEvent
 
     /** The level rose to [level] on this lock. Emitted after [LinesCleared] and before the next [Spawned]. */
     data class LevelUp(val level: Int) : GameEvent

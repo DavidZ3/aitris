@@ -218,6 +218,7 @@ data class Palette(
     val text: Color, val textMuted: Color, val accent: Color,
     val button: Color, val buttonText: Color,
     val pieces: Map<PieceType, Color>,
+    val junk: Color,                  // a junk cell (ENGINE.md section 17, CHEESE)
 )
 ```
 
@@ -247,6 +248,9 @@ fill of a button and the label of a text button, `buttonText` the label of a fil
 | Z | #F00000 |
 | J | #2060FF |
 | L | #F0A000 |
+| junk | #8E8E98 |
+
+`Palette.colorOf(block)` is the color of a locked cell: `pieces` for a piece, `junk` for junk.
 
 ## 6. Game screen layout (portrait)
 
@@ -339,7 +343,7 @@ too. A new game, "Restart" and "Play again" have no countdown.
 
 `Hud`: three labeled values ("SCORE", "LEVEL", "LINES") spread evenly, label in `textMuted` 10.sp, value in
 `text` 18.sp, monospaced digits (`fontFeatureSettings = "tnum"`).
-When `GameSnapshot.linesLeft` is not null (a Sprint), the third value is "LEFT" with `linesLeft` (40 at
+When `GameSnapshot.linesLeft` is not null (a Sprint or a Cheese game), the third value is "LEFT" with `linesLeft` (40 at
 the start, 0 at the end) in place of "LINES" with `lines`: same place, size and colors. `TopBarState`
 carries the value, and the `Hud` does not know the mode for it. The game over screen does not change.
 

@@ -3,6 +3,7 @@ package dev.aitris.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import dev.aitris.engine.Block
 import dev.aitris.engine.PieceType
 
 /**
@@ -22,9 +23,16 @@ data class Palette(
     val button: Color,
     val buttonText: Color,
     val pieces: Map<PieceType, Color>,
+    val junk: Color,
 ) {
     /** The colour of the landing ghost of each piece (APP.md section 4), worked out once. */
     val ghosts: Map<PieceType, Color> = pieces.mapValues { ghostColor(it.value, wellBackground) }
+
+    /** The colour of a locked [block]. */
+    fun colorOf(block: Block): Color = when (block) {
+        is PieceType -> pieces.getValue(block)
+        Block.Junk -> junk
+    }
 }
 
 private const val GHOST_ALPHA = 0.5f
@@ -66,4 +74,5 @@ val DuskPalette = Palette(
         PieceType.J to Color(0xFF2060FF),
         PieceType.L to Color(0xFFF0A000),
     ),
+    junk = Color(0xFF8E8E98),
 )

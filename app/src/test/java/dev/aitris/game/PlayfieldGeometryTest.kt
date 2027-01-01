@@ -20,6 +20,7 @@ private val CLASSIC_T = Color(0xFFA000F0)
 private val CLASSIC_I = Color(0xFF00F0F0)
 private val CLASSIC_O = Color(0xFFF0F000)
 private val CLASSIC_L = Color(0xFFF0A000)
+private val JUNK = Color(0xFF8E8E98)
 
 /**
  * Unit tests for the drawing rules behind [Playfield] and [BlockPainter]. Expected values come
@@ -106,6 +107,15 @@ class PlayfieldGeometryTest {
                 CellDraw(Offset(0f, 190f), CLASSIC_T),
                 CellDraw(Offset(90f, 190f), CLASSIC_L),
             ),
+            visibleCells(well(board), 10f, DuskPalette, showGhost = true),
+        )
+    }
+
+    @Test
+    fun junkIsDrawnInItsOwnColorBesideThePieceInItsRow() {
+        val board = Board.fromText("XT........")
+        assertEquals(
+            listOf(CellDraw(Offset(0f, 190f), JUNK), CellDraw(Offset(10f, 190f), CLASSIC_T)),
             visibleCells(well(board), 10f, DuskPalette, showGhost = true),
         )
     }

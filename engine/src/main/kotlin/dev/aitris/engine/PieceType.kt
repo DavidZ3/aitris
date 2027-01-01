@@ -5,7 +5,7 @@ package dev.aitris.engine
  *
  * @property boxSize side length of the square bounding box the piece lives in.
  */
-enum class PieceType(val boxSize: Int) {
+enum class PieceType(val boxSize: Int) : Block {
     I(4),
     O(2),
     T(3),

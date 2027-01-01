@@ -13,6 +13,7 @@ package dev.aitris.engine
  * @property previewSize number of upcoming pieces shown.
  * @property mode the rules the game is played by.
  * @property sprintGoal lines that end a [GameMode.SPRINT] game, at least 1; other modes ignore it.
+ * @property cheeseGoal junk rows that end a [GameMode.CHEESE] game, at least 1; other modes ignore it.
  */
 data class GameConfig(
     val seed: Long,
@@ -25,8 +26,10 @@ data class GameConfig(
     val previewSize: Int = 5,
     val mode: GameMode = GameMode.MARATHON,
     val sprintGoal: Int = 40,
+    val cheeseGoal: Int = 100,
 ) {
     init {
         require(sprintGoal >= 1) { "sprintGoal must be at least 1, was $sprintGoal" }
+        require(cheeseGoal >= 1) { "cheeseGoal must be at least 1, was $cheeseGoal" }
     }
 }

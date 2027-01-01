@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.aitris.data.START_LEVELS
 import dev.aitris.engine.GameMode
-import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.theme.LocalPalette
 import kotlinx.coroutines.delay
 
 /** Test tag of the mode picker. */
@@ -86,11 +86,12 @@ internal fun ModePicker(
     onMode: (GameMode) -> Unit,
     onBack: () -> Unit,
 ) {
+    val palette = LocalPalette.current
     val takesPresses = rememberTakesPresses()
     Box(
         Modifier
             .fillMaxSize()
-            .background(DuskPalette.background)
+            .background(palette.background)
             .pointerInput(takesPresses) { dropEarlyPresses(takesPresses) }
             .testTag(MODE_PICKER_TAG),
         contentAlignment = Alignment.Center,
@@ -100,7 +101,7 @@ internal fun ModePicker(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Choose a mode", color = DuskPalette.text, fontSize = 28.sp, textAlign = TextAlign.Center)
+            Text("Choose a mode", color = palette.text, fontSize = 28.sp, textAlign = TextAlign.Center)
             LevelGroup {
                 LevelStepper(startLevel, onStartLevel)
                 ModeButtons(LEVEL_MODES, onMode)
@@ -127,11 +128,12 @@ private fun ModeButtons(modes: List<Pair<GameMode, String>>, onMode: (GameMode) 
 /** The frame that shows what the level belongs to. */
 @Composable
 private fun LevelGroup(content: @Composable ColumnScope.() -> Unit) {
+    val palette = LocalPalette.current
     Column(
         Modifier
             .testTag(LEVEL_GROUP_TAG)
-            .background(DuskPalette.wellBackground, GROUP_SHAPE)
-            .border(1.dp, DuskPalette.wellBorder, GROUP_SHAPE)
+            .background(palette.wellBackground, GROUP_SHAPE)
+            .border(1.dp, palette.wellBorder, GROUP_SHAPE)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -145,6 +147,7 @@ private fun LevelGroup(content: @Composable ColumnScope.() -> Unit) {
  */
 @Composable
 private fun LevelStepper(level: Int?, onLevel: (Int) -> Unit) {
+    val palette = LocalPalette.current
     Row(Modifier.width(BUTTON_WIDTH), verticalAlignment = Alignment.CenterVertically) {
         StepButton("\u2212", "Lower level", enabled = level != null && level > START_LEVELS.first) {
             level?.let { onLevel(it - 1) }
@@ -159,10 +162,10 @@ private fun LevelStepper(level: Int?, onLevel: (Int) -> Unit) {
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Level", color = DuskPalette.textMuted, fontSize = 14.sp, lineHeight = 18.sp)
+            Text("Level", color = palette.textMuted, fontSize = 14.sp, lineHeight = 18.sp)
             Text(
                 level?.toString().orEmpty(),
-                color = DuskPalette.text,
+                color = palette.text,
                 fontSize = 28.sp,
                 lineHeight = 32.sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),

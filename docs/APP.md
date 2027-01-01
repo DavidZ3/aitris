@@ -228,7 +228,7 @@ data class Palette(
 
 `AiTrisTheme(palette = DuskPalette)` (`Theme.kt`) gives the palette to the whole app (ADR 0025). A screen reads it from
 `LocalPalette.current`; everything in `game` takes it as a parameter, and `GameScreen` passes it on.
-The mode picker and the scores still name `DuskPalette`, until step 2 of #259. `button` is the
+`ColorSourcesTest` fails when anything outside `ui/theme` takes a color from elsewhere. `button` is the
 fill of a button and the label of a text button, `buttonText` the label of a filled one. A disabled button takes its colors from
 `text` and `textMuted`. `PaletteLimitsTest` holds what every palette must fulfil.
 

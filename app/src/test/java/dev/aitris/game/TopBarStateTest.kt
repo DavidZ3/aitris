@@ -56,6 +56,13 @@ class TopBarStateTest {
     }
 
     @Test
+    fun takesTheLinesLeft() {
+        for (linesLeft in listOf(null, 0, 7)) {
+            assertEquals(linesLeft, snapshot.copy(linesLeft = linesLeft).toTopBarState().linesLeft)
+        }
+    }
+
+    @Test
     fun whatChangesWhileAPieceFallsIsNotPartOfIt() {
         val active: ActivePiece = checkNotNull(snapshot.active)
         val later = snapshot.copy(

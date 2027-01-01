@@ -23,9 +23,10 @@ import dev.aitris.ui.theme.Palette
 internal const val HUD_TIME_TAG = "hudTime"
 
 /**
- * Score, level and lines. Each value sits under its label, labels in the muted color. When [timeMs]
- * is given, the time it returns stands in place of the level; only the time itself reads it. It has no
- * font scale limit of its own: the top bar caps everything in it.
+ * Score, level and lines. Each value sits under its label, labels in the muted color. When
+ * [linesLeft] is given, it stands in place of the lines, labelled "LEFT". When [timeMs] is given, the
+ * time it returns stands in place of the level; only the time itself reads it. It has no font scale
+ * limit of its own: the top bar caps everything in it.
  */
 @Composable
 fun Hud(
@@ -35,6 +36,7 @@ fun Hud(
     palette: Palette,
     modifier: Modifier = Modifier,
     timeMs: (() -> Long)? = null,
+    linesLeft: Int? = null,
 ) {
     Row(
         modifier.fillMaxWidth(),
@@ -46,7 +48,11 @@ fun Hud(
         } else {
             HudTime(timeMs, palette)
         }
-        HudValue(label = "LINES", value = lines.toString(), palette = palette)
+        HudValue(
+            label = if (linesLeft == null) "LINES" else "LEFT",
+            value = (linesLeft ?: lines).toString(),
+            palette = palette,
+        )
     }
 }
 

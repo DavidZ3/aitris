@@ -469,6 +469,7 @@ data class GameSnapshot(
     val stats: GameStats = GameStats(),  // file GameStats.kt
     val mode: GameMode = GameMode.MARATHON,        // config.mode (section 17)
     val gameOverReason: GameOverReason? = null,    // set exactly when status is GAME_OVER
+    val linesLeft: Int? = null,   // lines still to clear in a mode with a goal (section 17), else null
 )
 
 data class GameStats(val pieces: Int = 0, val singles: Int = 0, val doubles: Int = 0, val triples: Int = 0, val quads: Int = 0)
@@ -790,6 +791,8 @@ enum class GameMode { MARATHON, SPRINT, ZEN, DAILY }
   `IllegalArgumentException` for a `sprintGoal` below 1, in every mode.
   - The level never increases (`Scoring(levelLocked = true)`): gravity and point values stay at
     `startLevel`, and there is no `LevelUp` event.
+  - `GameSnapshot.linesLeft` is `max(0, sprintGoal - lines)`, so a quad with 2 left gives 0. It is null
+    in every mode without a goal.
   - When `lines >= sprintGoal` after a lock, the game ends with `GameOver(GOAL_REACHED)`, emitted
     after `PieceLocked` and `LinesCleared` (section 14.4). No new piece spawns. The result is
     `elapsedMs`, which does not advance after the game ends.

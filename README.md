@@ -18,7 +18,7 @@
 
 ## Modes
 
-- **Marathon:** the speed goes up every 10 lines. Start at any level from 1 to 20.
+- **Marathon:** the level goes up every 10 lines. Start at any level from 1 to 20.
 - **Sprint:** clear 40 lines against the clock.
 - **Cheese:** dig through 100 rows of junk against the clock.
 - **Zen:** stays at the level you choose, with no game over.

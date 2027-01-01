@@ -49,6 +49,8 @@ case "$*" in
         [ -f "$FAKE/pm_broken" ] && { echo "cmd: Can't find service: package"; exit 20; }
         printf 'package:/system/framework/framework-res.apk\r\n' ;;
     "shell settings put global hide_error_dialogs 1") [ ! -f "$FAKE/settings_broken" ] ;;
+    "shell rc=0; for s in window_animation transition_animation animator_duration; do settings put global \${s}_scale 1 || rc=1; done; exit \$rc")
+        [ ! -f "$FAKE/scales_broken" ] ;;
     "shell dumpsys window")
         [ -f "$FAKE/dumpsys_broken" ] && { echo "Can't find service: window"; exit 0; }
         if [ -f "$FAKE/anr" ]; then
@@ -155,6 +157,16 @@ equals "$(count force-stop)" 0 "force-stops"
 equals "$(count 'input tap')" 0 taps
 lacks "$err" WARNING
 [ ! -f "$FAKE/emulator_started" ] || fail "started an emulator although adb lists the serial"
+pinned_to emulator-5554
+
+setup animation_scales
+run acquire me
+equals "$(count 'shell rc=0; for s in window_animation transition_animation animator_duration; do settings put global')" 1 "animation resets"
+touch "$FAKE/scales_broken"
+run acquire me
+equals "$status" 0 "status with a failed reset"
+equals "$(last_line)" "SLOT=1 SERIAL=emulator-5554" "last line with a failed reset"
+contains "$err" "WARNING: could not set the animation scales of emulator-5554 back to 1"
 pinned_to emulator-5554
 
 setup not_listed

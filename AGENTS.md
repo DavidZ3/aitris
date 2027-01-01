@@ -127,9 +127,9 @@ in only one of the two kinds of run. It does not replace the three runs of secti
 `full_run.sh` runs the tests with `am instrument --no-window-animation`: the three animation scales of the
 emulator are 0 during the run. Compose under a test rule does not read them, so its fades and the countdown
 keep their times. `am` sets them back only if it lives to the end, so the script sets all three to 1 before it
-releases the slots, also after Ctrl+C or a timeout. If the script itself was killed with `kill -9`, do that by
-hand, holding the slot: `"$ADB" -s <serial> shell settings put global <name> 1` for `window_animation_scale`,
-`transition_animation_scale` and `animator_duration_scale`.
+releases the slots, also after Ctrl+C or a timeout. If the script itself was killed with `kill -9`, the next
+`acquire` of that slot sets `window_animation_scale`, `transition_animation_scale` and
+`animator_duration_scale` back to 1 (it prints a `WARNING` if that fails).
 
 Rules:
 - Device tasks (`connected*`, `device*`, `install*`, `uninstall*`) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial, and reject `--serial` (a Gradle guard in `app/build.gradle.kts`), so the owner's phone is never touched. Never pass `-Paitris.allowDevice`; it is for the owner only.

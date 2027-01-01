@@ -50,7 +50,8 @@ class FullClearTest {
     @Test
     fun aBackToBackQuadThatEmptiesTheBoardPaysFortyFourHundred() {
         val cleared = gameOn(quadWell) { it.copy(backToBack = true) }.tick(0, quadKeys).afterLock()
-        assertEquals(GameEvent.LinesCleared(listOf(0, 1, 2, 3), points = 4400, combo = 0, backToBack = true), cleared[0])
+        val quad = GameEvent.LinesCleared(listOf(0, 1, 2, 3), points = 4400, combo = 0, backToBack = true)
+        assertEquals(quad, cleared[0])
         assertEquals(GameEvent.FullClear, cleared[1])
     }
 
@@ -109,7 +110,8 @@ class FullClearTest {
 
         val result = game.tick(0, listOf(Input.HardDrop))
 
-        assertEquals(GameEvent.LinesCleared(listOf(0), points = 1050, combo = 3, backToBack = false), result.afterLock()[0])
+        val single = GameEvent.LinesCleared(listOf(0), points = 1050, combo = 3, backToBack = false)
+        assertEquals(single, result.afterLock()[0])
         assertEquals(3, result.snapshot.combo)
     }
 
@@ -142,7 +144,8 @@ class FullClearTest {
 
     @Test
     fun theFirstPieceOnAnEmptyBoardIsNoFullClear() {
-        assertEquals(listOf<GameEvent>(GameEvent.Spawned(PieceType.O)), startedGame().tick(0, listOf(Input.HardDrop)).afterLock())
+        val result = startedGame().tick(0, listOf(Input.HardDrop))
+        assertEquals(listOf<GameEvent>(GameEvent.Spawned(PieceType.O)), result.afterLock())
     }
 
     @Test

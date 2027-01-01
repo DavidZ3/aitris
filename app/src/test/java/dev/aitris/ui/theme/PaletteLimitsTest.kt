@@ -79,7 +79,8 @@ class PaletteLimitsTest {
     /** The label of "Back" has the color of the buttons. A white label on them does not help it. */
     @Test
     fun aButtonColorTooDarkForTheLabelOfATextButtonIsFound() {
-        val palette = DuskPalette.copy(button = Color(0xFF1E3A8A), buttonText = Color.White)
+        // 3.9 to 1 on the background
+        val palette = DuskPalette.copy(button = Color(0xFF7A68AA), buttonText = Color.White)
         assertEquals(listOf("button on the background"), brokenLimits(palette))
     }
 

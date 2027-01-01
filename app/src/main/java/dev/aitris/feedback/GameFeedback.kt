@@ -26,8 +26,9 @@ interface GameFeedback {
  * status and the lifecycle. See APP.md section 9.
  *
  * Effects are heard only while the screen is resumed and the game is not paused, one for each action
- * (see [EffectPicker]), and a new game cuts off what is left of the last one. They never ask for the audio focus. While the music waits to hear whether
- * what is playing is only our own sound, they are held back, so that the wait ends.
+ * (see [EffectPicker]), and a new game cuts off what is left of the last one. They never ask
+ * for the audio focus. While the music waits to hear whether what is playing is only our own sound, they are
+ * held back, so that the wait ends.
  *
  * With a [speaker], a lock can also have a [Callout], said together with the effect and under the same rules
  * (ADR 0026). The app has none yet.

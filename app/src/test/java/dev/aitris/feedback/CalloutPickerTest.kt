@@ -71,7 +71,10 @@ class CalloutPickerTest {
 
     @Test
     fun combosLevelUpsAndNewJunkNeitherSpeakNorHideTheCallout() {
-        assertEquals(emptyList(), said(locked, lines(1, combo = 9), GameEvent.LevelUp(2), GameEvent.JunkAdded(1), spawned))
+        assertEquals(
+            emptyList(),
+            said(locked, lines(1, combo = 9), GameEvent.LevelUp(2), GameEvent.JunkAdded(1), spawned),
+        )
         assertEquals(
             listOf(Callout(Feat.QUAD)),
             said(locked, lines(4, combo = 9), GameEvent.LevelUp(2), GameEvent.JunkAdded(1), spawned),
@@ -135,7 +138,8 @@ class CalloutPickerTest {
 
     @Test
     fun aRealFullClearAtTheGoalOfASprintIsNamed() {
-        val events = drop(listOf("##.#######", "#...######"), GameConfig(seed = 1, mode = GameMode.SPRINT, sprintGoal = 2))
+        val sprint = GameConfig(seed = 1, mode = GameMode.SPRINT, sprintGoal = 2)
+        val events = drop(listOf("##.#######", "#...######"), sprint)
         assertEquals(goal, events.last())
         assertEquals(listOf(Callout(Feat.FULL_CLEAR)), events.mapNotNull(picker::pick))
     }

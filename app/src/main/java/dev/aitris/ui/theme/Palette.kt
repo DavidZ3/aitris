@@ -32,6 +32,9 @@ data class Palette(
     /** The header and bottom bands and the panels beside the board, where the pieces stand there. */
     val band: Color = lerp(background, wellBorder, BAND_MIX)
 
+    /** The blocks of the skyline in the bottom band. */
+    val skyline: Color = lerp(background, wellBorder, SKYLINE_MIX)
+
     /** The rows of the well above the line at row 20. */
     val bufferBackground: Color = lerp(wellBackground, background, BUFFER_MIX)
 
@@ -49,6 +52,7 @@ data class Palette(
 }
 
 private const val BAND_MIX = 0.38f
+private const val SKYLINE_MIX = 0.63f
 private const val BUFFER_MIX = 0.5f
 private const val TRACK_MIX = 0.82f
 private const val OUTLINE_MIX = 0.7f

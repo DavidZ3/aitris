@@ -50,8 +50,8 @@ fun MenuScreen(
     onContinue: () -> Unit,
     startLevel: Int?,
     onStartLevel: (Int) -> Unit,
+    onSaveStartLevel: (Int) -> Unit,
     leaving: Boolean = false,
-    onSaveStartLevel: (Int) -> Unit = {},
 ) {
     // Not saveable: navigation would restore it, and the picker would be open again after a game.
     var picking by remember { mutableStateOf(false) }

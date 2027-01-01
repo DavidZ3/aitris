@@ -361,7 +361,7 @@ class ModePickerTest {
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
             Box(Modifier.size(384.dp, 700.dp).testTag("screen").background(Color.White)) {
-                ModePicker(startLevel = 1, onStartLevel = {}, onMode = {}, onBack = {})
+                ModePicker(startLevel = 1, onStartLevel = {}, onMode = {}, onBack = {}, onSaveLevel = {})
             }
         }
 
@@ -836,5 +836,87 @@ class ModePickerTest {
             assertFalse(Recomposer.runningRecomposers.value.any { it.hasPendingWork })
         }
         assertSteps(6, listOf(6))
+    }
+
+    private fun centreOf(button: SemanticsNodeInteraction): Offset = button.fetchSemanticsNode().boundsInRoot.center
+
+    /** A second finger taps [button] while the first stays where it is. */
+    private fun tapWithASecondFinger(button: SemanticsNodeInteraction) {
+        val at = centreOf(button)
+        composeRule.onRoot().performTouchInput {
+            down(1, at)
+            up(1)
+        }
+        pass(FRAMES_MS)
+    }
+
+    @Test
+    fun aPressOnADisabledButtonNeverRepeats() {
+        showAt(1)
+        val minus = centreOf(lower())
+        composeRule.onRoot().performTouchInput { down(0, minus) }
+        pass(100L)
+
+        tapWithASecondFinger(raise())
+        pass(2_000L)
+        assertSteps(2, listOf(2))
+        composeRule.onRoot().performTouchInput { up(0) }
+        pass(FRAMES_MS)
+
+        assertSteps(2, listOf(2))
+    }
+
+    @Test
+    fun aTapOfTheOtherButtonDuringAHoldAddsOneSaveOnly() {
+        showAt(5)
+        val plus = centreOf(raise())
+        composeRule.onRoot().performTouchInput { down(0, plus) }
+        pass(450L)
+
+        tapWithASecondFinger(lower())
+        assertSteps(5, listOf(5))
+        pass(150L)
+        composeRule.onRoot().performTouchInput { up(0) }
+        pass(1_000L)
+
+        assertSteps(7, listOf(5, 7))
+    }
+
+    /** The app leaves and is back before the next step of the hold is due. */
+    private fun pauseAndResume() {
+        composeRule.runOnUiThread {
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun aShortPauseBeforeTheFirstRepeatEndsTheHold() {
+        showAt(5)
+        press(raise())
+        pass(100L)
+
+        pauseAndResume()
+        pass(1_000L)
+        assertSteps(5, emptyList())
+        lift()
+        pass(FRAMES_MS)
+
+        assertSteps(5, emptyList())
+    }
+
+    @Test
+    fun aShortPauseBetweenTwoRepeatsEndsTheHold() {
+        showAt(1)
+        press(raise())
+        pass(450L)
+
+        pauseAndResume()
+        pass(1_000L)
+        lift()
+        pass(FRAMES_MS)
+
+        assertSteps(2, listOf(2))
     }
 }

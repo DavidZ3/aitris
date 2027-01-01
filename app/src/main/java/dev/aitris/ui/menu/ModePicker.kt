@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +97,7 @@ internal fun ModePicker(
     onStartLevel: (Int) -> Unit,
     onMode: (GameMode) -> Unit,
     onBack: () -> Unit,
-    onSaveLevel: (Int) -> Unit = {},
+    onSaveLevel: (Int) -> Unit,
 ) {
     val palette = LocalPalette.current
     val takesPresses = rememberTakesPresses()
@@ -228,10 +227,14 @@ private class LevelSteps(
         private set
     private var unsaved: Int? = null
 
-    /** Moves the level [by] one. False if it cannot: at a limit, or while not resumed. */
+    /** Whether the level can move [by] one: not past a limit, and only while resumed. */
+    fun canStep(by: Int): Boolean = level.value?.plus(by)?.let { it in START_LEVELS } == true &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+
+    /** Moves the level [by] one. False if it cannot, see [canStep]. */
     fun step(by: Int): Boolean {
-        val next = level.value?.plus(by) ?: return false
-        if (next !in START_LEVELS || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
+        if (!canStep(by)) return false
+        val next = checkNotNull(level.value) + by
         unsaved = next
         onLevel.value(next)
         return true
@@ -250,7 +253,7 @@ private class LevelSteps(
     }
 }
 
-/** The [LevelSteps] of this picker. They are saved also when the picker or the foreground is left. */
+/** The [LevelSteps] of this picker. They are saved also when the foreground is left. */
 @Composable
 private fun rememberLevelSteps(level: Int?, onLevel: (Int) -> Unit, onSave: (Int) -> Unit): LevelSteps {
     val currentLevel = rememberUpdatedState(level)
@@ -259,43 +262,48 @@ private fun rememberLevelSteps(level: Int?, onLevel: (Int) -> Unit, onSave: (Int
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val steps = remember(lifecycle) { LevelSteps(currentLevel, lifecycle, currentOnLevel, currentOnSave) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { steps.interrupt() }
-    DisposableEffect(steps) { onDispose { steps.save() } }
     return steps
 }
 
 /**
  * Steps [by] after [HOLD_DELAY_MS] of a press and then every [HOLD_REPEAT_MS], until the finger lifts,
- * leaves the button or becomes a scroll. After a repeat the lift is consumed, so that the button does
- * not click. A press that something else has consumed, as [dropEarlyPresses] does, is not one.
+ * leaves the button or becomes a scroll. After a repeat or a pause the lift is consumed, so that the button
+ * does not click. A press that something else has consumed, as [dropEarlyPresses] does, is not one, and
+ * neither is a press on a button that cannot step.
  */
 private suspend fun PointerInputScope.repeatWhileHeld(steps: LevelSteps, by: Int) {
     awaitEachGesture {
         val down = awaitFirstDown(pass = PointerEventPass.Initial)
+        // A press on a disabled button stays without effect, also when the button is enabled during it.
+        if (!steps.canStep(by)) return@awaitEachGesture
         val interruptions = steps.interruptions
         var repeated = false
+        // After a repeat, or after the app was away, the lift must not count as a tap.
+        val consumesLift = { repeated || steps.interruptions != interruptions }
         var wait = HOLD_DELAY_MS
         try {
-            while (withTimeoutOrNull(wait) { awaitEndOfPress(down.id, consumeLift = repeated) } == null) {
+            while (withTimeoutOrNull(wait) { awaitEndOfPress(down.id, consumesLift) } == null) {
                 if (steps.interruptions != interruptions || !steps.step(by)) {
-                    steps.save()
-                    awaitEndOfPress(down.id, consumeLift = repeated)
+                    if (repeated) steps.save()
+                    awaitEndOfPress(down.id, consumesLift)
                     break
                 }
                 repeated = true
                 wait = HOLD_REPEAT_MS
             }
         } finally {
-            steps.save()
+            // A press that never repeated has nothing of its own to save: a tap saves in onClick.
+            if (repeated) steps.save()
         }
     }
 }
 
 /** Returns when the press of [id] is over: lifted, moved off the button or taken by a scroll. */
-private suspend fun AwaitPointerEventScope.awaitEndOfPress(id: PointerId, consumeLift: Boolean) {
+private suspend fun AwaitPointerEventScope.awaitEndOfPress(id: PointerId, consumesLift: () -> Boolean) {
     while (true) {
         val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == id } ?: return
         if (change.changedToUpIgnoreConsumed()) {
-            if (consumeLift) change.consume()
+            if (consumesLift()) change.consume()
             return
         }
         // A scroll takes a move in the main pass, so it shows in the final one.

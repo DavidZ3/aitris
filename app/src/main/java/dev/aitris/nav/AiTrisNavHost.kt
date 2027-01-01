@@ -80,12 +80,9 @@ fun AiTrisNavHost(
                     }()
                 },
                 startLevel = startLevel,
-                onStartLevel = { level ->
-                    entry.whenResumed {
-                        startLevel = level
-                        saveStartLevel(entry, graph.settings, level)
-                    }()
-                },
+                onStartLevel = { level -> entry.whenResumed { startLevel = level }() },
+                // Not only while resumed: a hold also ends by leaving the menu or the app.
+                onSaveStartLevel = { level -> saveStartLevel(entry, graph.settings, level) },
                 onScores = entry.whenResumed { navController.navigate(Routes.SCORES) },
                 onStats = entry.whenResumed { navController.navigate(Routes.STATS) },
                 onSettings = entry.whenResumed { navController.navigate(Routes.SETTINGS) },

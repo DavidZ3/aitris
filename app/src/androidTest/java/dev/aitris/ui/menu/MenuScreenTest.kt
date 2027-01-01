@@ -44,6 +44,7 @@ class MenuScreenTest {
                         onContinue = {},
                         startLevel = 1,
                         onStartLevel = {},
+                        onSaveStartLevel = {},
                     )
                 }
             }

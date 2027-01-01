@@ -836,9 +836,14 @@ ended closes the picker. `GAME_CONTINUE` passes Marathon to
 
 **Start level.** The top of the group is "Level" with the number, between a minus and a plus button (56 dp,
 described "Lower level" and "Raise level"; the number reads "Starting level N, for Marathon and Zen"). Each
-tap changes it by one, and the buttons are disabled at 1 and 20. It starts nothing, and an early press
-does not count, as for every button of the picker. The host keeps the level in saveable state, filled from
-`start_level`, and stores each change at once, so a game chosen before the write has ended still starts
+tap changes it by one, when the finger lifts, and the buttons are disabled at 1 and 20. A finger that stays
+on a button moves the level by one after 400 ms and then every 100 ms, and its lift adds no further step.
+That stops at the limit, and when the finger leaves the button, the press becomes a scroll of the picker,
+the picker is left or the app leaves the foreground, and it does not start again by itself. Neither
+button starts a game. An early press neither clicks nor repeats, as for every button of the picker. The
+host keeps the level in saveable state, filled from
+`start_level`. Each step shows at once. It is stored once per tap, and once per hold when the hold has
+ended, with the level it ended on. A game chosen before the write has ended still starts
 with the level shown. `newGameConfig(mode, previous, startLevel)` gives it to a Marathon or Zen game;
 Sprint and Cheese always start at level 1. A game that replaces another ("Restart", "Play again") keeps that game's
 start level, and a continued game keeps its own.

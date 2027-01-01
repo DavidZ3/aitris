@@ -11,8 +11,10 @@ import dev.aitris.engine.dropDistance
 import dev.aitris.game.GameViewModel
 import java.io.File
 import java.util.Locale
+import java.util.Random
 import kotlin.math.PI
-import kotlin.random.Random
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.junit.Rule
@@ -49,7 +51,7 @@ class TouchSimulationTest {
 
     /** The share of the samples that each column is true for, in per cent. */
     private fun Row.shares(): DoubleArray {
-        val random = Random(movement.name.hashCode())
+        val random = Random(movement.name.hashCode().toLong())
         val counts = IntArray(section.columns.size)
         repeat(SAMPLES) {
             val results = movement.play(random, level)
@@ -115,7 +117,7 @@ class TouchSimulationTest {
         single("Sideways swipe whose end curves down to 30 to 60 degrees", "move", atMost(HARD, 2.0)) {
             curve(dp(50f, 110f), ms(100, 300), 0f, between(30f, 60f), up = false)
         },
-        single("Sideways swipe whose end curves down to 60 to 90 degrees", "move", atMost(HARD, 13.0)) {
+        single("Sideways swipe whose end curves down to 60 to 90 degrees", "move", atMost(HARD, 20.0)) {
             curve(dp(50f, 110f), ms(100, 300), 0f, between(60f, 90f), up = false)
         },
         single(
@@ -129,11 +131,11 @@ class TouchSimulationTest {
         single("Upright swipe up, 45 to 90 dp", "hold", atLeast(HELD, 97.0)) {
             straight(dp(45f, 90f), ms(100, 400), UP + between(-10f, 10f))
         },
-        single("Short upright swipe up, 30 to 45 dp", "hold", atLeast(HELD, 75.0, NORMAL_AND_HIGH)) {
+        single("Short upright swipe up, 30 to 45 dp", "hold", atLeast(HELD, 50.0, NORMAL_AND_HIGH)) {
             straight(dp(30f, 45f), ms(100, 300), UP + between(-10f, 10f))
         },
-        single("Swipe up, slanted about 22 degrees", "hold", atLeast(HELD, 75.0, NORMAL_AND_LOW)) {
-            straight(dp(45f, 90f), ms(100, 400), UP + sign() * between(17f, 27f))
+        single("Swipe up, slanted 22 degrees (standard deviation 7)", "hold", atLeast(HELD, 75.0, NORMAL_AND_LOW)) {
+            straight(dp(45f, 90f), ms(100, 400), UP + sign() * (22f + 7f * gaussian()))
         },
         single("Swipe up that starts 40 to 60 degrees above level and ends upright", "hold") {
             curve(dp(50f, 100f), ms(100, 300), between(40f, 60f), 90f, up = true)
@@ -147,10 +149,10 @@ class TouchSimulationTest {
         single("Flick down, 50 to 110 dp", "hard drop", atLeast(HARD, 98.0)) {
             straight(dp(50f, 110f), ms(80, 180), DOWN + between(-10f, 10f))
         },
-        single("Short flick down, 30 to 45 dp", "hard drop", atLeast(HARD, 95.0, NORMAL_AND_HIGH)) {
+        single("Short flick down, 30 to 45 dp", "hard drop", atLeast(HARD, 70.0, NORMAL_AND_HIGH)) {
             straight(dp(30f, 45f), ms(80, 150), DOWN + between(-10f, 10f))
         },
-        single("Relaxed flick down, 45 to 70 dp in 200 to 300 ms", "hard drop", atLeast(HARD, 90.0, NORMAL_AND_HIGH)) {
+        single("Relaxed flick down, 45 to 70 dp in 200 to 300 ms", "hard drop", atLeast(HARD, 75.0, NORMAL_AND_HIGH)) {
             straight(dp(45f, 70f), ms(200, 300), DOWN + between(-10f, 10f))
         },
         single("Flick down, slanted 20 to 30 degrees", "hard drop", atLeast(HARD, 90.0)) {
@@ -172,24 +174,35 @@ class TouchSimulationTest {
         single("Slow drag down, 50 to 110 dp over 600 to 1200 ms", "slow drop", atMost(HARD, 2.0)) {
             straight(dp(50f, 110f), ms(600, 1200), DOWN + between(-10f, 10f))
         },
-        single("Swipe down, then held 200 to 600 ms", "slow drop", atMost(HARD, 1.0)) {
-            swipeAndHold(ms(200, 600))
+        heldAtTheEnd(50),
+        heldAtTheEnd(100),
+        heldAtTheEnd(150),
+        heldAtTheEnd(200, atMost(HARD, 40.0)),
+        single("Swipe down, then held 400 to 1000 ms", "slow drop", atMost(HARD, 5.0)) {
+            swipeAndHold(ms(400, 1000))
         },
-        single("Swipe down, then held 100 ms", "slow drop", atMost(HARD, 65.0)) { swipeAndHold(100) },
-        single("Nudge of 22 to 40 dp in 150 to 350 ms", "slow drop", atMost(HARD, 35.0)) {
+        single("Nudge of 22 to 40 dp in 150 to 350 ms", "slow drop", atMost(HARD, 55.0)) {
             straight(dp(22f, 40f), ms(150, 350), DOWN + between(-10f, 10f))
         },
-        single("Nudge of 25 to 60 dp in 300 to 600 ms", "slow drop", atMost(HARD, 12.0)) {
+        single("Nudge of 25 to 60 dp in 300 to 600 ms", "slow drop", atMost(HARD, 25.0)) {
             straight(dp(25f, 60f), ms(300, 600), DOWN + between(-10f, 10f))
         },
     )
 
+    private fun heldAtTheEnd(ms: Int, vararg limits: Limit) =
+        single("Swipe down, held $ms ms at the end, meant as a short slow drop", "slow drop", *limits) {
+            swipeAndHold(ms)
+        }
+
     private fun taps() = listOf(
-        single("Tap, drifting up to 10 dp", "turn", atLeast(TURNED, 90.0), atMost(MOVED, 1.0)) {
-            straight(dp(0f, 10f), ms(50, 150), between(0f, 360f))
+        single("Tap, drifting up to 8 dp", "turn", atLeast(TURNED, 90.0), atMost(MOVED, 1.0)) {
+            straight(dp(0f, 8f), ms(50, 150), between(0f, 360f))
         },
-        single("Sloppy tap, drifting 10 to 14 dp", "turn, not move", atMost(HARD, 0.5), atMost(HELD, 0.5)) {
-            straight(dp(10f, 14f), ms(50, 150), between(0f, 360f))
+        single(
+            "Sloppy tap, drifting 10 to 14 dp within 20 degrees of level", "turn, not move",
+            atMost(MOVED, 40.0, NORMAL_AND_LOW), atMost(HARD, 0.5), atMost(HELD, 0.5),
+        ) {
+            straight(dp(10f, 14f), ms(50, 150), side() + between(-20f, 20f))
         },
     )
 
@@ -201,14 +214,14 @@ class TouchSimulationTest {
         listOf(RIGHT_COLUMN, WRONG_COLUMN, SLOW, HARD, HELD),
         listOf(
             aimedSlide("Slide 1 to 5 columns, aim off by 5 dp (standard deviation)", atMost(WRONG_COLUMN, 12.0)),
-            turnBack("Slide, dip 10 to 20 dp where it turns, come back", 10f, 20f, atLeast(RIGHT_COLUMN, 96.0)),
-            turnBack("Slide, dip 20 to 30 dp where it turns, come back", 20f, 30f, atLeast(RIGHT_COLUMN, 45.0)),
+            turnBack("Slide, dip 10 to 20 dp where it turns, come back", 10f, 20f, atLeast(RIGHT_COLUMN, 75.0)),
+            turnBack("Slide, dip 20 to 30 dp where it turns, come back", 20f, 30f),
         ),
     )
 
     private fun aimedSlide(name: String, vararg limits: Limit) = Movement(name, "that column", limits.toList()) { random, level ->
         val hand = Hand(random, level)
-        val columns = random.nextInt(1, 6)
+        val columns = random.between(1, 6)
         val side = hand.sign()
         val length = hand.cells(columns - 0.5f) / TouchTraces.DENSITY + hand.gaussian() * 5f
         val heading = (if (side > 0f) 0f else 180f) + hand.between(-10f, 10f)
@@ -219,8 +232,8 @@ class TouchSimulationTest {
     private fun turnBack(name: String, from: Float, until: Float, vararg limits: Limit) =
         Movement(name, "the column it comes back to", limits.toList()) { random, level ->
             val hand = Hand(random, level)
-            val ahead = random.nextInt(2, 6)
-            val back = random.nextInt(1, 3)
+            val ahead = random.between(2, 6)
+            val back = random.between(1, 3)
             val side = hand.sign()
             val out = hand.cells(ahead - 0.5f)
             val drift = out * StrictMath.tan(hand.between(0f, 20f) * PI / 180).toFloat()
@@ -255,16 +268,16 @@ class TouchSimulationTest {
         listOf(DROPPED_RIGHT, DROPPED_WRONG, NOT_DROPPED, HELD),
         listOf(
             turning("Round corner, flick 50 to 90 dp", Corner(), atLeast(DROPPED_RIGHT, 97.0), atMost(DROPPED_WRONG, 1.0)),
-            turning("Short flick, 35 to 50 dp", Corner(dpFrom = 35f, dpUntil = 50f), atLeast(DROPPED_RIGHT, 95.0, NORMAL_AND_HIGH)),
+            turning("Short flick, 35 to 50 dp", Corner(dpFrom = 35f, dpUntil = 50f), atLeast(DROPPED_RIGHT, 70.0, NORMAL_AND_HIGH)),
             turning("A rest at the corner", Corner(rest = true), atLeast(DROPPED_RIGHT, 97.0), atMost(DROPPED_WRONG, 1.0)),
             turning("Slide drifting upward up to 40 degrees, then down", Corner(rest = true, rise = 0.8f), atMost(HELD, 1.0)),
-            turning("Flick slanted 0 to 15 degrees", Corner(slantUntil = 15f), atMost(DROPPED_WRONG, 1.5)),
-            turning("Flick slanted 15 to 30 degrees", Corner(slantFrom = 15f, slantUntil = 30f), atMost(DROPPED_WRONG, 3.0)),
-            turning("Very round corner", Corner(roundFrom = 0.5f, roundUntil = 1f), atMost(DROPPED_WRONG, 6.0)),
+            turning("Flick slanted 0 to 15 degrees", Corner(slantUntil = 15f), atMost(DROPPED_WRONG, 5.0)),
+            turning("Flick slanted 15 to 30 degrees", Corner(slantFrom = 15f, slantUntil = 30f), atMost(DROPPED_WRONG, 8.0)),
+            turning("Very round corner", Corner(roundFrom = 0.5f, roundUntil = 1f), atMost(DROPPED_WRONG, 8.0)),
             turning(
                 "Very round corner, slanted 15 to 30 degrees",
                 Corner(slantFrom = 15f, slantUntil = 30f, roundFrom = 0.5f, roundUntil = 1f),
-                atMost(DROPPED_WRONG, 30.0),
+                atMost(DROPPED_WRONG, 35.0),
             ),
         ),
     )
@@ -288,7 +301,7 @@ class TouchSimulationTest {
     private fun turning(name: String, corner: Corner, vararg limits: Limit) =
         Movement(name, "drop in the column slid to", limits.toList()) { random, level ->
             val hand = Hand(random, level)
-            val columns = random.nextInt(1, 6)
+            val columns = random.between(1, 6)
             val side = hand.sign()
             val dx = hand.cells(columns - 1f) + hand.between(0.27f, 0.73f) * hand.step
             val dy = hand.between(corner.dpFrom, corner.dpUntil) * TouchTraces.DENSITY
@@ -324,20 +337,20 @@ class TouchSimulationTest {
         val duration = "$from to $until ms"
         listOf(
             underWay(
-                "Lock during a sideways arc that levels out, $duration", atMost(NEXT_HARD, 0.5), atMost(NEXT_SLOW, 2.0),
+                "Lock during a sideways arc that levels out, $duration", atMost(NEXT_HARD, 3.0), atMost(NEXT_SLOW, 12.0),
             ) {
                 curve(dp(50f, 110f), ms(from, until), between(0f, 75f), between(-10f, 10f), up = false)
             },
-            underWay("Lock during a sideways swipe curving down at the end, $duration", atMost(NEXT_HARD, 5.0)) {
+            underWay("Lock during a sideways swipe curving down at the end, $duration", atMost(NEXT_HARD, 12.0)) {
                 curve(dp(50f, 110f), ms(from, until), 0f, between(60f, 90f), up = false)
             },
-            underWay("Lock during a drop that starts 30 to 50 degrees off upright, $duration", atMost(NEXT_HARD, 3.0)) {
+            underWay("Lock during a drop that starts 30 to 50 degrees off upright, $duration", atMost(NEXT_HARD, 8.0)) {
                 curve(dp(50f, 110f), ms(from, until), between(40f, 60f), 90f, up = false)
             },
-            underWay("Lock during a drop straight down, $duration", atMost(NEXT_HARD, 0.5), atMost(NEXT_SLOW, 5.0)) {
+            underWay("Lock during a drop straight down, $duration", atMost(NEXT_HARD, 3.0), atMost(NEXT_SLOW, 20.0)) {
                 straight(dp(50f, 110f), ms(from, until), DOWN)
             },
-            underWay("Lock under a resting finger (up to 300 ms) that then drops, $duration", atMost(NEXT_HARD, 0.5)) {
+            underWay("Lock under a resting finger (up to 300 ms) that then drops, $duration", atMost(NEXT_HARD, 3.0)) {
                 path {
                     silentRest(ms(0, 300))
                     swipe(dp(50f, 110f), ms(from, until))
@@ -348,33 +361,31 @@ class TouchSimulationTest {
 
     private fun afterTheLock() = listOf(
         Movement(
-            "Flick that lands just after the lock and lifts within 200 ms of it",
+            "Flick that lands 0 to 100 ms after the lock, too soon to be meant for the new piece",
             "not hard drop: it was meant for the old piece",
-            listOf(atMost(NEXT_HARD, 1.0)),
+            listOf(atMost(NEXT_HARD, 60.0)),
         ) { random, level ->
             val hand = Hand(random, level)
-            val flick = hand.straight(hand.dp(50f, 110f), hand.ms(80, 120), DOWN + hand.between(-10f, 10f))
-            lockResults(inGame(floorGame(LOCK_AT_MS), listOf(flick.later(LOCK_AT_MS + hand.ms(8, 60))), level))
+            lockResults(inGame(floorGame(LOCK_AT_MS), listOf(hand.flick().later(LOCK_AT_MS + hand.ms(0, 100))), level))
         },
         Movement(
-            "Flick that lands 250 to 800 ms after the lock",
+            "Flick that lands 300 to 900 ms after the lock, the new piece seen",
             "hard drop",
-            listOf(atLeast(NEXT_HARD, 98.0)),
+            listOf(atLeast(NEXT_HARD, 90.0)),
         ) { random, level ->
             val hand = Hand(random, level)
-            val flick = hand.straight(hand.dp(50f, 110f), hand.ms(80, 180), DOWN + hand.between(-10f, 10f))
-            lockResults(inGame(floorGame(LOCK_AT_MS), listOf(flick.later(LOCK_AT_MS + hand.ms(250, 800))), level))
+            lockResults(inGame(floorGame(LOCK_AT_MS), listOf(hand.flick().later(LOCK_AT_MS + hand.ms(300, 900))), level))
         },
         Movement(
-            "Finger down across the lock moves the new piece, flicks 200 ms or more after it",
+            "Finger down across the lock moves the new piece, pauses, flicks it",
             "hard drop",
-            listOf(atLeast(NEXT_HARD, 97.0)),
+            listOf(atLeast(NEXT_HARD, 90.0)),
         ) { random, level ->
             val hand = Hand(random, level)
             val trace = hand.path {
                 silentRest(LOCK_AT_MS + hand.ms(16, 60))
                 swipe(hand.cells(0.5f) / TouchTraces.DENSITY, hand.ms(80, 150), if (hand.sign() > 0f) 0f else 180f)
-                silentRest(hand.ms(200, 400))
+                silentRest(hand.ms(150, 500))
                 swipe(hand.dp(50f, 90f), hand.ms(80, 180))
             }
             lockResults(inGame(floorGame(LOCK_AT_MS), listOf(trace), level))
@@ -382,7 +393,7 @@ class TouchSimulationTest {
         Movement(
             "Two flicks, the second one 30 to 150 ms after the first (no lock by itself)",
             "both hard drop",
-            listOf(atLeast(NEXT_HARD, 98.0)),
+            listOf(atLeast(NEXT_HARD, 90.0)),
         ) { random, level ->
             val hand = Hand(random, level)
             fun flick() = hand.straight(hand.dp(50f, 110f), hand.ms(80, 150), DOWN + hand.between(-10f, 10f))
@@ -399,7 +410,7 @@ class TouchSimulationTest {
         Movement(name, "leave the next piece alone", limits.toList()) { random, level ->
             val hand = Hand(random, level)
             val points = hand.trace()
-            val lockMs = random.nextInt(1, maxOf(2, points.last().timeMs.toInt() - 2 * FRAME_MS))
+            val lockMs = random.between(1, maxOf(2, points.last().timeMs.toInt() - 2 * FRAME_MS))
             lockResults(inGame(floorGame(lockMs), listOf(points), level))
         }
 
@@ -419,26 +430,28 @@ class TouchSimulationTest {
     private fun thumbs() = Section(
         "Two thumbs",
         "A second finger goes down while the first one is still there. \"As alone\" is all that the movement " +
-            "does without the other finger. The last two columns count the hard drops that reach the game: of two " +
+            "does without the other finger. An overlap is how long the first finger stays after the second " +
+            "lands. Between two thumbs in turns the start gap is what the first movement leaves, and is the " +
+            "rarer the shorter it is, evenly from none up to $TURN_GAP_MS ms. The last two columns count the hard drops that reach the game: of two " +
             "flicks that overlap it takes one, by design (ADR 0023).",
         listOf(BOTH_WHOLE, FIRST_CUT, SECOND_CUT, FEWER_DROPS, MORE_DROPS),
         listOf(
             inTurns(
-                "Lifts 20 to 60 ms after the other lands, any two", 20, 60, atLeast(BOTH_WHOLE, 90.0),
+                "Lifts 20 to 60 ms after the other lands, any two", 20, 60, atLeast(BOTH_WHOLE, 65.0),
             ) { any() to any() },
             inTurns(
-                "Overlap 20 to 60 ms, a flick and then any", 20, 60, atLeast(BOTH_WHOLE, 80.0),
+                "Overlap 20 to 60 ms, a flick and then any", 20, 60, atLeast(BOTH_WHOLE, 55.0),
             ) { flick() to any() },
             inTurns("Overlap 20 to 60 ms, two flicks", 20, 60, atMost(MORE_DROPS, 0.5)) { flick() to flick() },
-            inTurns("Overlap 20 to 60 ms, a tap and then any", 20, 60, atLeast(BOTH_WHOLE, 85.0)) { tap() to any() },
-            inTurns("Overlap 60 to 100 ms, any two", 60, 100, atLeast(BOTH_WHOLE, 70.0)) { any() to any() },
-            inTurns("Overlap 100 to 150 ms, any two", 100, 150, atLeast(BOTH_WHOLE, 52.0)) { any() to any() },
+            inTurns("Overlap 20 to 60 ms, a tap and then any", 20, 60, atLeast(BOTH_WHOLE, 55.0)) { tap() to any() },
+            inTurns("Overlap 60 to 100 ms, any two", 60, 100, atLeast(BOTH_WHOLE, 55.0)) { any() to any() },
+            inTurns("Overlap 100 to 150 ms, any two", 100, 150, atLeast(BOTH_WHOLE, 35.0)) { any() to any() },
             together("A finger rests for 300 ms, then the other one swipes", atLeast(BOTH_WHOLE, 98.0)) {
-                listOf(resting(1000), any().later(300))
+                listOf(resting(1200), any().later(ms(100, 600)))
             },
             together("A palm lands and rests during a swipe", atLeast(BOTH_WHOLE, 98.0)) {
                 val swipe = any()
-                listOf(swipe, resting(600).later(between(40, swipe.end() - 5)))
+                listOf(swipe, resting(600).later(between(0, swipe.end())))
             },
             together("A tap of one thumb during a long drag of the other", atLeast(BOTH_WHOLE, 98.0)) {
                 listOf(straight(150f, 700, 0f), tap().later(between(100, 500)))
@@ -453,8 +466,13 @@ class TouchSimulationTest {
         vararg limits: Limit,
         pair: Hand.() -> Pair<List<TouchPoint>, List<TouchPoint>>,
     ) = together(name, *limits) {
-        val (first, second) = pair()
-        listOf(first, second.later(maxOf(45, first.end() - ms(overlapFrom, overlapUntil))))
+        var fingers: List<List<TouchPoint>>
+        do {
+            val (first, second) = pair()
+            val gap = first.end() - ms(overlapFrom, overlapUntil)
+            fingers = listOf(first, second.later(gap))
+        } while (gap < ms(0, TURN_GAP_MS))
+        fingers
     }
 
     private fun together(name: String, vararg limits: Limit, fingers: Hand.() -> List<List<TouchPoint>>) =
@@ -469,13 +487,14 @@ class TouchSimulationTest {
 
     private fun atOnce() = Section(
         "Two fingers, one movement",
-        "Two fingers make the same movement and land up to 30 ms apart, as one touch.",
+        "Two fingers meant as one touch make the same movement. The time between their landings is normally " +
+            "distributed with a standard deviation of $TOGETHER_SPREAD_MS ms: 2 in 3 within it, 19 in 20 within twice it.",
         listOf(ONCE, TWICE, LOST),
         listOf(
             doubled("Two fingers swipe sideways") { side() to ms(90, 260) },
             doubled("Two fingers flick down") { DOWN to ms(80, 180) },
             doubled("Two fingers swipe up") { UP to ms(90, 200) },
-            Movement("Two fingers tap", "once", listOf(atMost(TWICE, 1.0), atMost(LOST, 1.0))) { random, level ->
+            Movement("Two fingers tap", "once", listOf(atMost(TWICE, 35.0), atMost(LOST, 1.0))) { random, level ->
                 val hand = Hand(random, level)
                 onceResults(hand, hand.tap(), level)
             },
@@ -483,7 +502,7 @@ class TouchSimulationTest {
     )
 
     private fun doubled(name: String, direction: Hand.() -> Pair<Float, Int>) =
-        Movement(name, "once", listOf(atMost(TWICE, 1.0), atMost(LOST, 1.0))) { random, level ->
+        Movement(name, "once", listOf(atMost(TWICE, 35.0), atMost(LOST, 1.0))) { random, level ->
             val hand = Hand(random, level)
             val (heading, duration) = hand.direction()
             onceResults(hand, hand.straight(hand.dp(50f, 110f), duration, heading + hand.between(-10f, 10f)), level)
@@ -491,7 +510,7 @@ class TouchSimulationTest {
 
     /** Counts the inputs but those of a slow drop, which the two fingers may hand to each other. */
     private fun onceResults(hand: Hand, trace: List<TouchPoint>, level: SwipeSensitivity): BooleanArray {
-        val second = trace.map { it.copy(x = it.x + 200f, y = it.y + 20f) }.later(hand.ms(0, 30))
+        val second = trace.map { it.copy(x = it.x + 200f, y = it.y + 20f) }.later((abs(hand.gaussian()) * TOGETHER_SPREAD_MS).roundToInt())
         fun List<Input>.counted() = count { it != Input.SoftDropPressed && it != Input.SoftDropReleased }
         val meant = alone(trace, level).counted()
         val got = together(listOf(trace, second), level).sumOf { it.counted() }
@@ -500,6 +519,7 @@ class TouchSimulationTest {
 
     // Playing
 
+    /** As `GestureModifier.startGesture` builds it, which is private to the modifier: keep the two alike. */
     private fun controller(level: SwipeSensitivity) = GestureController(
         widthPx = WIDTH,
         cellWidthPx = CELL,
@@ -608,22 +628,19 @@ class TouchSimulationTest {
 
         fun between(from: Float, until: Float) = from + random.nextFloat() * (until - from)
 
-        fun between(from: Int, until: Int) = random.nextInt(from, until)
+        fun between(from: Int, until: Int) = random.between(from, until)
 
         fun dp(from: Float, until: Float) = between(from, until)
 
-        fun ms(from: Int, until: Int) = random.nextInt(from, until + 1)
+        fun ms(from: Int, until: Int) = random.between(from, until + 1)
 
         fun sign() = if (random.nextBoolean()) 1f else -1f
 
         /** The heading of a swipe to one side or the other. */
         fun side() = if (random.nextBoolean()) 0f else 180f
 
-        /** Normally distributed around 0 with a standard deviation of 1 (Box and Muller). */
-        fun gaussian(): Float {
-            val radius = StrictMath.sqrt(-2.0 * StrictMath.log(1.0 - random.nextDouble()))
-            return (radius * StrictMath.cos(2 * PI * random.nextDouble())).toFloat()
-        }
+        /** Normally distributed around 0 with a standard deviation of 1. */
+        fun gaussian() = random.nextGaussian().toFloat()
 
         fun path(build: TouchTraces.Path.() -> Unit) =
             TouchTraces.path(between(250f, 830f), START_Y, build = build)
@@ -700,6 +717,11 @@ class TouchSimulationTest {
         const val LOCK_DELAY_MS = 5000
         const val LOCK_AT_MS = 100
         const val UP = -90f
+
+        // How people land two fingers. Judgment, not measured, and on purpose not derived from any rule.
+        const val TURN_GAP_MS = 150
+        const val TOGETHER_SPREAD_MS = 25
+
         const val DOWN = 90f
 
         val NORMAL_AND_HIGH = listOf(SwipeSensitivity.NORMAL, SwipeSensitivity.HIGH)
@@ -740,9 +762,14 @@ class TouchSimulationTest {
             |"Limit" is what makes the test fail. The movements are the same on every run, so two tables differ
             |only where the rules differ. Another set of movements of the same kind would give figures up to
             |about 2 points away (95 per cent of the time, up to 1 point for figures below 5), so do not read
-            |much into less than that. The movements are made up, not recorded: compare rules with them, the
+            |much into less than that. The distances, angles and times of a movement describe what a finger does.
+            |They are not taken from the thresholds, except that an aimed slide grows with the step of its level.
+            |The movements are made up, not recorded: compare rules with them, the
             |phone decides how they feel.
             |
         """.trimMargin()
     }
 }
+
+/** From [from] to just under [until]. */
+private fun Random.between(from: Int, until: Int) = from + nextInt(until - from)

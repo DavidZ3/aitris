@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.aitris.input.SwipeSensitivity
 import java.io.IOException
@@ -17,6 +18,7 @@ private val SOUND_KEY = booleanPreferencesKey("sound")
 private val MUSIC_KEY = booleanPreferencesKey("music")
 private val GHOST_KEY = booleanPreferencesKey("ghost")
 private val SWIPE_SENSITIVITY_KEY = stringPreferencesKey("swipe_sensitivity")
+private val START_LEVEL_KEY = intPreferencesKey("start_level")
 
 /** Reads and writes [GameSettings] in a Preferences DataStore. */
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -50,6 +52,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setSwipeSensitivity(value: SwipeSensitivity) {
         dataStore.edit { it[SWIPE_SENSITIVITY_KEY] = value.name }
     }
+
+    suspend fun setStartLevel(value: Int) {
+        dataStore.edit { it[START_LEVEL_KEY] = value }
+    }
 }
 
 /**
@@ -65,12 +71,17 @@ internal fun Preferences.toGameSettings(): GameSettings {
         music = booleanOr(MUSIC_KEY, defaults.music),
         ghost = booleanOr(GHOST_KEY, defaults.ghost),
         swipeSensitivity = swipeSensitivityOr(defaults.swipeSensitivity),
+        startLevel = startLevelOr(defaults.startLevel),
     )
 }
 
 /** The value stored under [key] if it is a Boolean, otherwise [default]. */
 private fun Preferences.booleanOr(key: Preferences.Key<Boolean>, default: Boolean): Boolean =
     asMap()[key] as? Boolean ?: default
+
+/** The stored start level if it is an Int in [START_LEVELS], otherwise [default]. */
+private fun Preferences.startLevelOr(default: Int): Int =
+    (asMap()[START_LEVEL_KEY] as? Int)?.takeIf { it in START_LEVELS } ?: default
 
 /** The stored sensitivity if it is the name of one, otherwise [default]. */
 private fun Preferences.swipeSensitivityOr(default: SwipeSensitivity): SwipeSensitivity {

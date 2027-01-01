@@ -42,6 +42,8 @@ class MenuScreenTest {
                         onSettings = {},
                         hasSavedGame = true,
                         onContinue = {},
+                        startLevel = 1,
+                        onStartLevel = {},
                     )
                 }
             }
@@ -96,7 +98,7 @@ class MenuScreenTest {
 
         assertFits(
             listOf(
-                "Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen", "Back",
+                "Choose a mode", "Marathon", "Zen", "Sprint 40", "Cheese 100", "Back",
             ),
         )
     }

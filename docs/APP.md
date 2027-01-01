@@ -133,9 +133,9 @@ even before the next frame.
 
 `configFactory` gets `null` for the first game and, in `restart()`, the config of the game being
 replaced. With `initialGame` it is not called until `restart()`. The game routes pass
-`newGameConfig(mode, previous)`: the mode of the game being replaced, or `mode` for the first one, and
-a new seed. So "Restart" and "Play again" keep
-the mode, also after "Continue".
+`newGameConfig(mode, previous, startLevel)`: the mode and start level of the game being replaced, or
+`mode` and the chosen level for the first one (section 11), and a new seed. So "Restart" and "Play
+again" keep the mode and the start level, also after "Continue".
 
 `pause()` calls `records.onPaused(game.save())` only when the game was PLAYING, so ON_PAUSE followed
 by ON_STOP saves once. `restart()` always calls `records.onAbandoned()`, before the new game starts.
@@ -631,6 +631,7 @@ Always call it on the application context (`context.applicationContext.dataStore
 | `music` | Boolean | true | SettingsRepository |
 | `ghost` | Boolean | true | SettingsRepository |
 | `swipe_sensitivity` | String (name of a `SwipeSensitivity`, section 8) | `NORMAL` | SettingsRepository |
+| `start_level` | Int, 1 to 20 (`START_LEVELS`); anything else reads as 1 | 1 | SettingsRepository |
 | `high_scores` | String (JSON list of `HighScore`) | `[]` | HighScoreRepository |
 | `saved_game` | String (JSON, or absent) | absent | SavedGameRepository |
 | `sprint_times` | String (JSON list of `SprintResult`) | `[]` | BestTimesRepository |
@@ -736,7 +737,8 @@ to be none, it starts a new game. "Quit to menu" keeps the saved game.
 "Settings". "Statistics" opens `STATS`, and "Back" returns to the menu.
 
 **Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
-window: "Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen" and "Back" (testTag `"modePicker"`), on the opaque background
+window: "Choose a mode", a framed group (testTag `"levelGroup"`) of the start level, "Marathon" and "Zen", then "Sprint 40",
+"Cheese 100" and "Back" (testTag `"modePicker"`), on the opaque background
 color, so that nothing of the menu shows. Its buttons lie where
 "Play" was, so a press that goes down before the double tap timeout has passed never clicks, also when
 it ends later. Opening and closing it
@@ -747,6 +749,15 @@ state, not saveable, so the picker is closed after a game or the death of the pr
 transition into a game returns to the menu, and a menu that comes back before that transition has
 ended closes the picker. `GAME_CONTINUE` passes Marathon to
 `newGameConfig`, which only matters when nothing could be continued.
+
+**Start level.** The top of the group is "Level" with the number, between a minus and a plus button (56 dp,
+described "Lower level" and "Raise level"; the number reads "Starting level N, for Marathon and Zen"). Each
+tap changes it by one, and the buttons are disabled at 1 and 20. It starts nothing, and an early press
+does not count, as for every button of the picker. The host keeps the level in saveable state, filled from
+`start_level`, and stores each change at once, so a game chosen before the write has ended still starts
+with the level shown. `newGameConfig(mode, previous, startLevel)` gives it to a Marathon or Zen game;
+Sprint and Cheese always start at level 1. A game that replaces another ("Restart", "Play again") keeps that game's
+start level, and a continued game keeps its own.
 
 **Death of the process.** Android restores the back stack of a killed app, so a game destination can
 come back without its game. It must not start another one by itself: the player did not ask for it,

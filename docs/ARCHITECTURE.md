@@ -337,8 +337,8 @@ backup (#227).
   (`ScriptedInputs.kt`) twice.
 - The app supplies the nondeterminism: `GameViewModel`'s default `configFactory` uses
   `GameConfig(seed = System.nanoTime())`, frame times come from the display, and gestures from
-  the user. The nav host passes `newGameConfig` in its place, which keeps the mode of the
-  game it replaces. Recording `(seed, dtMs, inputs)` would be enough for replays (dropped: #51).
+  the user. The nav host passes `newGameConfig` in its place, which keeps the mode and
+  start level of the game it replaces. Recording `(seed, dtMs, inputs)` would be enough for replays (dropped: #51).
 - Save and restore keep determinism across process death: `rngState` and `bagRemaining` are saved,
   and the restore contract says a restored game ticks identically to the original.
 
@@ -474,7 +474,7 @@ something speaks against them.
 
 | To add | Touch | The compiler reminds you of |
 |---|---|---|
-| A mode | `GameMode`, its rules in `Game.kt`, ENGINE.md section 17; `StoredGameRecords`, `GameOverText`, `ModePicker`; if they differ from Marathon: `newGameConfig`, `TopBar`, `LifetimeStats.plus`, `onAbandoned` | Only `StoredGameRecords` and `GameOverText` (a `when` without `else`). The picker, the HUD, the level lock and the statistics compile without it (ADR 0017) |
+| A mode | `GameMode`, its rules in `Game.kt`, ENGINE.md section 17; `StoredGameRecords`, `GameOverText`, `ModePicker`; if they differ from Marathon: `newGameConfig`, `TopBar`, `LifetimeStats.plus`, `onAbandoned` | Only `StoredGameRecords`, `GameOverText` and `newGameConfig` (a `when` without `else`). The picker, the HUD, the level lock and the statistics compile without it (ADR 0017) |
 | A stored result | A store interface, a repository over `JsonPreference`, `AppGraph`, `StoredGameRecords`, one test that pins the JSON | The constructor of `StoredGameRecords` |
 | A setting | `GameSettings`, `SettingsRepository`, `SettingsScreen`, and its user: `DeviceFeedback.apply` or `GameScreen` | Nothing. `SettingsWiringTest` is where the wiring is checked |
 | A sound or haptic | `soundFor` or `hapticFor`, the rank in `EffectPicker`, `soundLengthMs` | `EffectPicker.pick` for a new event |

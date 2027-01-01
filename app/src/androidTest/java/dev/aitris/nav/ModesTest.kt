@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -23,10 +24,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -43,6 +46,7 @@ import dev.aitris.awaitSystemBars
 import dev.aitris.chooseMode
 import dev.aitris.data.AppGraph
 import dev.aitris.data.SavedGameRepository
+import dev.aitris.data.SettingsRepository
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
@@ -52,6 +56,7 @@ import dev.aitris.engine.Input
 import dev.aitris.engine.SavedGame
 import dev.aitris.game.GameViewModel
 import dev.aitris.isPlayfieldShown
+import dev.aitris.ui.menu.LEVEL_GROUP_TAG
 import dev.aitris.ui.menu.MODE_PICKER_TAG
 import dev.aitris.ui.theme.DuskPalette
 import java.io.File
@@ -86,11 +91,20 @@ private const val HELD_MS = 1_000L
 /** Longer than the double tap timeout. */
 private const val AFTER_DOUBLE_TAP_MS = 500L
 
+/** Longer than the result of a game keeps its buttons closed. */
+private const val RESULT_CLOSED_MS = 1_000L
+
 /** Well inside the screen transition. */
 private const val IN_TRANSITION_MS = 100L
 
 /** One step of an 8 bit color channel, and a little for rounding. */
 private const val COLOR_TOLERANCE = 1.5f / 255f
+
+/** The corner radius of the level's frame. */
+private val GROUP_CORNER = 28.dp
+
+/** The border of the frame, and a little for its smoothed edge. */
+private val GROUP_BORDER = 2.dp
 
 /** The title and four buttons cover far more than this, also without what the picker draws over them. */
 private const val MIN_CHECKED_PIXELS = 100_000
@@ -132,8 +146,12 @@ class ModesTest {
             emitAll(delegate.data)
         }
 
+        /** Holds writes back while it is not completed. */
+        var writeGate = CompletableDeferred(Unit)
+
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
             writes++
+            writeGate.await()
             return delegate.updateData(transform)
         }
     }
@@ -191,6 +209,7 @@ class ModesTest {
     @After
     fun closeStore() {
         store.readGate.complete(Unit)
+        store.writeGate.complete(Unit)
         runBlocking { withTimeout(TIMEOUT_MS) { job.cancelAndJoin() } }
         file.delete()
     }
@@ -317,7 +336,8 @@ class ModesTest {
     }
 
     /**
-     * Wherever the menu has its title and buttons, the picker shows its own content or plain background.
+     * Wherever the menu has its title and buttons, the picker shows its own content, the plain fill of
+     * the level's frame or, outside the frame, plain background.
      */
     @Test
     fun nothingOfTheMenuShowsThroughThePicker() {
@@ -328,18 +348,25 @@ class ModesTest {
         val menu = boundsOf("AiTris", "Continue", "Play", "High scores", "Settings")
         openPicker()
         passTime()
-        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Cheese 100", "Zen", "Back")
+        val own = boundsOf("Choose a mode", "Marathon", "Zen", "Sprint 40", "Cheese 100", "Back") + levelControls()
+        val group = composeRule.onNodeWithTag(LEVEL_GROUP_TAG).fetchSemanticsNode().boundsInRoot
+        val corner = with(composeRule.density) { GROUP_CORNER.toPx() }
+        val border = with(composeRule.density) { GROUP_BORDER.toPx() }
 
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
 
-        val background = DuskPalette.background
         var checked = 0
         var showing = 0
         for (area in menu) {
             for (x in area.left.toInt() until area.right.toInt()) {
                 for (y in area.top.toInt() until area.bottom.toInt()) {
-                    if (own.any { it.contains(Offset(x.toFloat(), y.toFloat())) }) continue
+                    val at = Offset(x.toFloat(), y.toFloat())
+                    // The border and the rounded corners of the frame are neither fill nor background.
+                    val inGroup = group.contains(at)
+                    val onEdge = inGroup && (!group.deflate(border).contains(at) || group.isCorner(at, corner))
+                    if (onEdge || own.any { it.contains(at) }) continue
                     checked++
+                    val background = if (inGroup) DuskPalette.wellBackground else DuskPalette.background
                     val pixel = pixels[x, y]
                     val difference = maxOf(
                         abs(pixel.red - background.red),
@@ -544,6 +571,166 @@ class ModesTest {
         assertStillPlaying(Routes.GAME)
     }
 
+    @Test
+    fun marathonAndZenStartAtTheChosenLevel() {
+        launchApp()
+        openPicker()
+        raiseLevel(times = 4, from = 1)
+        passTime()
+        composeRule.onNodeWithText("Marathon").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+        assertEquals(5, snapshot(Routes.GAME).level)
+        pause()
+        quitToMenu()
+
+        play("Zen")
+
+        assertEquals(5, snapshot(Routes.GAME).level)
+    }
+
+    @Test
+    fun aSprintStartsAtLevelOne() {
+        createStore()
+        seedLevel(12)
+        showApp()
+        openPicker()
+        awaitLevel(12)
+
+        composeRule.onNodeWithText("Sprint 40").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+
+        assertEquals(1, snapshot(Routes.GAME).level)
+    }
+
+    @Test
+    fun theChosenLevelIsStoredAndShownByTheNextStart() {
+        createStore()
+        seedLevel(19)
+        showApp()
+        openPicker()
+        awaitLevel(19)
+
+        raiseLevel(times = 1, from = 19)
+
+        await("the stored level") { storedLevel() == 20 }
+        // A new start of the app: nothing is left but what is stored.
+        recreate(processDies = true, forgetState = true)
+        awaitRoute(Routes.MENU)
+        openPicker()
+        awaitLevel(20)
+    }
+
+    /** A mode tapped while the host still waits for the level starts with the stored one. */
+    @Test
+    fun aModeTappedBeforeTheLevelIsLoadedStartsAtTheStoredOne() {
+        createStore()
+        seedLevel(12)
+        // Holds back the reads that begin now, the host's among them, and no later one.
+        val hostRead = CompletableDeferred<Unit>()
+        store.readGate = hostRead
+        showApp()
+        openPicker()
+        store.readGate = CompletableDeferred(Unit)
+
+        composeRule.onNodeWithText("Zen").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+
+        assertEquals(12, snapshot(Routes.GAME).level)
+        hostRead.complete(Unit)
+    }
+
+    /** The game does not wait for the write: it starts with the level the picker shows. */
+    @Test
+    fun aGameChosenBeforeTheLevelIsWrittenStartsAtIt() {
+        launchApp()
+        openPicker()
+        awaitLevel(1)
+        store.writeGate = CompletableDeferred()
+        raiseLevel(times = 2, from = 1)
+
+        composeRule.onNodeWithText("Marathon").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+
+        assertEquals(3, snapshot(Routes.GAME).level)
+        assertNull(storedLevel())
+        store.writeGate.complete(Unit)
+    }
+
+    /** "Continue" keeps the level of the saved game, and so does "Restart" after it. */
+    @Test
+    fun aContinuedGameKeepsItsLevelAlsoAfterRestart() {
+        createStore()
+        seedLevel(3)
+        val game = Game(GameConfig(seed = 42, startLevel = 14))
+        game.start()
+        runBlocking { withTimeout(TIMEOUT_MS) { SavedGameRepository(store).save(game.save()) } }
+        showApp()
+
+        continueFromMenu()
+
+        assertEquals(14, snapshot(Routes.GAME_CONTINUE).level)
+        composeRule.onNodeWithText("Restart").performClick()
+        await("the new game") { snapshot(Routes.GAME_CONTINUE).status == GameStatus.PLAYING }
+        assertEquals(14, snapshot(Routes.GAME_CONTINUE).level)
+    }
+
+    @Test
+    fun playAgainKeepsTheLevel() {
+        createStore()
+        seedLevel(8)
+        showApp()
+        openPicker()
+        awaitLevel(8)
+        composeRule.onNodeWithText("Marathon").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+        dropMany(Routes.GAME)
+        await("game over") { count("Play again") == 1 }
+        // The buttons of the result take no touches at first.
+        composeRule.mainClock.advanceTimeBy(RESULT_CLOSED_MS)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Play again").performClick()
+
+        await("the new game") { snapshot(Routes.GAME).status == GameStatus.PLAYING }
+        assertEquals(8, snapshot(Routes.GAME).level)
+    }
+
+    private fun seedLevel(level: Int) {
+        runBlocking { withTimeout(TIMEOUT_MS) { SettingsRepository(store).setStartLevel(level) } }
+    }
+
+    private fun storedLevel(): Int? =
+        runBlocking { withTimeout(TIMEOUT_MS) { store.data.first()[intPreferencesKey("start_level")] } }
+
+    private fun awaitLevel(level: Int) {
+        await("level $level") {
+            composeRule.onAllNodesWithContentDescription("Starting level $level, for Marathon and Zen")
+                .fetchSemanticsNodes().size == 1
+        }
+    }
+
+    private fun raiseLevel(times: Int, from: Int) {
+        awaitLevel(from)
+        for (level in from + 1..from + times) {
+            composeRule.onNodeWithContentDescription("Raise level").performClick()
+            awaitLevel(level)
+        }
+    }
+
+    /** Whether [at] lies in one of the squares of side [corner] at the corners of this. */
+    private fun Rect.isCorner(at: Offset, corner: Float): Boolean =
+        (at.x < left + corner || at.x > right - corner) && (at.y < top + corner || at.y > bottom - corner)
+
+    /** The minus, the number and the plus. */
+    private fun levelControls(): List<Rect> =
+        listOf("Lower level", "Starting level 1, for Marathon and Zen", "Raise level")
+            .map { composeRule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot }
+
     private fun boundsOf(vararg texts: String): List<Rect> =
         texts.map { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
 
@@ -620,12 +807,13 @@ class ModesTest {
 
     /**
      * Saves the screen's state, takes the screen down and builds it again, as a recreated activity
-     * does. When [processDies], the ViewModels are lost too.
+     * does. When [processDies], the ViewModels are lost too; when [forgetState], the saved state, as
+     * when the app is started anew.
      */
-    private fun recreate(processDies: Boolean) {
+    private fun recreate(processDies: Boolean, forgetState: Boolean = false) {
         composeRule.runOnUiThread {
             val values = savedState.performSave()
-            savedState = SaveableStateRegistry(values) { true }
+            savedState = SaveableStateRegistry(values.takeUnless { forgetState }) { true }
             if (processDies) models = Models()
             shown = false
         }

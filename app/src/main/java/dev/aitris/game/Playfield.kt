@@ -98,8 +98,8 @@ internal fun visibleCells(
     val draws = mutableListOf<CellDraw>()
     for (y in 0 until Board.VISIBLE_HEIGHT) {
         for (x in 0 until Board.WIDTH) {
-            val type = well.board[x, y] ?: continue
-            draws += CellDraw(cellOrigin(x, y, cell), palette.pieces.getValue(type))
+            val block = well.board[x, y] ?: continue
+            draws += CellDraw(cellOrigin(x, y, cell), palette.colorOf(block))
         }
     }
     draws += ghostCells(well, showGhost, cell, palette)

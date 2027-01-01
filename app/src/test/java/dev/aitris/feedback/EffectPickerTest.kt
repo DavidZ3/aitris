@@ -57,6 +57,13 @@ class EffectPickerTest {
         assertEquals(emptyList(), heard(spawned))
     }
 
+    /** Rows of junk come in between a lock and the next piece, and make no sound of their own. */
+    @Test
+    fun junkIsSilentAndDoesNotHideTheSoundOfItsLock() {
+        assertEquals(listOf<GameEvent>(locked), heard(locked, GameEvent.JunkAdded(5), spawned))
+        assertEquals(listOf<GameEvent>(quad), heard(locked, quad, GameEvent.JunkAdded(1), spawned))
+    }
+
     @Test
     fun aHoldIsHeard() {
         val held = GameEvent.Held(PieceType.I)

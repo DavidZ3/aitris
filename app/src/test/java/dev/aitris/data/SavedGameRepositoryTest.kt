@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.aitris.engine.ActivePiece
+import dev.aitris.engine.Block
 import dev.aitris.engine.Board
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
@@ -16,6 +17,7 @@ import dev.aitris.engine.GameOverReason
 import dev.aitris.engine.GameStats
 import dev.aitris.engine.GameStatus
 import dev.aitris.engine.Input
+import dev.aitris.engine.JunkState
 import dev.aitris.engine.PieceType
 import dev.aitris.engine.Rotation
 import dev.aitris.engine.SavedGame
@@ -729,6 +731,80 @@ class SavedGameRepositoryTest {
         assertNull(decodeSavedGame(stored))
         assertFalse(repository.hasSavedGame.first())
         assertNull(repository.load())
+    }
+
+    /**
+     * A PAUSED Cheese game with a goal that is not the default, after one cleared junk row: seed 42 has its top
+     * hole in column 5, where the upright I falls in.
+     */
+    private fun cheeseGame(): Game {
+        val game = Game(GameConfig(seed = 42, mode = GameMode.CHEESE, cheeseGoal = 20))
+        game.start()
+        game.tick(300, listOf(Input.RotateCw, Input.HardDrop))
+        game.pause()
+        return game
+    }
+
+    @Test
+    fun cheeseGameRestoredFromDecodedJsonGetsTheSameJunkAsTheOriginal() {
+        val original = cheeseGame()
+        val saved = original.save()
+        val decoded = assertNotNull(decodeSavedGame(encode(saved)))
+        assertEquals(saved, decoded)
+        assertEquals(19, Game.restore(decoded).snapshot().linesLeft)
+
+        val events = assertSameTicks(original, Game.restore(decoded))
+
+        assertTrue(events.any { it is GameEvent.JunkAdded }, "the script should bring in junk")
+    }
+
+    @Test
+    fun encodedCheeseGameHasTheGoalAndTheJunkKeys() {
+        val root = Json.parseToJsonElement(encode(cheeseGame().save())).jsonObject
+
+        val config = root.getValue("config").jsonObject
+        assertEquals("CHEESE", config.getValue("mode").jsonPrimitive.content)
+        assertEquals("20", config.getValue("cheeseGoal").jsonPrimitive.content)
+        assertEquals(
+            // The state after nine holes of seed 42 (ENGINE.md section 17.1).
+            mapOf("cleared" to "1", "rngState" to "-402872121668088806"),
+            root.getValue("junk").jsonObject.mapValues { it.value.jsonPrimitive.content },
+        )
+    }
+
+    /** The on-disk format of the junk, spelled out by hand: a renamed key or another letter would lose the save. */
+    @Test
+    fun goldenJsonOfACheeseGameDecodes() {
+        val rows = List(38) { ".........." } + "XXXXX.XXXX" + "XX.XXXXXXX"
+        val golden = goldenJson()
+            .replace(richBoardJsonLiteral(), rows.joinToString("\\n"))
+            .replaceFirst("\"seed\": 11,", "\"seed\": 11, \"mode\": \"CHEESE\", \"cheeseGoal\": 30,")
+            .replaceFirst("{", "{\"junk\": {\"cleared\": 28, \"rngState\": -7},")
+
+        val decoded = assertNotNull(decodeSavedGame(golden))
+
+        assertEquals(GameMode.CHEESE, decoded.config.mode)
+        assertEquals(30, decoded.config.cheeseGoal)
+        assertEquals(JunkState(cleared = 28, rngState = -7L), decoded.junk)
+        assertEquals(Block.Junk, Game.restore(decoded).snapshot().board[0, 0])
+    }
+
+    @Test
+    fun goldenJsonWrittenBeforeCheeseDecodesWithoutJunk() {
+        assertFalse("junk" in goldenJson() || "cheeseGoal" in goldenJson())
+
+        val decoded = assertNotNull(decodeSavedGame(goldenJson()))
+
+        assertNull(decoded.junk)
+        assertEquals(100, decoded.config.cheeseGoal)
+    }
+
+    @Test
+    fun aCheeseGameWithoutItsJunkCountsAsNoSavedGame() {
+        val dto = cheeseGame().save().toDto()
+
+        assertNotNull(decodeSavedGame(json.encodeToString(dto)))
+        assertNull(decodeSavedGame(json.encodeToString(dto.copy(junk = null))))
     }
 
     @Test

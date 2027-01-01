@@ -319,7 +319,7 @@ class SprintTest {
 
     @Test
     fun aModeWithoutAGoalHasNoLinesLeft() {
-        for (mode in GameMode.entries.filter { it != GameMode.SPRINT }) {
+        for (mode in GameMode.entries - setOf(GameMode.SPRINT, GameMode.CHEESE)) {
             val game = Game(GameConfig(seed = 42, mode = mode), quadBoard)
             assertNull(game.snapshot().linesLeft, "$mode before the start")
             game.start()

@@ -37,6 +37,7 @@ class PaletteLimitsTest {
             PieceType.J to Color.Black,
             PieceType.L to Color.White,
         ),
+        junk = Color(0xFF003000),
     )
 
     @Test
@@ -49,6 +50,12 @@ class PaletteLimitsTest {
         // 2.9 to 1
         val dark = DuskPalette.pieces + (PieceType.J to Color(0xFF205AE6))
         assertEquals(listOf("J on the well"), brokenLimits(DuskPalette.copy(pieces = dark)))
+    }
+
+    @Test
+    fun junkTooDarkForTheWellIsFound() {
+        // 2.8 to 1
+        assertEquals(listOf("junk on the well"), brokenLimits(DuskPalette.copy(junk = Color(0xFF646464))))
     }
 
     @Test
@@ -97,13 +104,20 @@ class PaletteLimitsTest {
         assertEquals(listOf("O and S"), brokenLimits(DuskPalette.copy(pieces = alike)))
     }
 
+    @Test
+    fun junkTooMuchLikeAPieceIsFound() {
+        // 0.14 from L
+        assertEquals(listOf("L and junk"), brokenLimits(DuskPalette.copy(junk = Color(0xFFA89878))))
+    }
+
     /** The limits that [palette] does not keep. */
     private fun brokenLimits(palette: Palette): List<String> = buildList {
         fun atLeast(limit: Double, actual: Double, what: String) {
             if (actual < limit) add(what)
         }
-        for ((type, color) in palette.pieces) {
-            atLeast(SHAPE_CONTRAST, contrast(color, palette.wellBackground), "$type on the well")
+        val blocks = PieceType.entries.map { it.name to palette.pieces.getValue(it) } + ("junk" to palette.junk)
+        for ((name, color) in blocks) {
+            atLeast(SHAPE_CONTRAST, contrast(color, palette.wellBackground), "$name on the well")
         }
         atLeast(TEXT_CONTRAST, contrast(palette.text, palette.background), "text on the background")
         atLeast(TEXT_CONTRAST, contrast(palette.text, palette.wellBackground), "text on the well")
@@ -114,10 +128,9 @@ class PaletteLimitsTest {
         // A light theme needs more than colors: see ADR 0025, "Themes: later".
         atLeast(TEXT_CONTRAST, contrast(Color.White, palette.background), "white on the background")
         atLeast(TEXT_CONTRAST, contrast(Color.White, palette.wellBackground), "white on the well")
-        for (a in PieceType.entries) {
-            for (b in PieceType.entries.filter { it > a }) {
-                val apart = distance(palette.pieces.getValue(a), palette.pieces.getValue(b))
-                atLeast(APART, apart, "$a and $b")
+        for ((index, a) in blocks.withIndex()) {
+            for (b in blocks.drop(index + 1)) {
+                atLeast(APART, distance(a.second, b.second), "${a.first} and ${b.first}")
             }
         }
     }

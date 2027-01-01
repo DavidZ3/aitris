@@ -157,6 +157,7 @@ class SaveRestoreTest {
         var backToBack = 0
         var kick = 0
         var sprint = 0
+        var junkCleared = 0
 
         fun record(saved: SavedGame) {
             if (saved.lastActionWasRotation) rotationFlag++
@@ -168,6 +169,7 @@ class SaveRestoreTest {
             if (saved.backToBack) backToBack++
             if (saved.lastKickIndex != 0) kick++
             if (saved.config.mode == GameMode.SPRINT) sprint++
+            if ((saved.junk?.cleared ?: 0) > 0) junkCleared++
         }
     }
 
@@ -200,8 +202,8 @@ class SaveRestoreTest {
 
     /**
      * Saves after every entry 1..340 of two scripts (seed 99 and seed 2; each game is rebuilt from the start),
-     * and at four fixture states that the scripts never reach: after the first quad and after the second quad
-     * (lines cleared, level 2, combo, back-to-back), right after a kicked rotation, and in a sprint. Seed 99 saves after many
+     * and at five fixture states that the scripts never reach: after the first quad and after the second quad
+     * (lines cleared, level 2, combo, back-to-back), right after a kicked rotation, in a sprint and in a cheese game. Seed 99 saves after many
      * rotations, holds and moves; seed 2 saves while pieces are lifted above their lowest row. Each checkpoint
      * compares the saved state and the full private state of both games, then runs both for 60 more entries.
      */
@@ -225,6 +227,7 @@ class SaveRestoreTest {
         val sprintConfig = GameConfig(seed = 42, mode = GameMode.SPRINT, sprintGoal = 10)
         val secondQuad = listOf(0L to quadKeys)
         checkRestoreAt(playToFirstQuad(sprintConfig), secondQuad, "in a sprint one quad from the goal", coverage)
+        checkRestoreAt(playedCheeseGame(), scriptedInputs(10, 60), "in a cheese game after a cleared junk row", coverage)
 
         assertTrue(coverage.compared >= 30, "only ${coverage.compared} checkpoints were compared")
         assertTrue(coverage.rotationFlag > 0, "no compared checkpoint had lastActionWasRotation set")
@@ -236,6 +239,19 @@ class SaveRestoreTest {
         assertTrue(coverage.backToBack > 0, "no compared checkpoint had back-to-back active")
         assertTrue(coverage.kick > 0, "no compared checkpoint had lastKickIndex != 0")
         assertTrue(coverage.sprint > 0, "no compared checkpoint was a sprint game")
+        assertTrue(coverage.junkCleared > 0, "no compared checkpoint had a cleared junk row")
+    }
+
+    /**
+     * A cheese game of seed 42 just after its first junk row is cleared: the top hole is in column 5, where an
+     * upright I falls in.
+     */
+    private fun playedCheeseGame(): Game {
+        val game = Game(GameConfig(seed = 42, mode = GameMode.CHEESE, cheeseGoal = 20))
+        game.start()
+        game.tick(0, listOf(Input.RotateCw, Input.HardDrop))
+        assertEquals(19, game.snapshot().linesLeft)
+        return game
     }
 
     /** The lifted-piece board of [restoredLowestRowBelowALiftedPieceKeepsTheResetCount], after its kicked rotation. */
@@ -1012,6 +1028,42 @@ class SaveRestoreTest {
         assertRejected(validSaved().copy(stats = distinctStats.copy(doubles = -1)))
         assertRejected(validSaved().copy(stats = distinctStats.copy(triples = -1)))
         assertRejected(validSaved().copy(stats = distinctStats.copy(quads = -1)))
+    }
+
+    private fun savedCheese(cleared: Int, junkRowsOnBoard: Int): SavedGame {
+        val game = Game(GameConfig(seed = 42, mode = GameMode.CHEESE, cheeseGoal = 20)).also { it.start() }
+        val saved = game.save()
+        return saved.copy(
+            boardText = boardWithBottomRows(List(junkRowsOnBoard) { "XXXXXXXXX." }),
+            junk = saved.junk!!.copy(cleared = cleared),
+        )
+    }
+
+    @Test
+    fun aSavedCheeseGameHoldsTheCounterAndTheGeneratorOfTheHoles() {
+        // Nine numbers after the start, 7671158946680434525: one for each row (ENGINE.md section 17).
+        assertEquals(JunkState(cleared = 0, rngState = -402872121668088806L), savedCheese(0, 9).junk)
+        assertEquals(JunkState(cleared = 1, rngState = -402872121668088806L), playedCheeseGame().save().junk)
+    }
+
+    @Test
+    fun restoreRejectsJunkThatDoesNotGoWithTheMode() {
+        assertRejected(savedCheese(0, 9).copy(junk = null))
+        assertRejected(validSaved().copy(junk = JunkState(0, 1L)))
+    }
+
+    @Test
+    fun restoreRejectsAClearedCountOutsideTheGoal() {
+        assertRejected(savedCheese(cleared = -1, junkRowsOnBoard = 0))
+        assertRejected(savedCheese(cleared = 20, junkRowsOnBoard = 0))
+        assertRestoresAndTicks(savedCheese(cleared = 0, junkRowsOnBoard = 9))
+        assertRestoresAndTicks(savedCheese(cleared = 19, junkRowsOnBoard = 1))
+    }
+
+    @Test
+    fun restoreRejectsMoreJunkRowsThanAreLeft() {
+        assertRejected(savedCheese(cleared = 15, junkRowsOnBoard = 6))
+        assertRestoresAndTicks(savedCheese(cleared = 15, junkRowsOnBoard = 5))
     }
 
     @Test

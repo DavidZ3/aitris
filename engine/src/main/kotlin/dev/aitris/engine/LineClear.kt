@@ -17,7 +17,7 @@ fun Board.fullRows(): List<Int> =
 fun Board.clearRows(rows: List<Int>): Board {
     val removed = rows.toSet()
     val keptRows = (0 until Board.HEIGHT).filter { it !in removed }
-    val cells = MutableList<PieceType?>(Board.WIDTH * Board.HEIGHT) { null }
+    val cells = MutableList<Block?>(Board.WIDTH * Board.HEIGHT) { null }
     keptRows.forEachIndexed { newY, oldY ->
         for (x in 0 until Board.WIDTH) {
             cells[newY * Board.WIDTH + x] = get(x, oldY)

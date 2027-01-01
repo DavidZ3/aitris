@@ -53,7 +53,7 @@ fun AiTrisTheme(palette: Palette = DuskPalette, content: @Composable () -> Unit)
 | Limit | Dusk | Why this value |
 |---|---|---|
 | Each piece and junk on the well: 3 to 1 | 3.01 (T) | WCAG's limit for shapes, and already our rule for ghosts. A ghost then has it too: it falls back to the full colour of its piece (`GhostContrastTest`) |
-| `text`, `textMuted`, `accent` and `button` on the background, `buttonText` on `button`: 4.5 to 1 | 6.55 (`textMuted`) | WCAG's limit for text. `button` is text as well: the label of "Back" |
+| `text`, `textMuted`, `accent` and `button` on the background, `text` on the well, `buttonText` on `button`: 4.5 to 1 | 6.55 (`textMuted`) | WCAG's limit for text. `button` is text as well, the label of "Back", and the countdown lies over the well |
 | White on the background and on the well: 4.5 to 1 | 16.8 (well) | The same limit for what is always white: the clock and battery symbols, and the flash. So a theme is dark |
 | Any two of the pieces and junk: 0.15 apart in Oklab | 0.18 (O and S) | Just under two sets made to be told apart, Okabe-Ito and Dracula (both 0.16). Pastel sets fail: two colours of Catppuccin are 0.09 apart |
 

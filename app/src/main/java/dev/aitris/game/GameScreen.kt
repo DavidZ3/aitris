@@ -47,7 +47,7 @@ import dev.aitris.engine.GameStatus
 import dev.aitris.feedback.DeviceFeedback
 import dev.aitris.feedback.GameFeedback
 import dev.aitris.input.gameGestures
-import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.theme.LocalPalette
 import dev.aitris.ui.theme.Palette
 import kotlinx.coroutines.delay
 
@@ -59,7 +59,7 @@ import kotlinx.coroutines.delay
 fun GameScreen(
     onQuit: () -> Unit,
     viewModel: GameViewModel = viewModel(),
-    palette: Palette = DuskPalette,
+    palette: Palette = LocalPalette.current,
     settings: GameSettings = GameSettings(),
     createFeedback: (View) -> GameFeedback = ::DeviceFeedback,
 ) {

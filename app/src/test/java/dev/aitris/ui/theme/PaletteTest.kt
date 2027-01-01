@@ -50,6 +50,16 @@ class PaletteTest {
     }
 
     @Test
+    fun buttonIsLilac() {
+        assertEquals(Color(0xFFD0BCFF), DuskPalette.button)
+    }
+
+    @Test
+    fun buttonTextIsDarkPurple() {
+        assertEquals(Color(0xFF381E72), DuskPalette.buttonText)
+    }
+
+    @Test
     fun iPieceIsCyan() {
         assertEquals(Color(0xFF00F0F0), DuskPalette.pieces.getValue(PieceType.I))
     }

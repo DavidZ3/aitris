@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -80,6 +81,9 @@ private const val HELD_MS = 1_000L
 /** More than enough hard drops to stack the spawn columns to the top. */
 private const val HARD_DROPS = 60
 
+/** Part of the way through the fade from one screen to the next, which takes 700 ms. */
+private const val INTO_THE_FADE_MS = 100L
+
 /**
  * Pausing, quitting and continuing a game through the navigation host, with a saved game store in a
  * temporary file and a manual frame clock. The activity's saved state and its ViewModels are held by
@@ -95,6 +99,7 @@ class ContinueTest {
         var readGate = CompletableDeferred(Unit)
         var writeGate = CompletableDeferred(Unit)
         var heldWrites = 0
+        var writes = 0
 
         override val data: Flow<Preferences> = flow {
             readGate.await()
@@ -102,6 +107,7 @@ class ContinueTest {
         }
 
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            writes++
             if (!writeGate.isCompleted) heldWrites++
             writeGate.await()
             return delegate.updateData(transform)
@@ -230,6 +236,90 @@ class ContinueTest {
         composeRule.onNodeWithText("Restart").performClick()
 
         await("the saved game gone") { stored() == null }
+    }
+
+    @Test
+    fun restartTappedWhileAQuitGameFadesOutKeepsTheSavedGame() {
+        launchApp()
+        val quit = playAndStartToQuit()
+
+        composeRule.onNodeWithText("Restart").performClick()
+
+        assertQuitGameKept(quit)
+    }
+
+    @Test
+    fun resumeTappedWhileAQuitGameFadesOutStartsNoCountdown() {
+        launchApp()
+        val quit = playAndStartToQuit()
+
+        composeRule.onNodeWithText("Resume").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // The countdown would take the overlay away.
+        composeRule.onNodeWithText("Resume").assertExists()
+        assertQuitGameKept(quit)
+    }
+
+    @Test
+    fun quitTappedAgainWhileAQuitGameFadesOutLeavesOnce() {
+        launchApp()
+        val quit = playAndStartToQuit()
+
+        composeRule.onNodeWithText("Quit to menu").performClick()
+
+        assertQuitGameKept(quit)
+    }
+
+    @Test
+    fun playAgainTappedWhileAFinishedGameFadesOutStartsNoGame() {
+        launchApp()
+        play()
+        finishGame(Routes.GAME)
+        val game = viewModel(Routes.GAME)
+        composeRule.onNodeWithText("Menu").performClick()
+        composeRule.mainClock.advanceTimeBy(INTO_THE_FADE_MS)
+
+        composeRule.onNodeWithText("Play again").performClick()
+
+        awaitMenu()
+        assertEquals(GameStatus.GAME_OVER, composeRule.runOnUiThread { game.state.value.status })
+        assertNoContinueAfterAWhile()
+        assertNull(stored())
+    }
+
+    @Test
+    fun resumeTappedWhileAContinuedGameFadesInStartsTheCountdown() {
+        continueAndStopInTheFadeIn()
+
+        composeRule.onNodeWithText("Resume").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // The countdown takes the overlay away.
+        assertEquals(0, count("Resume"))
+        await("a running game") { snapshot(Routes.GAME_CONTINUE).status == GameStatus.PLAYING }
+    }
+
+    @Test
+    fun restartTappedWhileAContinuedGameFadesInStartsANewGame() {
+        continueAndStopInTheFadeIn()
+
+        composeRule.onNodeWithText("Restart").performClick()
+
+        await("the saved game gone") { stored() == null }
+        assertEquals(GameStatus.PLAYING, snapshot(Routes.GAME_CONTINUE).status)
+    }
+
+    @Test
+    fun restartTappedWhileAGameLeftByBackFadesOutKeepsTheSavedGame() {
+        launchApp()
+        val quit = playAndStartToQuit {
+            composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        }
+
+        composeRule.onNodeWithText("Restart").performClick()
+
+        assertQuitGameKept(quit)
     }
 
     @Test
@@ -434,6 +524,62 @@ class ContinueTest {
         pause()
         quitToMenu()
     }
+
+    /** A game on its way to the menu, and what it looked like and had stored when it was quit. */
+    private class QuitGame(val game: GameViewModel, val snapshot: GameSnapshot, val saved: SavedGame, val writes: Int)
+
+    /**
+     * Plays, pauses and leaves by [leave], by default "Quit to menu", and returns while the pause screen
+     * is still fading out.
+     * [QuitGame.writes] counts the writes to the store before the pause.
+     */
+    private fun playAndStartToQuit(
+        leave: () -> Unit = { composeRule.onNodeWithText("Quit to menu").performClick() },
+    ): QuitGame {
+        play()
+        dropOnce()
+        val writes = store.writes
+        pause()
+        await("the saved game") { stored() != null }
+        // The back stack entry can no longer be asked for once it is left.
+        val game = viewModel(Routes.GAME)
+        val quit = QuitGame(game, snapshot(Routes.GAME), stored()!!, writes)
+        leave()
+        composeRule.mainClock.advanceTimeBy(INTO_THE_FADE_MS)
+        assertEquals(Routes.MENU, currentRoute())
+        return quit
+    }
+
+    /**
+     * The menu is reached, the game was stored once and is as it was, and "Continue" shows it. A
+     * record that a tap had made would have had [HELD_MS] to arrive.
+     */
+    private fun assertQuitGameKept(quit: QuitGame) {
+        awaitMenu()
+        passTime()
+        assertEquals(quit.saved, stored())
+        assertEquals("the game should be stored exactly once", quit.writes + 1, store.writes)
+        assertEquals(quit.snapshot, composeRule.runOnUiThread { quit.game.state.value })
+        continueFromMenu()
+        assertEquals(quit.snapshot, snapshot(Routes.GAME_CONTINUE))
+    }
+    /** Continues a stored game and returns when its pause screen shows but is still fading in. */
+    private fun continueAndStopInTheFadeIn() {
+        createStore()
+        seed()
+        showApp()
+        awaitContinue()
+        composeRule.onNodeWithText("Continue").performClick()
+        await("the pause overlay") { count("Resume") == 1 }
+        assertEquals(
+            "the screen should still be fading in",
+            Lifecycle.State.STARTED,
+            composeRule.runOnUiThread {
+                navController.getBackStackEntry(Routes.GAME_CONTINUE).lifecycle.currentState
+            },
+        )
+    }
+
 
     private fun dropOnce() {
         val route = currentRoute()!!

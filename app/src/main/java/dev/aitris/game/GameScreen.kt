@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.aitris.data.GameSettings
@@ -109,7 +110,9 @@ fun GameScreen(
     // Set by "Restart" and "Play again", whose buttons lie over the board.
     val restarted = remember { mutableStateOf(false) }
     val boardTakesTouches = rememberBoardTakesTouches(status, restarted)
-    val restart = {
+    // The pause and game over screens still take taps while the screen fades out.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val restart = lifecycle.unlessLeft {
         countdown.cancel()
         restarted.value = true
         viewModel.restart()
@@ -203,7 +206,7 @@ fun GameScreen(
         if (status == GameStatus.PAUSED && countdown.number == null) {
             PauseOverlay(
                 palette = palette,
-                onResume = countdown::start,
+                onResume = lifecycle.unlessLeft(countdown::start),
                 onRestart = restart,
                 onQuit = onQuit,
             )
@@ -214,6 +217,17 @@ fun GameScreen(
             GameOverOverlay(snapshot.value, summary, palette, onPlayAgain = restart, onMenu = onQuit)
         }
     }
+}
+
+/**
+ * Wraps the action of a pause or game over button so that it does nothing once the screen is being
+ * left. The back stack entry drops below STARTED as soon as it is popped, but the screen stays on top
+ * while it fades out, and "Restart" would then give up the game that "Quit to menu" has just kept.
+ * Not `whenResumed` as for navigation: a screen that is still fading in is not RESUMED, and its
+ * "Resume" must work.
+ */
+private fun Lifecycle.unlessLeft(action: () -> Unit): () -> Unit = {
+    if (currentState.isAtLeast(Lifecycle.State.STARTED)) action()
 }
 
 /**

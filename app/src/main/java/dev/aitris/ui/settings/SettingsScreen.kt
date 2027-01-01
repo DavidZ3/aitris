@@ -43,7 +43,7 @@ import dev.aitris.data.GameSettings
 import dev.aitris.data.SettingsRepository
 import dev.aitris.data.dataStore
 import dev.aitris.input.SwipeSensitivity
-import dev.aitris.ui.theme.DuskPalette
+import dev.aitris.ui.theme.LocalPalette
 import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -63,6 +63,7 @@ internal fun switchTag(label: String): String = "switch $label"
  */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
+    val palette = LocalPalette.current
     val context = LocalContext.current
     val actualRepository =
         repository ?: remember { SettingsRepository(context.applicationContext.dataStore) }
@@ -96,12 +97,12 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(DuskPalette.background)
+            .background(palette.background)
             .safeDrawingPadding()
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Settings", color = DuskPalette.text, fontSize = 28.sp)
+        Text("Settings", color = palette.text, fontSize = 28.sp)
         Column(
             Modifier
                 .weight(1f)
@@ -136,6 +137,7 @@ fun SettingsScreen(onBack: () -> Unit, repository: SettingsRepository? = null) {
 /** A label with a switch at the end of the row. The whole row toggles. */
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val palette = LocalPalette.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -144,17 +146,17 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), color = DuskPalette.text, fontSize = 16.sp)
+        Text(label, Modifier.weight(1f), color = palette.text, fontSize = 16.sp)
         Switch(
             checked = checked,
             onCheckedChange = null,
             modifier = Modifier.testTag(switchTag(label)),
             colors = SwitchDefaults.colors(
-                checkedThumbColor = DuskPalette.background,
-                checkedTrackColor = DuskPalette.accent,
-                uncheckedThumbColor = DuskPalette.textMuted,
-                uncheckedTrackColor = DuskPalette.wellBackground,
-                uncheckedBorderColor = DuskPalette.textMuted,
+                checkedThumbColor = palette.background,
+                checkedTrackColor = palette.accent,
+                uncheckedThumbColor = palette.textMuted,
+                uncheckedTrackColor = palette.wellBackground,
+                uncheckedBorderColor = palette.textMuted,
             ),
         )
     }
@@ -164,8 +166,9 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SensitivityRow(selected: SwipeSensitivity, onSelect: (SwipeSensitivity) -> Unit) {
+    val palette = LocalPalette.current
     Column(Modifier.fillMaxWidth()) {
-        Text(SENSITIVITY_TITLE, Modifier.padding(top = 8.dp), color = DuskPalette.text, fontSize = 16.sp)
+        Text(SENSITIVITY_TITLE, Modifier.padding(top = 8.dp), color = palette.text, fontSize = 16.sp)
         FlowRow(
             Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = SENSITIVITY_TITLE },
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -183,11 +186,11 @@ private fun SensitivityRow(selected: SwipeSensitivity, onSelect: (SwipeSensitivi
                         selected = level == selected,
                         onClick = null,
                         colors = RadioButtonDefaults.colors(
-                            selectedColor = DuskPalette.accent,
-                            unselectedColor = DuskPalette.textMuted,
+                            selectedColor = palette.accent,
+                            unselectedColor = palette.textMuted,
                         ),
                     )
-                    Text(sensitivityLabel(level), color = DuskPalette.text, fontSize = 16.sp)
+                    Text(sensitivityLabel(level), color = palette.text, fontSize = 16.sp)
                 }
             }
         }

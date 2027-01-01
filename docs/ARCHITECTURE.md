@@ -390,12 +390,15 @@ Notes:
   because the board moves when they go: `awaitFullScreen` in `SystemBars.kt`. `RecordingFeedback` is the one fake of
   `GameFeedback` (#208). Two branches can still merge without a conflict and not compile, so build the tests after
   each merge.
-- **A full emulator run takes about 16 minutes,** 878 s of it in the 488 tests (`a81ed2c`, one emulator). 82 tests
-  that go through the whole app take 322 s, 105 on the game screen 216 s, 74 on gestures 108 s, 86 on the other
-  screens 123 s, 61 on parts of the game screen 81 s, the other 80 28 s. 415 tests open an
+- **A full run takes about 11 minutes on both emulators** (`tools/full_run.sh`, AGENTS.md section 4; 495 tests,
+  1 January 2027: 646, 646 and 647 s in a row) and about 17 minutes on one (1015 s with Gradle, same day). The script builds once
+  and starts one shard of the installed APKs on each emulator with `am instrument`, because two Gradle runs in
+  one build directory get in each other's way. The gain is less than half: the two emulators use about 12 of
+  the 16 processor threads, and each is slower than one alone. On one emulator (`a81ed2c`, 878 s inside 488
+  tests) 82 tests that go through the whole app take 322 s, 105 on the game screen 216 s, 74 on gestures 108 s,
+  86 on the other screens 123 s, 61 on parts of the game screen 81 s, the other 80 28 s. 415 tests open an
   activity, and the shortest of them take about 1 s, so about half of the time is opening. Some rules have
-  their cases both in JVM tests and here. #248 proposes to merge some of these and to split the run over two
-  emulators; neither is decided.
+  their cases both in JVM tests and here. #248 proposes to merge some of these; that is not decided.
 - `GameViewModel.advanceFrame` is `internal` so tests drive frames with exact nanosecond times
   instead of a real clock.
 - CI compiles the instrumented tests but does not run them (section 9). They run on two

@@ -100,8 +100,8 @@ one_run() {  # $1 = run number
         ran=$(wc -l < "$res-ran.ids" | tr -d ' ')
         if [ ! -s "$res-list.ids" ] || ! cmp -s "$res-list.ids" "$res-ran.ids"; then
             say "run $i: the APK has $(wc -l < "$res-list.ids" | tr -d ' ') tests, $ran results"
-            say "$(comm -23 "$res-list.ids" "$res-ran.ids" | sed 's/^/no result: /' | head -n 20)"
-            say "$(uniq -d "$res-ran.ids" | sed 's/^/ran twice: /' | head -n 20)"
+            comm -23 "$res-list.ids" "$res-ran.ids" | sed 's/^/no result: /' | head -n 20 | tee -a "$log"
+            uniq -d "$res-ran.ids" | sed 's/^/ran twice: /' | head -n 20 | tee -a "$log"
             bad=1
         fi
         awk -F'\t' '$1 == "-1" || $1 == "-2" || $1 == "crash" { print "FAILED " $2 ": " $3 }' \

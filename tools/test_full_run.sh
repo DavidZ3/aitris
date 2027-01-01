@@ -25,9 +25,9 @@ case "$*" in
     "shell am instrument "*)
         k=0
         [[ "$*" == *"shardIndex 1"* ]] && k=1
-        [ -f "$FAKE/hang" ] && exec sleep 60
+        [ -f "$FAKE/hang" ] && { echo $$ >> "$FAKE/hung"; exec sleep 60; }
         cat "$FAKE/half$k"
-        [ ! -f "$FAKE/adb_fails$k" ] ;;
+        [ ! -f "$FAKE/adb_fails$k" ] || { rm "$FAKE/adb_fails$k"; exit 1; } ;;  # once
     "shell am force-stop dev.stackfall") ;;
     *) echo "UNEXPECTED $*" >> "$FAKE/calls"; exit 1 ;;
 esac
@@ -135,6 +135,12 @@ red 3 1
 contains "FAILED dev.T#a: java.lang.AssertionError: expected 1 but was 2"
 [[ "$out" != *"T.kt:1"* ]] || fail "stack trace in the message"
 
+# The result of the test counts, whatever the last line says.
+setup failure_before_ok
+{ result a -2 boom; result b 0; ok_end 2; } > "$FAKE/half0"
+run
+red 3 1
+
 setup error_in_test
 { result a 0; result b -1 boom; bad_end; } > "$FAKE/half0"
 run
@@ -176,6 +182,13 @@ run
 red 4 0
 contains "ran twice: dev.T#a"
 
+setup one_twice_one_missing
+{ result a 0; ok_end 1; } > "$FAKE/half1"
+run
+red 3 0
+contains "ran twice: dev.T#a"
+contains "no result: dev.T#c"
+
 setup empty_apk
 ok_end 0 > "$FAKE/list"
 ok_end 0 > "$FAKE/half0"
@@ -193,6 +206,8 @@ setup one_bad_run_of_two
 touch "$FAKE/adb_fails0"
 RUNS=2 run
 equals "$status" 1 status
+contains "full run 1 rc=1"
+contains "full run 2 rc=0"
 
 for broken in no_install stuck_package; do
     setup "$broken"
@@ -249,6 +264,19 @@ for signal in INT TERM; do
     equals "$(count 'force-stop dev.stackfall')" 2 "force-stops"
     released ""
 done
+
+setup killed_alone
+touch "$FAKE/hang"
+AS=exec environment bash "$repo/tools/full_run.sh" > "$FAKE/out" 2>&1 &
+pid=$!
+for _ in {1..100}; do [ "$(cat "$FAKE/hung" 2>/dev/null | wc -l)" -ge 2 ] && break; sleep 0.2; done
+kill -TERM "$pid"
+wait "$pid"
+sleep 2
+while read -r half; do
+    ! kill -0 "$half" 2>/dev/null || { fail "half $half still runs"; kill "$half"; }
+done < "$FAKE/hung"
+released ""
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures failure(s)"

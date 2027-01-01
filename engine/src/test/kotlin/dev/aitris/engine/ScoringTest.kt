@@ -199,6 +199,61 @@ class ScoringTest {
         assertFailsWith<IllegalArgumentException> { Scoring().onLock(-1) }
     }
 
+    @Test
+    fun aFullClearAddsItsBonusByTheNumberOfLines() {
+        assertEquals(listOf(900, 1500, 2300, 2800), (1..4).map { Scoring().onLock(it, fullClear = true).points })
+    }
+
+    @Test
+    fun theFullClearBonusScalesWithTheLevelBeforeTheLock() {
+        assertEquals(
+            listOf(2700, 4500, 6900, 8400),
+            (1..4).map { Scoring(startLevel = 3).onLock(it, fullClear = true).points },
+        )
+        val scoring = Scoring()
+        scoring.restore(score = 0, lines = 9, level = 1, combo = -1, backToBackActive = false)
+        assertEquals(LockScore(900, 1, 0, false, levelUp = true), scoring.onLock(1, fullClear = true))
+        assertEquals(900L, scoring.score)
+    }
+
+    private fun inAChain(level: Int = 1, combo: Int = -1) = Scoring(level).also {
+        it.restore(score = 0, lines = 0, level = level, combo = combo, backToBackActive = true)
+    }
+
+    @Test
+    fun aBackToBackQuadHasAFullClearBonusOfItsOwn() {
+        assertEquals(LockScore(4400, 4, 0, true, false), inAChain().onLock(4, fullClear = true))
+        assertEquals(8800, inAChain(level = 2).onLock(4, fullClear = true).points)
+    }
+
+    /** The T-spin itself is multiplied in a chain, 1200 to 1800, but not its bonus of 1200. */
+    @Test
+    fun aTSpinIsPaidByItsLinesAndBackToBackDoesNotRaiseItsFullClearBonus() {
+        assertEquals(listOf(1600, 2400, 3400), (1..3).map { Scoring().onLock(it, full, fullClear = true).points })
+        assertEquals(listOf(1000, 1600), (1..2).map { Scoring().onLock(it, mini, fullClear = true).points })
+        assertEquals(LockScore(3000, 2, 0, true, false), inAChain().onLock(2, full, fullClear = true))
+        assertEquals(1600 * 3 / 2 + 1800, inAChain().onLock(3, full, fullClear = true).points)
+    }
+
+    @Test
+    fun theComboIsAddedToTheFullClearBonusAndDoesNotRaiseIt() {
+        assertEquals(LockScore(100 + 3 * 50 + 800, 1, 3, false, false), inAChain(combo = 2).onLock(1, fullClear = true))
+        assertEquals(2 * (1200 + 50 + 3200), inAChain(level = 2, combo = 0).onLock(4, fullClear = true).points)
+    }
+
+    @Test
+    fun aFullClearNeitherStartsNorKeepsAChain() {
+        for (lines in 1..3) {
+            val fresh = Scoring().also { it.onLock(lines, fullClear = true) }
+            assertFalse(fresh.backToBackActive)
+            val chained = inAChain()
+            assertFalse(chained.onLock(lines, fullClear = true).backToBack)
+            assertFalse(chained.backToBackActive)
+        }
+        val quad = Scoring().also { it.onLock(4, fullClear = true) }
+        assertTrue(quad.backToBackActive)
+    }
+
     private val full = TSpinKind.FULL
     private val mini = TSpinKind.MINI
 

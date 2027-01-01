@@ -40,11 +40,17 @@ sealed interface GameEvent {
 
     /**
      * Full rows were removed. [rows] are the heights (y, 0 at the floor) of the cleared rows, ascending,
-     * before clearing. [points] include combo and back-to-back bonuses. [combo] is the combo counter after
+     * before clearing. [points] include combo, back-to-back and full clear bonuses. [combo] is the combo counter after
      * this lock. [backToBack] is true when this clear itself earned the back-to-back bonus (a quad following
      * another quad), not the chain state in the snapshot.
      */
     data class LinesCleared(val rows: List<Int>, val points: Int, val combo: Int, val backToBack: Boolean) : GameEvent
+
+    /**
+     * The rows just removed left no block on the board. Emitted right after [LinesCleared], whose points include
+     * the bonus, and before new junk comes in (ENGINE.md sections 12 and 14.4). A [BoardReset] is no full clear.
+     */
+    data object FullClear : GameEvent
 
     /**
      * [rows] junk rows came in from below and pushed everything on the board up by as many rows. Emitted at the
@@ -54,7 +60,7 @@ sealed interface GameEvent {
      */
     data class JunkAdded(val rows: Int) : GameEvent
 
-    /** The level rose to [level] on this lock. Emitted after [LinesCleared] and before the next [Spawned]. */
+    /** The level rose to [level] on this lock. Emitted after [LinesCleared] and [FullClear], and before the next [Spawned]. */
     data class LevelUp(val level: Int) : GameEvent
 
     /**

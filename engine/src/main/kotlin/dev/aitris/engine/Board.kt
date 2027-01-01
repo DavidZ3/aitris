@@ -81,6 +81,9 @@ class Board private constructor(private val cells: Array<Block?>) {
     /** True when `(x, y)` is on the board and holds no block. */
     fun isFree(x: Int, y: Int): Boolean = isInside(x, y) && get(x, y) == null
 
+    /** True when no cell holds a block, also above the visible rows. */
+    fun isEmpty(): Boolean = cells.all { it == null }
+
     /**
      * A new board with every cell of [piece] set to its type.
      *

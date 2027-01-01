@@ -301,12 +301,14 @@ class Game(val config: GameConfig, initialBoard: Board = Board.empty()) {
         }
         if (tSpin != TSpinKind.NONE) events += GameEvent.TSpin(tSpin, rows.size)
         if (rows.isNotEmpty()) board = board.clearRows(rows)
-        val lockScore = scoring.onLock(rows.size, tSpin)
+        val fullClear = rows.isNotEmpty() && board.isEmpty()
+        val lockScore = scoring.onLock(rows.size, tSpin, fullClear)
         stats = stats.withClear(rows.size)
         junk?.onCleared(junkRows)
         if (rows.isNotEmpty()) {
             events += GameEvent.LinesCleared(rows, lockScore.points, lockScore.combo, lockScore.backToBack)
         }
+        if (fullClear) events += GameEvent.FullClear
         if (lockScore.levelUp) events += GameEvent.LevelUp(scoring.level)
         holdSlot.onPieceLocked()
         if (goalReached) {

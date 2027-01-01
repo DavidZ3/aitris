@@ -18,7 +18,7 @@ class PaletteLimitsTest {
     private val palettes = mapOf("Dusk" to DuskPalette)
 
     /** As light as a theme can be: on this grey, white and black both have 4.5 to 1. */
-    private val lightest = DuskPalette.copy(
+    private val lightest = Palette(
         background = Color(0xFF767676),
         wellBackground = Color(0xFF767676),
         gridLine = Color.Black,

@@ -53,7 +53,7 @@ class AiTrisThemeTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val loud = DuskPalette.copy(
+    private val loud = Palette(
         background = Color(0xFF003300),
         wellBackground = Color(0xFF330033),
         gridLine = Color(0xFF444400),
@@ -63,6 +63,7 @@ class AiTrisThemeTest {
         accent = Color(0xFFFF01FF),
         button = Color(0xFFFF8001),
         buttonText = Color(0xFF000080),
+        pieces = DuskPalette.pieces,
     )
 
     private val colorsOfDusk = with(DuskPalette) {

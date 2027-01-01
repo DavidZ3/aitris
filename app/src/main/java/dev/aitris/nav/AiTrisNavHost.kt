@@ -25,6 +25,7 @@ import androidx.navigation.compose.rememberNavController
 import dev.aitris.data.AppGraph
 import dev.aitris.data.GameRecords
 import dev.aitris.data.GameSettings
+import dev.aitris.data.SettingsRepository
 import dev.aitris.data.appGraph
 import dev.aitris.engine.GameMode
 import dev.aitris.engine.SavedGame
@@ -38,8 +39,10 @@ import dev.aitris.ui.scores.ScoresScreen
 import dev.aitris.ui.settings.SettingsScreen
 import dev.aitris.ui.stats.StatsScreen
 import dev.aitris.ui.theme.DuskPalette
+import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -58,6 +61,12 @@ fun AiTrisNavHost(
 ) {
     // Saved: the game's ViewModel may only be built after the activity has been recreated.
     var newGameMode by rememberSaveable { mutableStateOf(GameMode.MARATHON) }
+    // The picker's level. Kept here and not read back from the store, so that a game chosen right
+    // after a tap on "+" does not start with the level from before the write. Null until loaded.
+    var startLevel by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(graph) {
+        if (startLevel == null) startLevel = graph.settings.settings.first().startLevel
+    }
     NavHost(navController = navController, startDestination = Routes.MENU) {
         composable(Routes.MENU) { entry ->
             val hasSavedGame by graph.hasSavedGame.collectAsStateWithLifecycle(initialValue = false)
@@ -68,6 +77,13 @@ fun AiTrisNavHost(
                         newGameMode = mode
                         abandonSavedGame(entry, graph.records)
                         navController.navigate(Routes.GAME)
+                    }()
+                },
+                startLevel = startLevel,
+                onStartLevel = { level ->
+                    entry.whenResumed {
+                        startLevel = level
+                        saveStartLevel(entry, graph.settings, level)
                     }()
                 },
                 onScores = entry.whenResumed { navController.navigate(Routes.SCORES) },
@@ -83,6 +99,7 @@ fun AiTrisNavHost(
                 graph,
                 createFeedback,
                 mode = newGameMode,
+                startLevel = startLevel,
                 load = null,
                 onQuit = entry.whenResumed { navController.popBackStack() },
                 onLost = { navController.popBackStack(Routes.MENU, inclusive = false) },
@@ -94,6 +111,7 @@ fun AiTrisNavHost(
                 createFeedback,
                 // Only used when nothing could be continued: a saved game brings its own mode.
                 mode = GameMode.MARATHON,
+                startLevel = startLevel,
                 load = graph::loadSavedGame,
                 onQuit = entry.whenResumed { navController.popBackStack() },
                 onLost = { navController.popBackStack(Routes.MENU, inclusive = false) },
@@ -114,6 +132,17 @@ fun AiTrisNavHost(
                 onBack = entry.whenResumed { navController.popBackStack() },
                 repository = graph.settings,
             )
+        }
+    }
+}
+
+/** Stores the chosen level. It outlives the menu; a level that cannot be written is not remembered. */
+private fun saveStartLevel(entry: LifecycleOwner, settings: SettingsRepository, level: Int) {
+    entry.lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            withContext(NonCancellable) { settings.setStartLevel(level) }
+        } catch (ignored: IOException) {
+            // The picker and the next game keep the level until the app ends.
         }
     }
 }
@@ -139,6 +168,7 @@ private fun GameDestination(
     graph: AppGraph,
     createFeedback: (View) -> GameFeedback,
     mode: GameMode,
+    startLevel: Int?,
     load: (suspend () -> SavedGame?)?,
     onQuit: () -> Unit,
     onLost: () -> Unit,
@@ -156,7 +186,7 @@ private fun GameDestination(
             onQuit = onQuit,
             viewModel = viewModel {
                 GameViewModel(
-                    configFactory = { previous -> newGameConfig(mode, previous) },
+                    configFactory = { previous -> newGameConfig(mode, previous, startLevel ?: settings.startLevel) },
                     records = graph.records,
                     initialGame = opening.saved,
                 )

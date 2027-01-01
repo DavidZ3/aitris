@@ -2,6 +2,7 @@ package dev.aitris.data
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -18,6 +19,7 @@ class SettingsTest {
     private val ghost = booleanPreferencesKey("ghost")
     private val theme = stringPreferencesKey("theme")
     private val sensitivity = stringPreferencesKey("swipe_sensitivity")
+    private val startLevel = intPreferencesKey("start_level")
 
     @Test
     fun emptyPreferencesGiveDefaultSettings() {
@@ -32,6 +34,7 @@ class SettingsTest {
         assertEquals(true, settings.music)
         assertEquals(true, settings.ghost)
         assertEquals(SwipeSensitivity.NORMAL, settings.swipeSensitivity)
+        assertEquals(1, settings.startLevel)
     }
 
     @Test
@@ -147,5 +150,26 @@ class SettingsTest {
         assertEquals(GameSettings(sound = false), number.toGameSettings())
         val flag = preferencesOf(booleanPreferencesKey("swipe_sensitivity") to true, ghost to false)
         assertEquals(GameSettings(ghost = false), flag.toGameSettings())
+    }
+
+    @Test
+    fun everyLevelFromOneToTwentyIsRead() {
+        for (level in 1..20) {
+            assertEquals(level, preferencesOf(startLevel to level).toGameSettings().startLevel)
+        }
+    }
+
+    @Test
+    fun aStoredStartLevelThatIsNotALevelGivesOne() {
+        for (stored in listOf(Int.MIN_VALUE, -1, 0, 21, Int.MAX_VALUE)) {
+            val settings = preferencesOf(startLevel to stored, sound to false).toGameSettings()
+            assertEquals(GameSettings(sound = false), settings, "stored $stored")
+        }
+        val wrongTypes = listOf(
+            preferencesOf(stringPreferencesKey("start_level") to "5"),
+            preferencesOf(longPreferencesKey("start_level") to 5L),
+            preferencesOf(booleanPreferencesKey("start_level") to true),
+        )
+        for (stored in wrongTypes) assertEquals(GameSettings(), stored.toGameSettings())
     }
 }

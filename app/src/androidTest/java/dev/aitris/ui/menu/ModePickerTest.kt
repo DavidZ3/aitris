@@ -20,16 +20,24 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -56,6 +64,9 @@ private const val TOO_EARLY_MS = 250L
 /** Past the double tap timeout. */
 private const val AFTER_DOUBLE_TAP_MS = 500L
 
+/** Enough frames for a changed level to be drawn. */
+private const val FRAMES_MS = 50L
+
 /** The mode picker alone, over something clickable that must get none of its touches. Manual clock. */
 @RunWith(AndroidJUnit4::class)
 class ModePickerTest {
@@ -67,6 +78,9 @@ class ModePickerTest {
     private var clicksBehind = 0
 
     private var shown by mutableStateOf(true)
+
+    private var level by mutableStateOf<Int?>(1)
+    private val chosenLevels = mutableListOf<Int>()
 
     @Before
     fun holdTheClock() {
@@ -85,7 +99,15 @@ class ModePickerTest {
                 Box(if (width == null) Modifier.fillMaxSize() else Modifier.size(width.dp, height.dp)) {
                     Box(Modifier.fillMaxSize().testTag("behind").clickable { clicksBehind++ })
                     if (shown) {
-                        ModePicker(onMode = { modes.add(it) }, onBack = { backs++ })
+                        ModePicker(
+                            startLevel = level,
+                            onStartLevel = {
+                                chosenLevels.add(it)
+                                level = it
+                            },
+                            onMode = { modes.add(it) },
+                            onBack = { backs++ },
+                        )
                     }
                 }
             }
@@ -122,9 +144,10 @@ class ModePickerTest {
         assertEquals("clicks behind", 0, clicksBehind)
     }
 
-    /** The title and the four buttons, top to bottom, none over another. */
+    /** The title, the level and the four buttons, top to bottom, none over another. */
     private fun assertInOrder() {
-        val items = listOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back").map { bounds(it) }
+        val items = listOf(bounds("Choose a mode"), levelBounds()) +
+            listOf("Marathon", "Zen", "Sprint 40", "Back").map { bounds(it) }
         items.zipWithNext().forEach { (above, below) ->
             assertTrue("out of order: $items", above.bottom <= below.top)
         }
@@ -141,13 +164,13 @@ class ModePickerTest {
         composeRule.onNodeWithText("Zen").assertWidthIsEqualTo(240.dp)
     }
 
-    /** Three modes and "Back" are all there is. */
+    /** Minus, plus, three modes and "Back" are all there is. */
     @Test
     fun offersNothingElse() {
         show()
 
         composeRule.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(MODE_PICKER_TAG)))
-            .assertCountEquals(4)
+            .assertCountEquals(6)
     }
 
     @Test
@@ -309,7 +332,7 @@ class ModePickerTest {
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
             Box(Modifier.size(384.dp, 700.dp).testTag("screen").background(Color.White)) {
-                ModePicker(onMode = {}, onBack = {})
+                ModePicker(startLevel = 1, onStartLevel = {}, onMode = {}, onBack = {})
             }
         }
 
@@ -364,5 +387,152 @@ class ModePickerTest {
         composeRule.onNodeWithText("Back").assertIsDisplayed()
         tap("Back")
         assertCalls(modes = emptyList(), backs = 1)
+    }
+
+    private fun levelBounds(): Rect = composeRule.onNode(hasContentDescription("Starting level", substring = true))
+        .fetchSemanticsNode().boundsInRoot
+
+    private fun lower() = composeRule.onNodeWithContentDescription("Lower level")
+
+    private fun raise() = composeRule.onNodeWithContentDescription("Raise level")
+
+    private fun step(button: SemanticsNodeInteraction) {
+        button.performClick()
+        advance(FRAMES_MS)
+    }
+
+    private fun assertLevelShown(expected: Int) {
+        composeRule.onNodeWithContentDescription("Starting level $expected, for Marathon and Zen").assertIsDisplayed()
+    }
+
+    @Test
+    fun plusAndMinusChangeTheLevelByOneAndStartNothing() {
+        level = 5
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+
+        step(raise())
+        step(raise())
+        step(lower())
+
+        assertEquals(listOf(6, 7, 6), chosenLevels)
+        assertLevelShown(6)
+        assertCalls(modes = emptyList(), backs = 0)
+    }
+
+    @Test
+    fun theLevelStopsAtOne() {
+        level = 2
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+        lower().assertIsEnabled()
+
+        step(lower())
+        lower().assertIsNotEnabled()
+        raise().assertIsEnabled()
+        step(lower())
+
+        assertEquals(listOf(1), chosenLevels)
+        assertLevelShown(1)
+    }
+
+    @Test
+    fun theLevelStopsAtTwenty() {
+        level = 19
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+        raise().assertIsEnabled()
+
+        step(raise())
+        raise().assertIsNotEnabled()
+        lower().assertIsEnabled()
+        step(raise())
+
+        assertEquals(listOf(20), chosenLevels)
+        assertLevelShown(20)
+    }
+
+    @Test
+    fun anUnknownLevelCannotBeChangedAndTheModesStillWork() {
+        level = null
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+
+        lower().assertIsNotEnabled()
+        raise().assertIsNotEnabled()
+        tap("Zen")
+
+        assertCalls(modes = listOf(GameMode.ZEN), backs = 0)
+    }
+
+    /** The second tap of a double tap on "Play" can land on a step button too. */
+    @Test
+    fun aStepWithinTheDoubleTapTimeoutChangesNothing() {
+        level = 5
+        show()
+        advance(TOO_EARLY_MS)
+
+        step(raise())
+        step(lower())
+        advance(AFTER_DOUBLE_TAP_MS)
+
+        assertEquals(emptyList<Int>(), chosenLevels)
+    }
+
+    @Test
+    fun theLevelStandsWithMarathonAndZenAndNotWithSprint() {
+        show()
+
+        val group = composeRule.onNodeWithTag(LEVEL_GROUP_TAG).fetchSemanticsNode().boundsInRoot
+        fun inside(item: Rect) = item.left >= group.left && item.right <= group.right &&
+            item.top >= group.top && item.bottom <= group.bottom
+        assertTrue("level", inside(levelBounds()))
+        assertTrue("Marathon", inside(bounds("Marathon")))
+        assertTrue("Zen", inside(bounds("Zen")))
+        assertTrue("Sprint is below the group", bounds("Sprint 40").top >= group.bottom)
+        composeRule.onNodeWithText("Level", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun theStepButtonsAreBigEnoughForAThumb() {
+        show(width = 360)
+
+        for (button in listOf(lower(), raise())) {
+            button.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        }
+        for (label in listOf("Marathon", "Zen", "Sprint 40")) {
+            composeRule.onNodeWithText(label).assertTouchHeightIsEqualTo(48.dp)
+        }
+    }
+
+    @Test
+    fun nothingMovesWhenTheLevelGetsASecondDigit() {
+        level = 9
+        show()
+        advance(AFTER_DOUBLE_TAP_MS)
+        fun places() = listOf("Choose a mode", "Marathon", "Zen", "Sprint 40", "Back").map { bounds(it) } +
+            listOf(levelBounds()) +
+            listOf(lower(), raise()).map { it.fetchSemanticsNode().boundsInRoot }
+        val before = places()
+
+        step(raise())
+
+        assertLevelShown(10)
+        assertEquals(before, places())
+    }
+
+    @Test
+    fun fitsA360DpWideScreenWithLargerFonts() {
+        level = 20
+        show(width = 360, fontScale = 1.3f)
+
+        assertInOrder()
+        for (label in listOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")) {
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+            assertEquals("lines of $label", 1, linesOf(label))
+        }
+        lower().assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+        raise().assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+        assertLevelShown(20)
     }
 }

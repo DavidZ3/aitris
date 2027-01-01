@@ -42,6 +42,8 @@ class MenuScreenTest {
                         onSettings = {},
                         hasSavedGame = true,
                         onContinue = {},
+                        startLevel = 1,
+                        onStartLevel = {},
                     )
                 }
             }

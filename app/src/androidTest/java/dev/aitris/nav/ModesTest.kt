@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +28,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -43,6 +45,7 @@ import dev.aitris.awaitSystemBars
 import dev.aitris.chooseMode
 import dev.aitris.data.AppGraph
 import dev.aitris.data.SavedGameRepository
+import dev.aitris.data.SettingsRepository
 import dev.aitris.engine.Game
 import dev.aitris.engine.GameConfig
 import dev.aitris.engine.GameMode
@@ -132,8 +135,12 @@ class ModesTest {
             emitAll(delegate.data)
         }
 
+        /** Holds writes back while it is not completed. */
+        var writeGate = CompletableDeferred(Unit)
+
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
             writes++
+            writeGate.await()
             return delegate.updateData(transform)
         }
     }
@@ -191,6 +198,7 @@ class ModesTest {
     @After
     fun closeStore() {
         store.readGate.complete(Unit)
+        store.writeGate.complete(Unit)
         runBlocking { withTimeout(TIMEOUT_MS) { job.cancelAndJoin() } }
         file.delete()
     }
@@ -542,6 +550,133 @@ class ModesTest {
         dropMany(Routes.GAME)
 
         assertStillPlaying(Routes.GAME)
+    }
+
+    @Test
+    fun marathonAndZenStartAtTheChosenLevel() {
+        launchApp()
+        openPicker()
+        raiseLevel(times = 4, from = 1)
+        passTime()
+        composeRule.onNodeWithText("Marathon").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+        assertEquals(5, snapshot(Routes.GAME).level)
+        pause()
+        quitToMenu()
+
+        play("Zen")
+
+        assertEquals(5, snapshot(Routes.GAME).level)
+    }
+
+    @Test
+    fun aSprintStartsAtLevelOne() {
+        createStore()
+        seedLevel(12)
+        showApp()
+        openPicker()
+        awaitLevel(12)
+
+        composeRule.onNodeWithText("Sprint 40").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+
+        assertEquals(1, snapshot(Routes.GAME).level)
+    }
+
+    @Test
+    fun theChosenLevelIsStoredAndShownByTheNextStart() {
+        createStore()
+        seedLevel(19)
+        showApp()
+        openPicker()
+        awaitLevel(19)
+
+        raiseLevel(times = 1, from = 19)
+
+        await("the stored level") { storedLevel() == 20 }
+        recreate(processDies = true)
+        awaitRoute(Routes.MENU)
+        openPicker()
+        awaitLevel(20)
+    }
+
+    /** The game does not wait for the write: it starts with the level the picker shows. */
+    @Test
+    fun aGameChosenBeforeTheLevelIsWrittenStartsAtIt() {
+        launchApp()
+        openPicker()
+        awaitLevel(1)
+        store.writeGate = CompletableDeferred()
+        raiseLevel(times = 2, from = 1)
+
+        composeRule.onNodeWithText("Marathon").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+
+        assertEquals(3, snapshot(Routes.GAME).level)
+        assertNull(storedLevel())
+        store.writeGate.complete(Unit)
+    }
+
+    /** "Continue" keeps the level of the saved game, and so does "Restart" after it. */
+    @Test
+    fun aContinuedGameKeepsItsLevelAlsoAfterRestart() {
+        createStore()
+        seedLevel(3)
+        val game = Game(GameConfig(seed = 42, startLevel = 14))
+        game.start()
+        runBlocking { withTimeout(TIMEOUT_MS) { SavedGameRepository(store).save(game.save()) } }
+        showApp()
+
+        continueFromMenu()
+
+        assertEquals(14, snapshot(Routes.GAME_CONTINUE).level)
+        composeRule.onNodeWithText("Restart").performClick()
+        await("the new game") { snapshot(Routes.GAME_CONTINUE).status == GameStatus.PLAYING }
+        assertEquals(14, snapshot(Routes.GAME_CONTINUE).level)
+    }
+
+    @Test
+    fun playAgainKeepsTheLevel() {
+        createStore()
+        seedLevel(8)
+        showApp()
+        openPicker()
+        awaitLevel(8)
+        composeRule.onNodeWithText("Marathon").performClick()
+        awaitRoute(Routes.GAME)
+        awaitGame()
+        dropMany(Routes.GAME)
+        await("game over") { count("Play again") == 1 }
+
+        composeRule.onNodeWithText("Play again").performClick()
+
+        await("the new game") { snapshot(Routes.GAME).status == GameStatus.PLAYING }
+        assertEquals(8, snapshot(Routes.GAME).level)
+    }
+
+    private fun seedLevel(level: Int) {
+        runBlocking { withTimeout(TIMEOUT_MS) { SettingsRepository(store).setStartLevel(level) } }
+    }
+
+    private fun storedLevel(): Int? =
+        runBlocking { withTimeout(TIMEOUT_MS) { store.data.first()[intPreferencesKey("start_level")] } }
+
+    private fun awaitLevel(level: Int) {
+        await("level $level") {
+            composeRule.onAllNodesWithContentDescription("Starting level $level, for Marathon and Zen")
+                .fetchSemanticsNodes().size == 1
+        }
+    }
+
+    private fun raiseLevel(times: Int, from: Int) {
+        awaitLevel(from)
+        for (level in from + 1..from + times) {
+            composeRule.onNodeWithContentDescription("Raise level").performClick()
+            awaitLevel(level)
+        }
     }
 
     private fun boundsOf(vararg texts: String): List<Rect> =

@@ -149,7 +149,7 @@ fun Board.clearRows(rows: List<Int>): Board   // remove those rows; every row ab
   - O: `x = 4, y = 18` (cells occupy columns 4..5, rows 18..19)
 - `fun spawnOn(board: Board, type: PieceType): ActivePiece?` returns the first of `spawn(type)`, the same piece one
   row higher and the same piece two rows higher that `board.canPlace`, or null when none of the three fits.
-  Rotation and `x` are unchanged. A raised piece starts at most at row 21.
+  Rotation and `x` are unchanged. No cell of a raised piece is above row 21.
 - `fun isLockOut(cells: List<Cell>): Boolean` is true when the list is not empty and **every**
   cell has `y >= Board.VISIBLE_HEIGHT` (an empty list returns false).
 

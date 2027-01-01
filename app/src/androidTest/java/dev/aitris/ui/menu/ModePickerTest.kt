@@ -472,8 +472,8 @@ class ModePickerTest {
         show()
         advance(TOO_EARLY_MS)
 
-        step(raise())
-        step(lower())
+        raise().performClick()
+        lower().performClick()
         advance(AFTER_DOUBLE_TAP_MS)
 
         assertEquals(emptyList<Int>(), chosenLevels)

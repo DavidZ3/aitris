@@ -159,11 +159,12 @@ private fun LevelStepper(level: Int?, onLevel: (Int) -> Unit) {
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Level", color = DuskPalette.textMuted, fontSize = 14.sp)
+            Text("Level", color = DuskPalette.textMuted, fontSize = 14.sp, lineHeight = 18.sp)
             Text(
                 level?.toString().orEmpty(),
                 color = DuskPalette.text,
                 fontSize = 28.sp,
+                lineHeight = 32.sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
         }

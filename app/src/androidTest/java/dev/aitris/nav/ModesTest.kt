@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -55,6 +56,7 @@ import dev.aitris.engine.Input
 import dev.aitris.engine.SavedGame
 import dev.aitris.game.GameViewModel
 import dev.aitris.isPlayfieldShown
+import dev.aitris.ui.menu.LEVEL_GROUP_TAG
 import dev.aitris.ui.menu.MODE_PICKER_TAG
 import dev.aitris.ui.theme.DuskPalette
 import java.io.File
@@ -89,11 +91,20 @@ private const val HELD_MS = 1_000L
 /** Longer than the double tap timeout. */
 private const val AFTER_DOUBLE_TAP_MS = 500L
 
+/** Longer than the result of a game keeps its buttons closed. */
+private const val RESULT_CLOSED_MS = 1_000L
+
 /** Well inside the screen transition. */
 private const val IN_TRANSITION_MS = 100L
 
 /** One step of an 8 bit color channel, and a little for rounding. */
 private const val COLOR_TOLERANCE = 1.5f / 255f
+
+/** The corner radius of the level's frame. */
+private val GROUP_CORNER = 28.dp
+
+/** The border of the frame, and a little for its smoothed edge. */
+private val GROUP_BORDER = 2.dp
 
 /** The title and four buttons cover far more than this, also without what the picker draws over them. */
 private const val MIN_CHECKED_PIXELS = 100_000
@@ -325,7 +336,8 @@ class ModesTest {
     }
 
     /**
-     * Wherever the menu has its title and buttons, the picker shows its own content or plain background.
+     * Wherever the menu has its title and buttons, the picker shows its own content, the plain fill of
+     * the level's frame or, outside the frame, plain background.
      */
     @Test
     fun nothingOfTheMenuShowsThroughThePicker() {
@@ -336,18 +348,25 @@ class ModesTest {
         val menu = boundsOf("AiTris", "Continue", "Play", "High scores", "Settings")
         openPicker()
         passTime()
-        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back")
+        val own = boundsOf("Choose a mode", "Marathon", "Sprint 40", "Zen", "Back") + levelControls()
+        val group = composeRule.onNodeWithTag(LEVEL_GROUP_TAG).fetchSemanticsNode().boundsInRoot
+        val corner = with(composeRule.density) { GROUP_CORNER.toPx() }
+        val border = with(composeRule.density) { GROUP_BORDER.toPx() }
 
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
 
-        val background = DuskPalette.background
         var checked = 0
         var showing = 0
         for (area in menu) {
             for (x in area.left.toInt() until area.right.toInt()) {
                 for (y in area.top.toInt() until area.bottom.toInt()) {
-                    if (own.any { it.contains(Offset(x.toFloat(), y.toFloat())) }) continue
+                    val at = Offset(x.toFloat(), y.toFloat())
+                    // The border and the rounded corners of the frame are neither fill nor background.
+                    val inGroup = group.contains(at)
+                    val onEdge = inGroup && (!group.deflate(border).contains(at) || group.isCorner(at, corner))
+                    if (onEdge || own.any { it.contains(at) }) continue
                     checked++
+                    val background = if (inGroup) DuskPalette.wellBackground else DuskPalette.background
                     val pixel = pixels[x, y]
                     val difference = maxOf(
                         abs(pixel.red - background.red),
@@ -650,6 +669,9 @@ class ModesTest {
         awaitGame()
         dropMany(Routes.GAME)
         await("game over") { count("Play again") == 1 }
+        // The buttons of the result take no touches at first.
+        composeRule.mainClock.advanceTimeBy(RESULT_CLOSED_MS)
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Play again").performClick()
 
@@ -678,6 +700,15 @@ class ModesTest {
             awaitLevel(level)
         }
     }
+
+    /** Whether [at] lies in one of the squares of side [corner] at the corners of this. */
+    private fun Rect.isCorner(at: Offset, corner: Float): Boolean =
+        (at.x < left + corner || at.x > right - corner) && (at.y < top + corner || at.y > bottom - corner)
+
+    /** The minus, the number and the plus. */
+    private fun levelControls(): List<Rect> =
+        listOf("Lower level", "Starting level 1, for Marathon and Zen", "Raise level")
+            .map { composeRule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot }
 
     private fun boundsOf(vararg texts: String): List<Rect> =
         texts.map { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }

@@ -598,6 +598,11 @@ The game screen collects `viewModel.events` in a `LaunchedEffect` and forwards e
   one to three rows, lock or hold. Moves are heard at most every 80 ms.
 - **When effects are heard.** Only while the screen is resumed and the game is not paused. A pause,
   leaving the foreground during a game, turning Sound off and a new game cut off what is still playing.
+- **Voice lines** (ADR 0026) are prepared, but nobody speaks yet: `DeviceFeedback` takes a `Speaker`, and the app gives it
+  none. A lock has at most one callout, said together with its effect and under the same rules for when effects are heard:
+  a full clear, else the T-spin (mini or full, with its number of rows), else four rows. The last two also say whether
+  they were back to back. Combos, level ups and plain clears of one to three rows have none, and neither has the lock that
+  loses the game. A new callout cuts off the one before.
 - `Music(context)`: one looping `MediaPlayer` playing `R.raw.music_level1` (OGG Vorbis,
   `USAGE_GAME`, `CONTENT_TYPE_MUSIC`, volume 0.5). It plays only while the music setting is on,
   the game phase is `PLAYING` and the screen is at least `RESUMED`; otherwise it is paused (and

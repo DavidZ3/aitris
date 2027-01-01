@@ -36,6 +36,7 @@ the same PR (or before it) that supersedes the old one; the reviewer checks for 
 | [0023](0023-a-newer-finger-takes-over-when-it-acts.md) | A newer finger takes over when it acts, not when it lands | Accepted |
 | [0024](0024-a-board-cell-is-a-block-a-piece-type-or-junk.md) | A board cell is a `Block`: a piece type or junk | Accepted |
 | [0025](0025-themes-sound-sets-and-tracks.md) | Themes reach the screens now; sound sets and tracks wait for their second one | Accepted |
+| [0026](0026-voice-lines.md) | A voice says at most one thing about a lock, through a seam of its own | Accepted |
 
 ## Adding an ADR
 

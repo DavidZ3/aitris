@@ -101,7 +101,7 @@ Sources under `app/src/main/java/dev/aitris/`.
 | | `Playfield.kt`, `LineFlash.kt`, `PiecePreview.kt`, `BlockPainter.kt` | Drawing |
 | | `PauseOverlay.kt`, `ResumeCountdown.kt`, `GameOverOverlay.kt`, `GameOverText.kt` | What lies over the board while the game stands still |
 | `dev.aitris.input` | `GestureController.kt`, `FingerGestures.kt`, `GestureThresholds.kt`, `SwipeSensitivity.kt` (all pure), `GestureModifier.kt` | Touch to `Input`; which of several fingers counts (section 3.1) |
-| `dev.aitris.feedback` | `GameFeedback.kt` (also `DeviceFeedback`), `Haptics.kt`, `Music.kt`, `SoundPlayer.kt`, `SoundEffects.kt`, `EffectPicker.kt` | The one seam for what the player hears and feels (#169), and what is behind it |
+| `dev.aitris.feedback` | `GameFeedback.kt` (also `DeviceFeedback`), `Haptics.kt`, `Music.kt`, `SoundPlayer.kt`, `SoundEffects.kt`, `EffectPicker.kt`, `Speaker.kt`, `CalloutPicker.kt` | The one seam for what the player hears and feels (#169), and what is behind it |
 | `dev.aitris.data` | `DataStore.kt`, `JsonPreference.kt`, `AppGraph.kt` | The one preferences file, one JSON value in it, and the one place that builds the stores |
 | | `GameRecords.kt`, `StoredGameRecords.kt` | What a finished, paused or abandoned game leaves behind (ADRs 0015 and 0018) |
 | | `GameSettings.kt`, `SettingsRepository.kt`; `HighScore*.kt`; `SprintTime*.kt`; `LifetimeStats.kt`, `StatsRepository.kt`; `SavedGame*.kt` | The stores (section 5.2) |
@@ -183,7 +183,7 @@ flowchart TD
    `LinesCleared` into a `LineFlash` and hands every event to `GameFeedback.onEvent`. The screen builds one
    `GameFeedback` per view (`createFeedback`, which tests replace) and calls only `apply(settings)`,
    `update(status, resumed)`, `onEvent` and `release` on it. `apply` comes first, so that music that is off
-   never asks for the audio focus. `EffectPicker` lets one action make one sound (#39). Music follows the
+   never asks for the audio focus. `EffectPicker` lets one action make one sound (#39). `CalloutPicker` chooses what a voice says about a lock, once there is one (ADR 0026). Music follows the
    status, not the events, through a `LifecycleResumeEffect`, so that it also stops inside ON_PAUSE, when no
    further frame may come.
 8. **Records.** The ViewModel reports to `GameRecords`: `onGameOver` with the config, the last snapshot and the
@@ -288,7 +288,7 @@ input's turn comes in the next frame.
   (sounds, haptics, flashes). A T-spin emits `TSpin(kind, lines)` after
   `PieceLocked` and before `LinesCleared`; with no rows cleared it still scores, without a
   `LinesCleared` event. A clear that leaves the board empty emits `FullClear` after it.
-  A Zen game that would top out emits `BoardReset`. Nothing in the app reacts to `TSpin`, `FullClear` or `BoardReset`.
+  A Zen game that would top out emits `BoardReset`. Nothing in the app reacts to them yet; `TSpin` and `FullClear` are there for a voice (ADR 0026).
 - **Pausing.** `Game.pause()` releases every held input (both auto-shift directions and soft drop),
   so a paused game equals its saved and restored copy (#168). `Game.tick` drops inputs unless
   PLAYING, and `GameViewModel.resume()` clears the inputs queued around a pause. `GameScreen` calls
@@ -480,6 +480,7 @@ something speaks against them.
 | A sound or haptic | `soundFor` or `hapticFor`, the rank in `EffectPicker`, `soundLengthMs` | `EffectPicker.pick` for a new event |
 | A theme | A `Palette` in `ui/theme`. The first time also a `theme` setting (row "A setting"), read in `MainActivity` while the start screen stays. Needs step 2 of #259 first: until then the menu, the mode picker, the scores and the background shown while a game loads stay in Dusk | Every colour that is missing. That it can be played is for the palette test; dark themes only |
 | A sound set | Eight files and a `SoundSet` in `feedback`. The first time also `soundFor`, `soundLengthMs` and the loading in `SoundEffects`, and a `sound_set` setting. No screen but Settings | Every effect that is missing. The test of the lengths has to run over the new set |
+| A voice line, a voice set | A class in `feedback` that implements `Speaker`, its files, and the speaker in `DeviceFeedback`. The first time also a `voice` setting, and nothing loaded while it is off (ADR 0026). A callout for something new: `Feat` and its place in `CalloutPicker`. No event, no screen but Settings | Every `Feat` without a line, if the speaker maps them in a `when` without `else`; `CalloutPicker.pick` for a new event. That `silence()` is immediate is for a test on the device |
 | A music track | A file converted as in ASSETS.md, its row there, an entry of `MusicTrack`. The first time also the track in `Music` and `DeviceFeedback.apply`, and a `music_track` setting (#119). No screen but Settings | The file of a new entry |
 | State in the engine | ENGINE.md section 15, "State checklist" | Nothing; `SaveRestoreTest` finds most omissions |
 | Something that moves | Its own effect with an end, its state read while drawing | Nothing; the battery rule in APP.md section 4 and ADR 0016 |

@@ -8,7 +8,8 @@ Implementation: `SoundEffects` (#107) and `Music` (#118) are wired through `Devi
 makes one sound (`EffectPicker`, APP.md section 9): a lock that clears rows plays the clear only. Effects count as our own
 audio for the `isMusicActive` check.
 
-See also: [0025](0025-themes-sound-sets-and-tracks.md) says how more sound sets and tracks fit in later.
+See also: [0025](0025-themes-sound-sets-and-tracks.md) says how more sound sets and tracks fit in later, and
+[0026](0026-voice-lines.md) how a voice is heard as well as the one sound of an action.
 
 ## Context
 

@@ -6,7 +6,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavHostController
@@ -134,7 +133,7 @@ class GameGesturesTest {
     fun tapOnTopBarIsIgnored() {
         val before = checkNotNull(viewModel.state.value.active)
 
-        composeRule.onNodeWithText("NEXT").performTouchInput {
+        composeRule.onNodeWithTag("topBar").performTouchInput {
             down(center)
             advanceEventTime(TAP_HOLD_MS)
             up()

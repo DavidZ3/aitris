@@ -1,5 +1,9 @@
 package dev.aitris.nav
 
+import dev.aitris.game.BEST_TAG
+import dev.aitris.data.HighScore
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assert
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
@@ -10,6 +14,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,17 +39,20 @@ import dev.aitris.chooseMode
 import dev.aitris.closeAppStore
 import dev.aitris.data.AppGraph
 import dev.aitris.data.GameSettings
+import dev.aitris.data.NextPieces
 import dev.aitris.data.SettingsRepository
 import dev.aitris.engine.Board
 import dev.aitris.engine.GameStatus
 import dev.aitris.game.GESTURE_AREA_TAG
 import dev.aitris.game.GameViewModel
+import dev.aitris.game.NEXT_COLUMN_TAG
 import dev.aitris.input.SwipeSensitivity
 import dev.aitris.isPlayfieldShown
 import dev.aitris.ui.theme.DuskPalette
 import java.io.File
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +152,17 @@ class SettingsWiringTest {
         samples.forEach { assertNear(samples.outline, it) }
     }
 
+    /** The stored score reaches a game opened from the menu, through the nav host and the graph. */
+    @Test
+    fun aStoredBestScoreIsShownBesideTheBoard() {
+        runBlocking { graph.highScores.submit(HighScore(24_310L, 4, 31, 1L)) }
+        play()
+
+        await("the best score") { composeRule.onAllNodesWithTag(BEST_TAG).fetchSemanticsNodes().isNotEmpty() }
+
+        composeRule.onNodeWithTag(BEST_TAG).assert(hasText("24310"))
+    }
+
     @Test
     fun theGhostTurnedOffOnTheSettingsScreenIsNotDrawn() {
         turnOffOnTheSettingsScreen("Ghost piece", GameSettings(ghost = false))
@@ -195,6 +214,81 @@ class SettingsWiringTest {
         assertTrue("no game once the settings are loaded", hasGameViewModel())
         await("a running game") { composeRule.runOnUiThread { gameViewModel().state.value.status } == GameStatus.PLAYING }
         assertEquals(listOf(listOf(GameSettings(music = false))), applied())
+    }
+
+    @Test
+    fun byDefaultTheNextGameHasTheNextPiecesBesideTheBoard() {
+        play()
+
+        assertPlace(NextPieces.RIGHT)
+    }
+
+    @Test
+    fun leftChosenOnTheSettingsScreenReachesTheNextGame() {
+        choose("Left", NextPieces.LEFT)
+        play()
+
+        assertPlace(NextPieces.LEFT)
+    }
+
+    @Test
+    fun topChosenOnTheSettingsScreenReachesTheNextGame() {
+        choose("Top", NextPieces.TOP)
+        play()
+
+        assertPlace(NextPieces.TOP)
+    }
+
+    @Test
+    fun aContinuedGameFollowsThePlaceChosenSinceItWasLeft() {
+        play()
+        quitToMenu()
+        choose("Top", NextPieces.TOP)
+        continueGame()
+        assertPlace(NextPieces.TOP)
+
+        quitToMenu()
+        choose("Left", NextPieces.LEFT)
+        continueGame()
+        assertPlace(NextPieces.LEFT)
+    }
+
+    /** The last game got [place], and shows the next pieces in the top bar for Top and beside the board else. */
+    private fun assertPlace(place: NextPieces) {
+        assertEquals(place, applied().last().last().nextPieces)
+        val inBar = if (place == NextPieces.TOP) 1 else 0
+        assertEquals(inBar, composeRule.onAllNodesWithTag("next2").fetchSemanticsNodes().size)
+        assertEquals(1 - inBar, composeRule.onAllNodesWithTag(NEXT_COLUMN_TAG).fetchSemanticsNodes().size)
+    }
+
+    private fun quitToMenu() {
+        composeRule.onNodeWithContentDescription("Pause").performClick()
+        await("the pause overlay") {
+            composeRule.onAllNodesWithText("Quit to menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Quit to menu").performClick()
+        awaitRoute(Routes.MENU)
+        composeRule.awaitSystemBars(composeRule.activity, visible = true)
+        composeRule.mainClock.advanceTimeByFrame()
+    }
+
+    private fun continueGame() {
+        await("Continue") { composeRule.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("Continue").performClick()
+        awaitRoute(Routes.GAME_CONTINUE)
+        await("the playfield") { composeRule.isPlayfieldShown() }
+        composeRule.awaitSystemBars(composeRule.activity, visible = false)
+        composeRule.mainClock.advanceTimeByFrame()
+    }
+
+    /** From the menu: taps [label] on the Settings screen and returns to the menu. */
+    private fun choose(label: String, place: NextPieces) {
+        open("Settings", Routes.SETTINGS)
+        await("the switches") { composeRule.onAllNodes(isToggleable()).fetchSemanticsNodes().size == 4 }
+        composeRule.onNodeWithText(label).performScrollTo().performClick()
+        await("$label in the store of the graph") { stored().nextPieces == place }
+        composeRule.onNodeWithText("Back").performClick()
+        awaitRoute(Routes.MENU)
     }
 
     @Test
@@ -358,9 +452,11 @@ class SettingsWiringTest {
 
         val bitmap = composeRule.onNodeWithTag(PLAYFIELD_TAG).captureToImage().asAndroidBitmap()
         val cell = bitmap.width / Board.WIDTH.toFloat()
+        // The board shows 20 rows, or 22 with the pieces beside it.
+        val rows = (bitmap.height / cell).roundToInt()
         val pixels = cells.map {
             val x = (it.x + GHOST_INSET) * cell
-            val y = (Board.VISIBLE_HEIGHT - 1 - it.y + 0.5f) * cell
+            val y = (rows - 1 - it.y + 0.5f) * cell
             val argb = bitmap.getPixel(x.toInt(), y.toInt())
             Color(AndroidColor.red(argb), AndroidColor.green(argb), AndroidColor.blue(argb))
         }

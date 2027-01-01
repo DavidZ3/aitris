@@ -20,7 +20,8 @@ import dev.aitris.engine.GameSnapshot
 import dev.aitris.ui.theme.Palette
 
 /**
- * The well: the visible bottom [Board.VISIBLE_HEIGHT] rows of the board, drawn in one [Canvas].
+ * The well: the bottom [rows] rows of the board, drawn in one [Canvas]. Rows above [Board.VISIBLE_HEIGHT]
+ * (the side layout shows two) lie on a darker ground over a line.
  * The draw lambda reads only the [WellState] of the snapshot, and the flash and its age, so a new
  * snapshot that looks the same draws nothing, and nothing here recomposes. See APP.md section 4.
  */
@@ -30,6 +31,7 @@ fun Playfield(
     palette: Palette,
     modifier: Modifier = Modifier,
     showGhost: Boolean = true,
+    rows: Int = Board.VISIBLE_HEIGHT,
     flash: () -> LineFlash?,
     flashAgeMs: () -> Float,
 ) {
@@ -39,8 +41,11 @@ fun Playfield(
     Canvas(modifier.testTag("playfield")) {
         val cell = size.width / Board.WIDTH
         drawRect(palette.wellBackground)
-        drawGrid(cell, palette)
-        visibleCells(well, cell, palette, showGhost).forEach {
+        val above = (rows - Board.VISIBLE_HEIGHT) * cell
+        if (above > 0f) drawRect(palette.bufferBackground, size = Size(size.width, above))
+        drawGrid(cell, palette, rows)
+        if (above > 0f) drawLine(palette.wellBorder, Offset(0f, above), Offset(size.width, above), 2.dp.toPx())
+        visibleCells(well, cell, palette, showGhost, rows).forEach {
             if (it.ghost) {
                 drawGhost(it.origin.x, it.origin.y, cell, it.color)
             } else {
@@ -53,7 +58,7 @@ fun Playfield(
         )
         val current = flash()
         val age = flashAgeMs()
-        flashRows(current, age, cell).forEach {
+        flashRows(current, age, cell, rows).forEach {
             drawRect(
                 color = Color.White,
                 topLeft = Offset(0f, it.top),
@@ -87,27 +92,28 @@ internal data class CellDraw(val origin: Offset, val color: Color, val ghost: Bo
 /**
  * Every block that belongs in the well for [well], in draw order: locked cells first (row by
  * row from the floor, left to right), then the ghost (when [showGhost]), then the active piece.
- * Cells at `y >= VISIBLE_HEIGHT` are hidden and skipped.
+ * Cells at `y >= rows` are hidden and skipped.
  */
 internal fun visibleCells(
     well: WellState,
     cell: Float,
     palette: Palette,
     showGhost: Boolean,
+    rows: Int = Board.VISIBLE_HEIGHT,
 ): List<CellDraw> {
     val draws = mutableListOf<CellDraw>()
-    for (y in 0 until Board.VISIBLE_HEIGHT) {
+    for (y in 0 until rows) {
         for (x in 0 until Board.WIDTH) {
             val block = well.board[x, y] ?: continue
-            draws += CellDraw(cellOrigin(x, y, cell), palette.colorOf(block))
+            draws += CellDraw(cellOrigin(x, y, cell, rows), palette.colorOf(block))
         }
     }
-    draws += ghostCells(well, showGhost, cell, palette)
+    draws += ghostCells(well, showGhost, cell, palette, rows)
     well.active?.let { piece ->
         val color = palette.pieces.getValue(piece.type)
         piece.cells()
-            .filter { it.y < Board.VISIBLE_HEIGHT }
-            .forEach { draws += CellDraw(cellOrigin(it.x, it.y, cell), color) }
+            .filter { it.y < rows }
+            .forEach { draws += CellDraw(cellOrigin(it.x, it.y, cell, rows), color) }
     }
     return draws
 }
@@ -116,13 +122,14 @@ internal fun visibleCells(
  * The landing ghost cells for [well], in the ghost color of the active piece. Empty when
  * [showGhost] is false, when there is no active piece or ghost, or when a ghost cell is
  * occupied by the active piece (a resting piece hides its own ghost). Cells at
- * `y >= VISIBLE_HEIGHT` are skipped.
+ * `y >= rows` are skipped.
  */
 internal fun ghostCells(
     well: WellState,
     showGhost: Boolean,
     cell: Float,
     palette: Palette,
+    rows: Int = Board.VISIBLE_HEIGHT,
 ): List<CellDraw> {
     val active = well.active ?: return emptyList()
     val ghost = well.ghost ?: return emptyList()
@@ -130,15 +137,15 @@ internal fun ghostCells(
     val color = palette.ghosts.getValue(active.type)
     val activeCells = active.cells().toSet()
     return ghost.cells()
-        .filter { it.y < Board.VISIBLE_HEIGHT && it !in activeCells }
-        .map { CellDraw(cellOrigin(it.x, it.y, cell), color, ghost = true) }
+        .filter { it.y < rows && it !in activeCells }
+        .map { CellDraw(cellOrigin(it.x, it.y, cell, rows), color, ghost = true) }
 }
 
 /** Screen position of the top-left corner of board cell `(x, y)`. Row 0 is at the floor. */
-internal fun cellOrigin(x: Int, y: Int, cellSize: Float): Offset =
-    Offset(x * cellSize, (Board.VISIBLE_HEIGHT - 1 - y) * cellSize)
+internal fun cellOrigin(x: Int, y: Int, cellSize: Float, rows: Int = Board.VISIBLE_HEIGHT): Offset =
+    Offset(x * cellSize, (rows - 1 - y) * cellSize)
 
-private fun DrawScope.drawGrid(cell: Float, palette: Palette) {
+private fun DrawScope.drawGrid(cell: Float, palette: Palette, rows: Int) {
     for (i in 1 until Board.WIDTH) {
         drawLine(
             color = palette.gridLine,
@@ -147,7 +154,7 @@ private fun DrawScope.drawGrid(cell: Float, palette: Palette) {
             strokeWidth = 1f,
         )
     }
-    for (j in 1 until Board.VISIBLE_HEIGHT) {
+    for (j in 1 until rows) {
         drawLine(
             color = palette.gridLine,
             start = Offset(0f, j * cell),

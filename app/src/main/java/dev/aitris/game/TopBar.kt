@@ -158,7 +158,7 @@ private fun Modifier.shrunkToFit() = layout { measurable, constraints ->
 
 /** Shows [content] at a font scale of at most 1. A smaller scale stays as it is. */
 @Composable
-private fun WithoutLargerFonts(content: @Composable () -> Unit) {
+internal fun WithoutLargerFonts(content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val capped = Density(density.density, density.fontScale.coerceAtMost(1f))
     CompositionLocalProvider(LocalDensity provides capped, content = content)

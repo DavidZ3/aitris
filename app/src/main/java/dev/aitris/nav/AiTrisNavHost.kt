@@ -190,6 +190,7 @@ private fun GameDestination(
                     configFactory = { previous -> newGameConfig(mode, previous, startLevel ?: settings.startLevel) },
                     records = graph.records,
                     initialGame = opening.saved,
+                    loadBest = graph::loadBest,
                 )
             },
             settings = settings,

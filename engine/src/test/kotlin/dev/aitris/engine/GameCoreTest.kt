@@ -586,13 +586,14 @@ class GameCoreTest {
     @Test
     fun lockWithSomeCellsVisibleIsNotLockOut() {
         // Same board, but the piece locks in column 6 with rows 19..22: one visible cell, so not lock out.
-        // The next O cannot spawn because (5,18) is filled, which is the only game over expected here.
+        // The next O fits at none of its three positions, because (5,18) and (4,20) are filled. That block out is
+        // the only game over expected here.
         val game = Game(
             GameConfig(seed = 42),
             boardOf(
                 18 to "...#.##...",
                 19 to ".......#..",
-                20 to "####....##",
+                20 to "#####...##",
             ),
         )
         game.start()

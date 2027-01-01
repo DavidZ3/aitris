@@ -511,7 +511,7 @@ class GameViewModelTouchTest {
 
     /**
      * The seed-42 game with its I on the floor, 1 ms before its lock, which no step can put off any more.
-     * [rowsBelowTheTop] are the rows 19 and 18 of the board, where the O spawns.
+     * [rowsBelowTheTop] are the highest rows of the board from row 18, where the O spawns.
      */
     private fun restore(rowsBelowTheTop: List<String>, records: GameRecords = NoGameRecords) {
         val saved = Game(GameConfig(seed = 42)).also { it.start() }.save()
@@ -568,7 +568,7 @@ class GameViewModelTouchTest {
                 return GameOverSummary.Score(1)
             }
         }
-        restore(rowsBelowTheTop = List(2) { "....##...." }, records)
+        restore(rowsBelowTheTop = List(3) { "....##...." }, records)
         val received = collectEvents()
         vm.onTouchStart(FINGER)
         stepLeft()

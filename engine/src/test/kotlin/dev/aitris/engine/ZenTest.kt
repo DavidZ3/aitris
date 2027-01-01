@@ -24,11 +24,11 @@ class ZenTest {
     private val lockOutBoard =
         (List(19) { empty } + "###....###" + "###...####" + List(19) { empty }).joinToString("\n")
 
-    /** One block in column 6 of row 19, where the I spawns and the O does not. */
-    private val holdBlockOutBoard = (listOf("......#...") + List(19) { empty }).joinToString("\n")
+    /** Blocks in column 6 of rows 19 to 21, where the I spawns and is raised to, and the O does not. */
+    private val holdBlockOutBoard = (List(3) { "......#..." } + List(19) { empty }).joinToString("\n")
 
-    /** Two blocks where the O spawns, clear of an I lying on the floor. */
-    private val oBlockOutBoard = (List(2) { "....##...." } + List(18) { empty }).joinToString("\n")
+    /** Blocks where the O spawns and is raised to, clear of an I lying on the floor. */
+    private val oBlockOutBoard = (List(3) { "....##...." } + List(18) { empty }).joinToString("\n")
 
     /** A PLAYING game restored from a seed-42 game, after [change] has edited its saved state. */
     private fun restored(config: GameConfig, change: (SavedGame) -> SavedGame): Game {

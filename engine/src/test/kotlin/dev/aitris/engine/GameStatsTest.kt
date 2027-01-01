@@ -86,7 +86,7 @@ class GameStatsTest {
 
     @Test
     fun aLockBeforeABlockOutCountsItsPieceAndClear() {
-        // After the quad, the two blocks at rows 22 and 23 move down onto the spawn area.
+        // After the quad, the blocks at rows 22 to 24 move down onto the three spawn positions.
         val game = started(board = quadThenBlockOutBoard())
 
         val result = game.tick(0, quadKeys)

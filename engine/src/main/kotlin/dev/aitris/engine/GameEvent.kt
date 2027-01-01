@@ -14,7 +14,7 @@ enum class GameOverReason {
 
 /** Something that happened during [Game.start] or [Game.tick]. */
 sealed interface GameEvent {
-    /** A new piece of [type] appeared at its spawn position: the first piece from start, the next piece after a lock, or the piece taken from hold. */
+    /** A new piece of [type] appeared at its spawn position, or one or two rows higher if that was blocked: the first piece from start, the next piece after a lock, or the piece taken from hold. */
     data class Spawned(val type: PieceType) : GameEvent
 
     /** The active piece moved one column, or slid to the wall for auto-shift. Emitted once per successful move. */

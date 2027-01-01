@@ -147,14 +147,17 @@ fun Board.clearRows(rows: List<Int>): Board   // remove those rows; every row ab
 - `fun spawn(type: PieceType): ActivePiece` returns rotation `SPAWN` at:
   - I, J, L, S, T, Z: `x = 3, y = 17` (cells occupy rows 18..19; I occupies row 19 only)
   - O: `x = 4, y = 18` (cells occupy columns 4..5, rows 18..19)
+- `fun spawnOn(board: Board, type: PieceType): ActivePiece?` returns the first of `spawn(type)`, the same piece one
+  row higher and the same piece two rows higher that `board.canPlace`, or null when none of the three fits.
+  Rotation and `x` are unchanged. No cell of a raised piece is above row 21.
 - `fun isLockOut(cells: List<Cell>): Boolean` is true when the list is not empty and **every**
   cell has `y >= Board.VISIBLE_HEIGHT` (an empty list returns false).
 
 A game tops out in exactly two ways (Sprint and Cheese also end with `GOAL_REACHED`, a third way, section 17;
 Zen never tops out, it clears the board instead, section 17):
 
-- **Block out**: a newly spawned piece (from the queue or from hold) does not fit
-  (`!board.canPlace(spawned)`).
+- **Block out**: a new piece (from the queue or from hold) fits neither at its spawn position nor one or two rows
+  above it (`spawnOn(board, type) == null`).
 - **Lock out**: a piece locks with every cell above the visible area (`isLockOut`).
   Checked before clearing lines. In Sprint and Cheese, a lock that also reaches the goal is not a lock out
   (section 17).
@@ -427,7 +430,7 @@ class HoldSlot {
 }
 ```
 
-The game spawns `outcome.previouslyHeld` (fresh, via `Spawner.spawn`) or, if that is null,
+The game spawns `outcome.previouslyHeld` (fresh, as every new piece, section 14.4) or, if that is null,
 takes the next piece from the queue.
 
 ## 14. Game
@@ -625,10 +628,11 @@ lockActive():
     spawnNext(queue.take())
 
 spawnNext(type):
-    piece = Spawner.spawn(type)
-    if (!board.canPlace(piece)) {
+    piece = Spawner.spawnOn(board, type)                // section 6: spawn position, then 1 and 2 rows higher
+    if (piece == null) {
         if (config.mode != ZEN) { gameOver(BLOCK_OUT); return }
-        resetBoard()                                    // the piece always fits an empty board
+        resetBoard()
+        piece = Spawner.spawn(type)                     // always fits an empty board
     }
     active = piece; lowestY = piece.y; lastActionWasRotation = false; lastKickIndex = 0
     gravityAccumulator = 0.0; lockDelay.onNewPiece()
@@ -659,7 +663,7 @@ time, and the lock that reaches a goal (then `GameOver(GOAL_REACHED)` follows). 
 - Seed 42 with an initial board whose row 0 is `###....###`: `start()` then `tick(19499)`
   gives events `PieceLocked`, `LinesCleared(rows = [0], points = 900, combo = 0, backToBack = false)`,
   `FullClear`, `Spawned(O)`; score 900; the board is empty afterwards.
-- Seed 42 with an initial board whose rows 18 and 19 are both `.#########`: `start()` returns
+- Seed 42 with an initial board whose rows 18 to 21 are all `.#########`: `start()` returns
   events `[GameOver(BLOCK_OUT)]` and status is GAME_OVER.
 - Seed 42, `start()`, `tick(0, listOf(MoveLeftPressed))`: active x = 2. Then ticking 1 ms at a
   time with left still held, `Moved` events occur at 170 ms and 220 ms, after which the piece is
@@ -851,9 +855,9 @@ enum class GameMode { MARATHON, SPRINT, ZEN, CHEESE }
 - **ZEN**: no goal and no game over. `sprintGoal` is ignored.
   - The level never increases, as in Sprint.
   - A Zen game never tops out. Wherever Marathon would end with `BLOCK_OUT` or `LOCK_OUT` (a normal
-    spawn, a spawn caused by hold, a lock), the board becomes `Board.empty()`, `BoardReset` is emitted
+    spawn, a spawn caused by hold, a lock; a spawn only when all three positions of section 6 are blocked), the board becomes `Board.empty()`, `BoardReset` is emitted
     where `GameOver` would have been, and play continues in the same tick with a piece spawned at its
-    normal position. The status stays PLAYING.
+    spawn position. The status stays PLAYING.
   - The new piece starts like any spawned piece (gravity accumulator, lock delay, lock resets,
     `lowestY` and T-spin state are fresh). Held keys stay held, except soft drop when the reset
     comes from a lock (14.3), and the remaining inputs and time of the tick apply to it.
@@ -952,7 +956,7 @@ Worked examples. The holes are written top row first.
 | C8 | 3 junk rows, 5 left | clears nothing | `JunkAdded(2)`, 5 rows |
 | C9 | 2 junk rows, 2 left | clears the top one | no `JunkAdded`, 1 row, `linesLeft` 1 |
 | C10 | 1 junk row, 1 left | clears it | `LinesCleared`, `GameOver(GOAL_REACHED)`, `linesLeft` 0 |
-| C11 | 4 junk rows, a block at (4, 13) | clears nothing, the next piece is O | `JunkAdded(5)`, `GameOver(BLOCK_OUT)` |
+| C11 | 4 junk rows, a tower in column 4 up to y = 15 | clears nothing, the next piece is O | `JunkAdded(5)`, `GameOver(BLOCK_OUT)` |
 | C12 | 1 junk row, 1 left, three rows of pieces above it | clears all four | `LinesCleared` with 800 + 2000 points, `FullClear`, `GameOver(GOAL_REACHED)` |
 
 ## 18. Not in v1

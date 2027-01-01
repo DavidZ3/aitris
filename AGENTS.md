@@ -149,6 +149,8 @@ Rules:
 - "Instrumentation run failed ... Expected N tests, received M" (or "status -1") is an
   infrastructure failure. Rerun once on the same slot and report both results in the PR. Twice in a
   row is a finding.
+- `acquire` also repairs a missing display cutout (overlay `pixel_8` enabled, top inset 0); if it
+  prints a `WARNING` about the cutout, do not trust a `GameGesturesTest` result from that slot.
 - Never start an emulator yourself, and never `emu kill` without holding that exact slot. If the
   emulator of the slot you hold is wedged (adb shows `offline` for over a minute), you may
   `"$ADB" -s <serial> emu kill` it, then `release` and `acquire` again (the script boots whatever

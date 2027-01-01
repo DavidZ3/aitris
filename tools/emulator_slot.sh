@@ -6,12 +6,16 @@
 #       20 s and giving up after 90 minutes. Writes "<owner> <date>" to the lock's owner file,
 #       boots the slot's emulator if adb does not list its serial, waits until
 #       sys.boot_completed is 1 and `pm path android` reports a package (so the first connected
-#       run cannot start before PackageManager is up), clears ANR dialogs (below), and prints
+#       run cannot start before PackageManager is up), checks the display cutout (below), clears
+#       ANR dialogs (below), and prints
 #       SLOT=<k> SERIAL=<serial>  as the LAST line of stdout (progress goes to
 #       stderr). When sourced it also exports EMU_SLOT, ANDROID_SERIAL and ADB.
 #       A second acquire by the same owner returns the slot that owner already holds (also one
 #       above $EMU_SLOTS), never a second one.
 #       If anything fails after the lock was taken, the lock is released again.
+#       Display cutout: when the top inset is 0 although the overlay
+#       com.android.internal.emulation.pixel_8 is enabled, it turns that overlay and its systemui
+#       twin off and on once, and prints a WARNING if the inset is still 0 (or cannot be read).
 #       ANR dialogs: it sets `settings put global hide_error_dialogs 1`, and while an
 #       "Application Not Responding" window has focus it makes up to 3 tries: first it
 #       force-stops the named package (for `system` it taps Wait), then it taps Wait (a dialog
@@ -35,6 +39,7 @@
 # Overridable (tests): EMU_LOCK_BASE (/c/dev), EMU_SLOTS (2), EMU_POLL_SECONDS (20),
 # EMU_GIVE_UP_SECONDS (5400), EMU_BOOT_TIMEOUT_SECONDS (600), EMU_AVD (Pixel_8_API_36),
 # EMU_ADB_TIMEOUT_SECONDS (30, per adb call), EMU_ANR_WAIT_SECONDS (2, after a dismissal),
+# EMU_CUTOUT_WAIT_SECONDS (4, after the overlays are turned off, and again after on),
 # EMU_SKIP_BOOT=1 (take the lock only, never touch adb or the emulator).
 # Tests: bash tools/test_emulator_slot.sh (fake adb, no device needed).
 
@@ -169,7 +174,41 @@ _emu_clear_anr() {  # $1 = adb, $2 = serial
     echo "emulator_slot: WARNING: ANR dialog of '$name' is still on screen on $2" >&2
 }
 
-# Boots the emulator of slot $1 if needed, then clears ANR dialogs.
+# Prints the top inset of the display cutout in pixels. Fails when it cannot be read.
+_emu_cutout_top() {  # $1 = adb, $2 = serial
+    local dump top
+    dump="$(_emu_adb "$1" "$2" shell dumpsys window displays 2>/dev/null)" || return 1
+    top="$(sed -n 's/.*mDisplayCutout=DisplayCutout{insets=Rect([0-9]*, \([0-9]*\) .*/\1/p' <<< "$dump" \
+        | head -n 1)"
+    [ -n "$top" ] && printf '%s\n' "$top"
+}
+
+# An emulator can run with the cutout overlay of its AVD enabled but not in effect: the board then
+# takes the full width and GameGesturesTest fails. Never fails, like _emu_clear_anr.
+_emu_check_cutout() {  # $1 = adb, $2 = serial
+    local top list step part
+    if top="$(_emu_cutout_top "$1" "$2")"; then
+        [ "$top" = 0 ] || return 0
+        if list="$(_emu_adb "$1" "$2" shell cmd overlay list 2>/dev/null)"; then
+            # An AVD without this overlay has no cutout to miss.
+            grep -qxF '[x] com.android.internal.emulation.pixel_8' <<< "${list//$'\r'/}" || return 0
+            echo "emulator_slot: no display cutout on $2, turning its overlays off and on" >&2
+            for step in disable enable; do
+                for part in internal systemui; do
+                    _emu_adb "$1" "$2" shell cmd overlay "$step" --user 0 \
+                        "com.android.$part.emulation.pixel_8" >/dev/null 2>&1
+                done
+                sleep "${EMU_CUTOUT_WAIT_SECONDS:-4}"
+            done
+            top="$(_emu_cutout_top "$1" "$2")" && [ "$top" != 0 ] && return 0
+            echo "emulator_slot: WARNING: $2 still has no display cutout; GameGesturesTest will fail on it" >&2
+            return 0
+        fi
+    fi
+    echo "emulator_slot: WARNING: cannot check the display cutout of $2" >&2
+}
+
+# Boots the emulator of slot $1 if needed, checks its display cutout, then clears ANR dialogs.
 _emu_ensure_booted() {  # $1 = slot, $2 = adb, $3 = sdk, $4 = owner
     local serial="emulator-$(_emu_port "$1")"
     local listing tries=1 slots="${EMU_SLOTS:-2}" prefix=""
@@ -204,6 +243,7 @@ emulator_slot: and report it.
 EOM
         return 1
     fi
+    _emu_check_cutout "$2" "$serial"
     _emu_clear_anr "$2" "$serial"
 }
 
@@ -297,7 +337,7 @@ _emu_main() {
 _emu_main "$@"
 _emu_rc=$?
 unset -f _emu_main _emu_acquire _emu_release _emu_ensure_booted _emu_wait_boot _emu_start \
-    _emu_adb _emu_anr_in_focus _emu_press_wait _emu_clear_anr \
+    _emu_adb _emu_anr_in_focus _emu_press_wait _emu_clear_anr _emu_cutout_top _emu_check_cutout \
     _emu_ensure_avd _emu_avd_for _emu_owner_of _emu_port _emu_lock_dir
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     exit "$_emu_rc"

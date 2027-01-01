@@ -31,6 +31,10 @@ jobs:
         run: bash tools/test_emulator_slot.sh
         timeout-minutes: 3
 
+      - name: Full run script tests
+        run: bash tools/test_full_run.sh
+        timeout-minutes: 3
+
       - name: Release script tests
         run: bash tools/test_publish_release.sh
         timeout-minutes: 3

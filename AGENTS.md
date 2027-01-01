@@ -111,6 +111,18 @@ trap 'bash tools/emulator_slot.sh release "$EMU_SLOT" issue-<number>' EXIT
 "$ADB" shell am start -n dev.stackfall/dev.aitris.MainActivity
 ```
 
+**Full run on both emulators:** `bash tools/full_run.sh` (`RUNS=2` for the two runs before a merge) builds
+the two APKs once, takes both slots itself (do not hold one already) and runs half of the tests on each
+with `am instrument` and `numShards`; with only one slot free it runs everything there. Start it with
+`run_in_background`: it takes about 11 minutes, against 17 on one emulator (1 January 2027, 495 tests), plus
+any wait for a slot. It prints `full run <i> rc=<rc> testcases=<n> failures=<n> time=<t>` to
+`build/full_run.log`, lists failed and skipped tests with their message, and fails if a test was skipped or
+did not run exactly once. The app is reinstalled before each run. Within a run app data stays from test to
+test, as with Gradle, but a half has other tests before a given one than a run on one emulator has.
+This split run is the normal check before a merge. Run `connectedDebugAndroidTest` on one emulator as well
+when a change touches saved data, listeners or other state that lives between tests, or when a failure appears
+in only one of the two kinds of run. It does not replace the three runs of section 5.
+
 Rules:
 - Device tasks (`connected*`, `device*`, `install*`, `uninstall*`) refuse to run unless `ANDROID_SERIAL` is an `emulator-NNNN` serial, and reject `--serial` (a Gradle guard in `app/build.gradle.kts`), so the owner's phone is never touched. Never pass `-Paitris.allowDevice`; it is for the owner only.
 - `acquire` is safe to repeat: the same owner gets the slot it already holds, so a short polling

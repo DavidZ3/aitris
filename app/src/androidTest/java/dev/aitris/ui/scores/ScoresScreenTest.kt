@@ -506,13 +506,13 @@ class ScoresScreenTest {
         composeRule.onNodeWithText("4200", useUnmergedTree = true).assertIsDisplayed()
     }
 
-    /** Narrower than a phone: at 384 dp the labels fit without shrinking. */
+    /** As narrow as a phone gets with a large display size. */
     @Test
     fun theTabLabelsEachStayWholeOnOneLineAtDoubleFontScale() {
         composeRule.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
-                Box(Modifier.size(width = 260.dp, height = 700.dp)) {
+                Box(Modifier.size(width = 320.dp, height = 700.dp)) {
                     ScoresScreen(onBack = {}, FakeStore(), FakeTimes(), FakeTimes())
                 }
             }

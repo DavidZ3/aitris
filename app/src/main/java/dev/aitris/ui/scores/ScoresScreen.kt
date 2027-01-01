@@ -70,7 +70,7 @@ private val LINES_MIN_WIDTH = 62.sp
 private val PIECES_MIN_WIDTH = 72.sp
 
 /** A tab label shrinks from its usual size rather than wrap: tabs are narrow with large fonts. */
-private val TAB_LABEL_SIZE = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+private val TAB_LABEL_SIZE = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
 
 /** A cell shrinks in the same way when its row does not fit: a score, a time or a date never wraps. */
 private val CELL_SIZE = 14.sp

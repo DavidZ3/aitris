@@ -428,6 +428,16 @@ gesture area is everything under the header band, the column included. Swipe ste
 width as before (30 dp at full size, about 35 dp in the top layout on the same screen), so a column
 takes a slightly shorter swipe.
 
+### The name of the mode
+
+MARATHON, SPRINT, CHEESE or ZEN stands in capitals on the top two rows the well shows, centered over
+the width and over the two rows, in all three layouts (`game/WellGround.kt`). The text is 0.84 of a
+cell high in every system font size, bold, with 0.23 of that between the letters. Its color
+(`Palette.modeName`) is faint and lets the ground through. It lies over the ground and the grid and
+under every block, the ghost, the line flash and the overlays, so it hides nothing. It is laid out
+once for each size and mode and is not drawn again as pieces move or the time runs. A screen reader
+hears the mode once, as the game screen appears; the drawn word is not a node of its own.
+
 ## 7. Button controls
 
 Removed (owner decision): the game is played with gestures only (section 8). There are no

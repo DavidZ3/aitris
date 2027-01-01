@@ -38,12 +38,14 @@ fun Playfield(
     flash: () -> LineFlash?,
     flashAgeMs: () -> Float,
     mode: GameMode? = null,
+    onNameLayout: () -> Unit = {},
+    onGroundDraw: () -> Unit = {},
 ) {
     val latestSnapshot by rememberUpdatedState(snapshot)
     // Invalidates the drawing only when the result differs, not with every new snapshot.
     val well by remember { derivedStateOf { latestSnapshot().toWellState() } }
     Box(modifier.testTag("playfield")) {
-        WellGround(mode, palette, rows, Modifier.matchParentSize())
+        WellGround(mode, palette, rows, Modifier.matchParentSize(), onNameLayout, onGroundDraw)
         Canvas(Modifier.matchParentSize().graphicsLayer()) {
             val cell = size.width / Board.WIDTH
             visibleCells(well, cell, palette, showGhost, rows).forEach {

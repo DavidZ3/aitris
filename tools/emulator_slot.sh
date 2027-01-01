@@ -13,9 +13,10 @@
 #       A second acquire by the same owner returns the slot that owner already holds (also one
 #       above $EMU_SLOTS), never a second one.
 #       If anything fails after the lock was taken, the lock is released again.
-#       Display cutout: when the top inset is 0 although the overlay
-#       com.android.internal.emulation.pixel_8 is enabled, it turns that overlay and its systemui
-#       twin off and on once, and prints a WARNING if the inset is still 0 (or cannot be read).
+#       Display cutout (slots of the Pixel 8 AVD and its copies): when the top inset is 0 and the
+#       overlay com.android.internal.emulation.pixel_8 is listed (on or off), it turns that overlay
+#       and its systemui twin off and on once. A failed enable is tried twice, then a WARNING gives
+#       the command. A WARNING also says when the inset is still 0 or cannot be read.
 #       ANR dialogs: it sets `settings put global hide_error_dialogs 1`, and while an
 #       "Application Not Responding" window has focus it makes up to 3 tries: first it
 #       force-stops the named package (for `system` it taps Wait), then it taps Wait (a dialog
@@ -183,23 +184,34 @@ _emu_cutout_top() {  # $1 = adb, $2 = serial
     [ -n "$top" ] && printf '%s\n' "$top"
 }
 
-# An emulator can run with the cutout overlay of its AVD enabled but not in effect: the board then
-# takes the full width and GameGesturesTest fails. Never fails, like _emu_clear_anr.
-_emu_check_cutout() {  # $1 = adb, $2 = serial
-    local top list step part
+# An emulator can run with its cutout overlay not in effect: the board then takes the full width and
+# GameGesturesTest fails. Every system image lists the Pixel 8 overlay, so this applies only to the
+# slots of the Pixel 8 AVD and its copies. Listed is enough, on or off: an overlay left off by an
+# unfinished repair is turned on by the next one. Never fails, like _emu_clear_anr.
+_emu_check_cutout() {  # $1 = adb, $2 = serial, $3 = AVD of the slot
+    local top list part overlay
+    case "$3" in
+        Pixel_8_API_36 | Pixel_8_API_36_[a-z]) ;;
+        *) return 0 ;;
+    esac
+    # The top inset only: the app is portrait only.
     if top="$(_emu_cutout_top "$1" "$2")"; then
         [ "$top" = 0 ] || return 0
         if list="$(_emu_adb "$1" "$2" shell cmd overlay list 2>/dev/null)"; then
-            # An AVD without this overlay has no cutout to miss.
-            grep -qxF '[x] com.android.internal.emulation.pixel_8' <<< "${list//$'\r'/}" || return 0
+            grep -qxE '\[[x ]\] com\.android\.internal\.emulation\.pixel_8' <<< "${list//$'\r'/}" || return 0
             echo "emulator_slot: no display cutout on $2, turning its overlays off and on" >&2
-            for step in disable enable; do
-                for part in internal systemui; do
-                    _emu_adb "$1" "$2" shell cmd overlay "$step" --user 0 \
-                        "com.android.$part.emulation.pixel_8" >/dev/null 2>&1
-                done
-                sleep "${EMU_CUTOUT_WAIT_SECONDS:-4}"
+            for part in internal systemui; do
+                _emu_adb "$1" "$2" shell cmd overlay disable --user 0 \
+                    "com.android.$part.emulation.pixel_8" >/dev/null 2>&1
             done
+            sleep "${EMU_CUTOUT_WAIT_SECONDS:-4}"
+            for part in internal systemui; do
+                overlay="com.android.$part.emulation.pixel_8"
+                _emu_adb "$1" "$2" shell cmd overlay enable --user 0 "$overlay" >/dev/null 2>&1 \
+                    || _emu_adb "$1" "$2" shell cmd overlay enable --user 0 "$overlay" >/dev/null 2>&1 \
+                    || echo "emulator_slot: WARNING: could not enable $overlay on $2; run: \"$1\" -s $2 shell cmd overlay enable --user 0 $overlay" >&2
+            done
+            sleep "${EMU_CUTOUT_WAIT_SECONDS:-4}"
             top="$(_emu_cutout_top "$1" "$2")" && [ "$top" != 0 ] && return 0
             echo "emulator_slot: WARNING: $2 still has no display cutout; GameGesturesTest will fail on it" >&2
             return 0
@@ -243,7 +255,7 @@ emulator_slot: and report it.
 EOM
         return 1
     fi
-    _emu_check_cutout "$2" "$serial"
+    _emu_check_cutout "$2" "$serial" "$(_emu_avd_for "$1")"
     _emu_clear_anr "$2" "$serial"
 }
 

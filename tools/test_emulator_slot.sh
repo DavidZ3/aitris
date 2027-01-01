@@ -77,19 +77,28 @@ case "$*" in
         # A timed out call may have printed a part of its output.
         [ ! -f "$FAKE/displays_broken" ] ;;
     "shell cmd overlay list")
-        on=x
-        [ -f "$FAKE/no_overlay" ] && on=' '
-        # Neighbours with similar names are enabled: only the exact overlay counts.
         printf 'android\r\n[x] com.android.internal.emulation.pixel_8a\r\n'
-        printf '[%s] com.android.internal.emulation.pixel_8\r\n' "$on"
-        printf '[x] com.android.systemui.emulation.pixel_8\r\n'
+        for part in internal systemui; do
+            on=x
+            [ -f "$FAKE/off_$part" ] && on=' '
+            [ -f "$FAKE/no_overlay" ] || printf '[%s] com.android.%s.emulation.pixel_8\r\n' "$on" "$part"
+        done
         [ ! -f "$FAKE/overlay_list_broken" ] ;;
     "shell cmd overlay disable --user 0 com.android."*.emulation.pixel_8)
+        part="${7#com.android.}"
+        touch "$FAKE/off_${part%%.*}"
         date +%s > "$FAKE/disabled_at"
         [ ! -f "$FAKE/disable_broken" ] ;;
     "shell cmd overlay enable --user 0 com.android."*.emulation.pixel_8)
+        # "enable_failures": how many more calls end as a timeout does.
+        if [ -f "$FAKE/enable_failures" ]; then
+            left="$(cat "$FAKE/enable_failures")"
+            [ "$left" -gt 0 ] && { echo $((left - 1)) > "$FAKE/enable_failures"; exit 124; }
+        fi
+        part="${7#com.android.}"
+        rm -f "$FAKE/off_${part%%.*}"
         # Enabled again too soon, the overlay does not take effect.
-        waited "$FAKE/disabled_at" && date +%s > "$FAKE/enabled_at" ;;
+        [ ! -f "$FAKE/disabled_at" ] || ! waited "$FAKE/disabled_at" || date +%s > "$FAKE/enabled_at" ;;
     *) echo "UNEXPECTED $*" >> "$FAKE/calls"; exit 1 ;;
 esac
 FAKE_ADB
@@ -409,6 +418,8 @@ acquired
 equals "$(overlay_calls)" "$one_cycle" "overlay calls"
 equals "$(count 'shell dumpsys window displays$')" 2 "cutout checks"
 lacks "$err" WARNING
+# The ANR check comes after the overlay restart, which can provoke a dialog.
+[ "$(grep -n 'cmd overlay' "$FAKE/calls" | tail -n 1 | cut -d: -f1)" -lt "$(grep -n hide_error_dialogs "$FAKE/calls" | cut -d: -f1)" ] || fail "ANR check before the cutout repair"
 
 setup cutout_not_repaired
 echo 0 > "$FAKE/cutout"
@@ -432,6 +443,62 @@ acquired
 equals "$(count 'cmd overlay list$')" 1 "overlay listings"
 equals "$(overlay_calls)" "" "overlay calls"
 lacks "$err" WARNING
+
+# A listed overlay that is off is what an unfinished repair leaves behind.
+setup cutout_interrupted_repair
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable" "$FAKE/off_internal" "$FAKE/off_systemui"
+run acquire me
+acquired
+equals "$(overlay_calls)" "$one_cycle" "overlay calls"
+[ ! -f "$FAKE/off_internal" ] && [ ! -f "$FAKE/off_systemui" ] || fail "overlay left off"
+lacks "$err" WARNING
+
+setup cutout_enable_fails_once
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable"
+echo 1 > "$FAKE/enable_failures"
+run acquire me
+acquired
+equals "$(count 'overlay enable .*com.android.internal')" 2 "enables of the internal overlay"
+equals "$(count 'overlay enable .*com.android.systemui')" 1 "enables of the systemui overlay"
+[ ! -f "$FAKE/off_internal" ] || fail "overlay left off"
+lacks "$err" WARNING
+
+setup cutout_enable_always_fails
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable"
+echo 99 > "$FAKE/enable_failures"
+run acquire me
+acquired
+equals "$(count 'overlay enable')" 4 "enables"
+for part in internal systemui; do
+    contains "$err" "WARNING: could not enable com.android.$part.emulation.pixel_8 on emulator-5554; run: \"$tmp/sdk/platform-tools/adb\" -s emulator-5554 shell cmd overlay enable --user 0 com.android.$part.emulation.pixel_8"
+done
+contains "$err" "WARNING: emulator-5554 still has no display cutout"
+[ -f "$FAKE/off_internal" ] && [ -f "$FAKE/off_systemui" ] || fail "the fake did not keep the overlays off"
+# The next acquire finishes the job.
+rm "$FAKE/enable_failures"
+run acquire me
+acquired
+[ ! -f "$FAKE/off_internal" ] && [ ! -f "$FAKE/off_systemui" ] || fail "overlay left off"
+lacks "$err" WARNING
+
+setup cutout_other_avd
+echo 0 > "$FAKE/cutout"
+EMU_AVD=Pixel_7_API_36 run acquire me
+acquired
+equals "$(count 'window displays')" 0 "cutout checks"
+equals "$(count 'cmd overlay')" 0 "overlay calls"
+
+setup cutout_slot_copy
+hold "" someone
+echo 0 > "$FAKE/cutout"
+touch "$FAKE/repairable"
+run acquire me
+equals "$(last_line)" "SLOT=2 SERIAL=emulator-5556" "last line"
+equals "$(overlay_calls)" "$one_cycle" "overlay calls"
+pinned_to emulator-5556
 
 for broken in displays_broken displays_garbled overlay_list_broken; do
     setup "cutout_$broken"

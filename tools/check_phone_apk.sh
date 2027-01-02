@@ -23,6 +23,11 @@ if [ -f "$apksigner.bat" ]; then apksigner=$apksigner.bat; fi
 
 badging=$("$tools/aapt2" dump badging "$apk" | tr -d '\r')
 grep -q "^package: name='$PACKAGE' " <<< "$badging" || fail "the application id is not $PACKAGE"
+# In CI the menu has to show the number of the release this APK goes into.
+if [ -n "${GITHUB_RUN_NUMBER:-}" ]; then
+  grep -q "^package: .* versionName='0.1.$GITHUB_RUN_NUMBER'" <<< "$badging" ||
+    fail "the version is not 0.1.$GITHUB_RUN_NUMBER"
+fi
 if grep -q '^application-debuggable' <<< "$badging"; then fail "$apk is debuggable"; fi
 # aapt2's badging does not list an alias as launchable, so read the manifest: the launcher category has
 # to stand inside the element of that name.

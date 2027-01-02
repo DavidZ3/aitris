@@ -48,9 +48,8 @@ The only user is the owner, on one phone. A Play Store release was dropped. Each
 - The shipped build was a debug build. [0021](0021-phone-build-is-a-non-debuggable-release-apk.md)
   replaces it with a non-debuggable release APK signed with the same key (#226); the key and the
   releases stay as described here.
-- `versionCode` stays 1, so the phone cannot show which commit is installed; #143 proposes a build SHA
-  and a run-number version code. With a rising version code Android refuses to go back to one of the older
+- `versionCode` stays 1. With a rising version code Android refuses to go back to one of the older
   builds that are kept, unless the app is uninstalled, which erases its data. The run number in `versionName`
-  alone shows the build and keeps the way back.
+  alone shows the build and keeps the way back. Done in #288: the menu shows it.
 - The run number orders the builds. Renaming `ci.yml` restarts it, and then nothing is published until it has
   passed the newest release, with a green job.

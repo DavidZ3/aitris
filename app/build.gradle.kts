@@ -16,8 +16,10 @@ android {
         applicationId = "dev.stackfall"
         minSdk = 26
         targetSdk = 36
+        // Stays 1, so that an older release can be installed over a newer one (ADR 0014).
         versionCode = 1
-        versionName = "0.1.0"
+        // In CI the number of the release, build-<run number>. The menu shows it.
+        versionName = providers.environmentVariable("GITHUB_RUN_NUMBER").map { "0.1.$it" }.getOrElse("0.1.0-local")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Tests that play in the real app would otherwise leave a saved game to the tests after them.
         testInstrumentationRunnerArguments["listener"] = "dev.aitris.ClearSavedGameListener"
@@ -49,6 +51,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

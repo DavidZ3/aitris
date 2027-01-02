@@ -822,6 +822,9 @@ to be none, it starts a new game. "Quit to menu" keeps the saved game.
 
 **Menu.** The title, then "Continue" (or its free place), "Play", "High scores", "Statistics" and
 "Settings". "Statistics" opens `STATS`, and "Back" returns to the menu.
+The version stands in the bottom right corner (`v` and the `versionName`), small and very faint
+(`Palette.version`), clear of the system bars. Only the menu has it: not the picker and no other screen. A CI build is
+`0.1.<run number>`, the number of its release `build-<run number>`; a local build is `0.1.0-local`.
 
 **Mode picker.** "Play" opens `ModePicker` over the menu, part of the menu screen and not a dialog
 window: "Choose a mode", a framed group (testTag `"levelGroup"`) of the start level, "Marathon" and "Zen", then "Sprint 40",

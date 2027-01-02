@@ -466,7 +466,7 @@ Notes:
 |---|---|---|
 | Feel and battery use have been judged on an emulator and in simulations, hardly on the phone. The gesture thresholds and rules come from synthetic traces (ADRs 0006, 0022, 0023; `TouchSimulationTest` plays such traces against today's rules), and PR #220 counted frames and CPU time on a loaded host. | `input/`, `game/DropGuard.kt` | #26 and #29 for the playtest |
 | Scores, statistics and the saved game exist only on the phone | `AndroidManifest.xml` | #227 |
-| A crash on the phone leaves no trace, and the APK carries no build identity | `MainActivity.kt`, `app/build.gradle.kts` | #143 |
+| A crash on the phone leaves no trace | `MainActivity.kt` | #143 |
 | Instrumented tests only run locally on shared emulators; CI compiles them but cannot catch a UI regression. They hold what the owner cares about most: gestures in the real screen, drawing, pausing, Continue | `ci.yml` | Accepted (ADR 0013). A run of the full suite on the merged `main` before an APK goes to the owner is what covers it |
 | `GameScreen` is where everything on the game screen meets, so most app issues edit it. It is wiring: what can be tested alone is outside (`ResumeCountdown`, `GameOverText`, `TopBar`, `GameFeedback`). The order of its effects matters (settings before the music, `game/GameScreen.kt`) and is pinned by `GameScreenFeedbackTest` | `game/GameScreen.kt` | No split planned |
 | The end of a game is several writes, not one. A process that dies between them can count a game twice if it was ever paused, and leaves it out of the statistics if it was not. The result is written first, so it is not lost in between | `data/StoredGameRecords.kt` | Accepted (ADR 0018) |
@@ -524,7 +524,7 @@ Design positions:
 - **The next step for battery is on the phone, not in the code**: a measurement of the non-debuggable build (ADR 0021). Only
   that can say whether asking for every display frame while PLAYING is worth changing (ADR 0016).
 
-Open issues that touch the structure: #119 (choosing the music), #248 (a shorter emulator run), #227 (backup), #143 (crash and build identity; edits the build files), #206 (which loss of
+Open issues that touch the structure: #119 (choosing the music), #248 (a shorter emulator run), #227 (backup), #143 (crash reports), #206 (which loss of
 attention pauses the game).
 
 ## 12. Code versus spec at the reviewed commit

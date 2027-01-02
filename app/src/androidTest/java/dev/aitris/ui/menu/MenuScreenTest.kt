@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.aitris.BuildConfig
+import dev.aitris.ui.theme.DuskPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -128,6 +129,9 @@ class MenuScreenTest {
         val density = composeRule.density.density
         composeRule.onNodeWithText(VERSION).assertIsDisplayed().assertHasNoClickAction()
         val screen = composeRule.onNodeWithTag(SCREEN_TAG).fetchSemanticsNode().boundsInRoot
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(VERSION).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        assertEquals("the faint color", DuskPalette.version, layouts.single().layoutInput.style.color)
         val version = bounds(VERSION)
         assertTrue("$version is not at the right of $screen", screen.right - version.right in 0f..40f * density)
         assertTrue("$version is not at the bottom of $screen", screen.bottom - version.bottom in 0f..64f * density)

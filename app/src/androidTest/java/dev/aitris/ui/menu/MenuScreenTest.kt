@@ -26,6 +26,9 @@ import org.junit.Test
 private const val SCREEN_TAG = "screen"
 private const val VERSION = "v${BuildConfig.VERSION_NAME}"
 
+/** Longer than the double tap timeout, after which the mode picker takes taps. */
+private const val AFTER_DOUBLE_TAP_MS = 500L
+
 /** The menu with all its buttons, and with the mode picker over it, on a 384 x 700 dp screen. */
 class MenuScreenTest {
     @get:Rule
@@ -138,6 +141,7 @@ class MenuScreenTest {
         composeRule.onNodeWithText("Play").performClick()
         composeRule.onNodeWithText(VERSION).assertDoesNotExist()
 
+        composeRule.mainClock.advanceTimeBy(AFTER_DOUBLE_TAP_MS)
         composeRule.onNodeWithText("Back").performClick()
         composeRule.onNodeWithText(VERSION).assertIsDisplayed()
     }

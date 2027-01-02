@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,12 +29,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
+import dev.aitris.BuildConfig
 import dev.aitris.engine.GameMode
 import dev.aitris.ui.theme.LocalPalette
 
 /**
  * The main menu shown at launch: Continue (only when [hasSavedGame]), Play, High scores, Statistics
- * and Settings.
+ * and Settings, with the version of the app in the bottom right corner.
  * "Play" opens the mode picker over the menu, and [onPlay] gets the chosen mode. The picker shows
  * [startLevel], gives each changed one to [onStartLevel] and the one to keep to [onSaveStartLevel]. See
  * APP.md section 11.
@@ -72,6 +75,8 @@ fun MenuScreen(
                 onBack = { picking = false },
                 onSaveLevel = onSaveStartLevel,
             )
+        } else {
+            VersionLabel(Modifier.align(Alignment.BottomEnd))
         }
     }
 }
@@ -106,6 +111,17 @@ private fun MenuButtons(
             Button(onClick = onSettings, modifier = Modifier.width(240.dp)) { Text("Settings") }
         }
     }
+}
+
+/** The version of this build, which matches the number of its release. */
+@Composable
+private fun VersionLabel(modifier: Modifier) {
+    Text(
+        "v${BuildConfig.VERSION_NAME}",
+        color = LocalPalette.current.version,
+        fontSize = 11.sp,
+        modifier = modifier.safeDrawingPadding().padding(end = 16.dp, bottom = 8.dp),
+    )
 }
 
 /**

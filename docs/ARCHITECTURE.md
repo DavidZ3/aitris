@@ -455,8 +455,8 @@ Notes:
 - Both build types are signed with the committed `app/debug.keystore` (standard `android` passwords,
   `.gitignore` re-includes it with `!app/debug.keystore`), so every CI and local build has the same
   certificate and installs over the previous one (ADR 0014).
-- `versionCode = 1` and `versionName = "0.1.0"` never change, so the installed APK does not say which
-  commit it came from (#143). It also means that an older release can be installed over a newer one.
+- `versionName` is `0.1.<run number>` in CI, the number of the release `build-<run number>`, and the menu shows
+  it (#288); a local build says `0.1.0-local`. `versionCode` stays 1, which means that an older release can be installed over a newer one.
 - `android:allowBackup="false"` (`AndroidManifest.xml`): uninstalling the app erases settings,
   scores, statistics and the saved game, and a new phone starts from zero (#227).
 
